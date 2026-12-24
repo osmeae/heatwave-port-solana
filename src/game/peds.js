@@ -119,7 +119,7 @@ export class Ped {
     }
     this.y = damp(this.y, sys.groundAt(this), 14, dt);
     this.pos.y = this.y + (this.hopT > 0 ? Math.sin(Math.min(1, this.hopT / 0.62) * Math.PI) * 0.95 : 0);
-    let hit = sys.g.vehicleHitting(this.pos, 0.3, null);
+    let hit = sys.g.vehicleHitting(this.pos, 0.25, null);
     if (hit) {
       let sp = hit.rel.length(),
         vel = hit.rel

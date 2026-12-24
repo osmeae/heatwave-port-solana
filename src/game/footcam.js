@@ -1,8 +1,10 @@
 // The camera on foot: over the right shoulder, calm on stairs, never inside walls or people, closer in rooms, a quick zoom for aiming.
+// cc.skip = a body that does not count as a wall (the tank he climbs on), cc.ease = seconds in which a wall that turns up suddenly pulls the camera in gently.
 // cc = GameCamera (camera.js), site = the room the player is in (features/interiors.js) with ceil(x, z) and camMax, or null.
 import * as THREE from 'three';
 import { GROUPS, membership } from '../world/physics.js';
 import { clamp, damp, angWrap, angDamp, smooth } from '../core/utils.js';
+import { HWX } from '../core/hooks.js';
 
 const _t = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _p = new THREE.Vector3(), _b = new THREE.Vector3(), _w = new THREE.Vector3(), _l = new THREE.Vector3(), _n = new THREE.Vector3(), Q0 = { x: 0, y: 0, z: 0, w: 1 }, UP = new THREE.Vector3(0, 1, 0);
 const AHEAD = [[0.07, 1], [0.15, 0.92], [0.26, 0.7]]; // seconds ahead, how much it counts
@@ -12,7 +14,7 @@ const SOLID = membership(0xffff, GROUPS.STATIC | GROUPS.CAR);
 function reach(cc, from, dir, max, r) {
   const P = cc.g.physics, b = r === 0.24 ? (cc.ballA ||= new P.R.Ball(0.24)) : (cc.ballB ||= new P.R.Ball(0.16));
   cc.thick ||= (c) => { const t = P.handles.get(c.handle); return !((t && (t.kind === 'pole' || t.kind === 'palm')) || c.collisionGroups() === 65538); };
-  const h = P.world.castShape(from, Q0, dir, b, 0, max, true, undefined, SOLID, undefined, undefined, cc.thick); return h ? Math.max(0, h.time_of_impact) : max;
+  const h = P.world.castShape(from, Q0, dir, b, 0, max, true, undefined, SOLID, undefined, cc.skip || undefined, cc.thick); return h ? Math.max(0, h.time_of_impact) : max;
 }
 
 export function footCamera(cc, dt, p, site = null) {
@@ -42,14 +44,15 @@ export function footCamera(cc, dt, p, site = null) {
     _l.copy(back).applyAxisAngle(UP, cc.yawR * t); _n.copy(pivot); if (moving > 1.5) { const m = Math.min(1, (p.realSpeed ?? moving) / moving) * t; _n.x += p.vel.x * m; _n.z += p.vel.z * m; }
     const q = reach(cc, _n, _l, want, 0.16); if (q > 0.35) w = Math.min(w, want - (want - q) * k);
   }
-  const c0 = (cc.colD ??= d); if (w < c0) { cc.colD = Math.min(d, damp(c0, w, 17, dt)); cc.freeT = 0.2; } else if (d < c0) cc.colD = d; else if ((cc.freeT = (cc.freeT || 0) - dt) <= 0) cc.colD = damp(c0, w, 4.2, dt);
-  d = Math.min(d, cc.colD);
+  const c0 = (cc.colD ??= d); if (cc.ease > 0) cc.ease -= dt; if (w < c0) { cc.colD = cc.ease > 0 ? damp(c0, w, 7, dt) : Math.min(d, damp(c0, w, 17, dt)); cc.freeT = 0.2; } else if (d < c0) cc.colD = cc.ease > 0 ? damp(c0, d, 7, dt) : d; else if ((cc.freeT = (cc.freeT || 0) - dt) <= 0) cc.colD = damp(c0, w, 4.2, dt);
+  d = cc.ease > 0 ? cc.colD : Math.min(d, cc.colD);
+  if (cc.passT > 0) { cc.passT -= dt; const q = (cc.lastD ?? d) - 8 * dt; if (d < q) { d = cc.colD = q; cc.passT = Math.max(cc.passT, dt * 2); } } // just went over a wall: the camera follows across it and does not jump to this side
   // somebody standing where the camera would be: stay in front of them
   let pd = 9; const now = Math.min(d, cc.lastD ?? d); for (const q of g.peds.list) { const x = q.pos.x - pivot.x, z = q.pos.z - pivot.z; if (x * x + z * z > 36 || q.state === 'down' || q.state === 'dead') continue; const h = Math.hypot(back.x, back.z) || 1, t = (x * back.x + z * back.z) / h, o = Math.abs(x * back.z - z * back.x) / h, y = pivot.y + (back.y * t) / h - q.pos.y; if (t > 0.45 && o < 0.5 && y > -0.2 && y < 2.05 && t / h < d + 0.5 && t / h > now - 0.35) pd = Math.min(pd, Math.max(0.5, t / h - 0.5)); }
   cc.pedD = pd < (cc.pedD ?? 9) ? damp(Math.min(cc.pedD ?? 9, d), pd, 16, dt) : damp(cc.pedD ?? 9, 9, 1.6, dt); d = Math.max(0.3, Math.min(d, cc.pedD));
 
   const C = cc.cam.position.copy(pivot).addScaledVector(back, d);
-  if (site) { const c = site.ceil(C.x, C.z) ?? site.ceil(pivot.x, pivot.z); if (c != null) C.y = Math.min(C.y, c - 0.28); C.y = Math.max(C.y, p.renderPos.y + 0.22); } else C.y = Math.max(C.y, Math.min(0.3, p.renderPos.y + 0.3));
+  if (site) { const c = site.ceil(C.x, C.z) ?? site.ceil(pivot.x, pivot.z); if (c != null) C.y = Math.min(C.y, c - 0.28); C.y = Math.max(C.y, p.renderPos.y + 0.22); } else { C.y = Math.max(C.y, Math.min(0.3, p.renderPos.y + 0.3)); const W = HWX.water; if (W && !down && C.y < 0.6 && W.isWater(C.x, C.z)) C.y = Math.max(C.y, W.surfaceY(C.x, C.z) + 0.33); } // wading: above the waves
   // running has weight: a small step in the picture, in time with the feet
   if (run > 0 && !calm && p.grounded && p.c.phase !== undefined) { const a = p.c.phase * Math.PI * 2, k = run * Math.min(1, d / 2); C.y += Math.sin(a * 2) * 0.014 * k; C.addScaledVector(right, Math.sin(a) * 0.012 * k); }
   _l.copy(C).addScaledVector(f, 10); _l.y += cc.kickA * 10; cc.cam.lookAt(_l); cc.hwW = cc.lastD = d;

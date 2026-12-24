@@ -52,7 +52,7 @@ export class CarFleet extends FarCars {
     const M = v.model, G = v.group; if (!M.fleet) return false; if (!v.hwB) v.hwB = this.of(v);
     const K = M.kit, F = v.flt || (v.flt = { lod: 0, old: -1, t: 0, tick: -9 }), l0 = Math.min(24, Math.max(9, 0.0145 / px)), l1 = Math.min(72, Math.max(26, 0.046 / px)); this.lights(v);
     const cam = this.g.engine.camera.position; if (d < 340) this.fx.lamps(v, cam, this.beam, this.D[0], this.D[1], this.gloom, this.wet, own, this.siren);
-    let lod = ref || (own && d < 60) ? 0 : d < l0 * (F.lod === 0 ? 1.1 : 1) ? 0 : d < l1 * (F.lod === 1 ? 1.07 : 1) ? 1 : 2; const dent = v.hwDent; if (dent && d < 60) lod = 0;
+    let lod = ref || ((own || (v.turret && v.turret.busy)) && d < 60) ? 0 : d < l0 * (F.lod === 0 ? 1.1 : 1) ? 0 : d < l1 * (F.lod === 1 ? 1.07 : 1) ? 1 : 2; const dent = v.hwDent; if (dent && d < 60) lod = 0;
     G.hwSkip = v.hwGone = !see || lod === 2; const body = M.dentMesh; if (body) body.visible = false; if (!see) { F.lod = lod; F.old = -1; F.tick = -9; return true; }
     if (lod !== F.lod) { F.old = F.tick === this.tick - 1 && d < 90 ? F.lod : -1; F.lod = lod; F.t = this.now; } F.tick = this.tick; let k = F.old < 0 ? 1 : (this.now - F.t) / FADE_MS; if (k >= 1) { k = 1; F.old = -1; }
     this.st[lod === 0 ? 'near' : lod === 1 ? 'mid' : 'far']++; const p = M.paint.refresh();
@@ -71,7 +71,7 @@ export class CarFleet extends FarCars {
 
   // hull, turret and gun; close up also every wheel and every link of the tracks (tankmodel.js)
   tank(v, K, lod, k, p) {
-    const t = K.tank, put = (key, geo, cap, M) => this.set(key, geo, cap, 'tanks').put(M.elements, p.a, p.b, this.C, this.D, k, 0, p.wear, this.lit), S = v.turret.place(); put('tank' + lod, K.lods[lod], 16, v.group.matrixWorld); put('turret' + lod, t.turret[lod], 16, S.T); put('gun' + lod, t.gun[lod], 16, S.G);
+    const t = K.tank, put = (key, geo, cap, M) => this.set(key, geo, cap, 'tanks').put(M.elements, p.a, p.b, this.C, this.D, k, 0, p.wear, this.lit), S = v.turret.place(); put('tank' + lod, K.lods[lod], 16, v.group.matrixWorld); put('turret' + lod, t.turret[lod], 16, S.T); put('gun' + lod, t.gun[lod], 16, S.G); if (lod === 0 || t.lean && lod === 1) put('lid', t.lid, 16, S.L);
     if (lod === 0 && !t.lean) S.gear((n, M) => put('t' + n, t[n], n === 'link' ? 1500 : 160, M));
   }
   wheels(v, K, lod, k, p) {

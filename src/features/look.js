@@ -964,10 +964,10 @@ import { districtOf } from '../world/citygen.js';
     addCol(g, RA.ColliderDesc.cuboid((PR.px0 - rx1) / 2, 0.15, W).setTranslation((rx1 + PR.px0) / 2, Y - 0.15, Z), 'ground');
     addCol(g, RA.ColliderDesc.cuboid((PR.px1 - PR.px0) / 2, 0.15, PR.pz).setTranslation((PR.px0 + PR.px1) / 2, Y - 0.15, Z), 'ground');
     for (const s of [-1, 1]) {
-      addCol(g, RA.ColliderDesc.cuboid((PR.px0 - rx1) / 2, 0.6, 0.08).setTranslation((rx1 + PR.px0) / 2, Y + 0.6, Z + s * W), 'prop');
-      addCol(g, RA.ColliderDesc.cuboid((PR.px1 - PR.px0) / 2, 0.6, 0.08).setTranslation((PR.px0 + PR.px1) / 2, Y + 0.6, Z + s * PR.pz), 'prop');
+      addCol(g, RA.ColliderDesc.cuboid((PR.px0 - rx1) / 2, 0.6, 0.04).setTranslation((rx1 + PR.px0) / 2, Y + 0.6, Z + s * W), 'prop');
+      addCol(g, RA.ColliderDesc.cuboid((PR.px1 - PR.px0) / 2, 0.6, 0.04).setTranslation((PR.px0 + PR.px1) / 2, Y + 0.6, Z + s * PR.pz), 'prop');
     }
-    addCol(g, RA.ColliderDesc.cuboid(0.08, 0.6, PR.pz).setTranslation(PR.px1, Y + 0.6, Z), 'prop');
+    addCol(g, RA.ColliderDesc.cuboid(0.04, 0.6, PR.pz).setTranslation(PR.px1, Y + 0.6, Z), 'prop');
     for (const s of [-1, 1]) {
       for (const f of [-1, 1]) {
         addCol(

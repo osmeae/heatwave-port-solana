@@ -121,7 +121,8 @@ function decorate(K, F, a0, a1, props, r, k) {
 // ---------------- art-deco hotels on Solana Drive ----------------
 function deco(L, r, cb, colliders, props, K) {
   const F0 = frontFrame(L), porch = 4.2, s = L.floors, H = 3.3, gT = 4.35, u = gT + (s - 1) * H + 1.2, rc = frameRect(F0, 0.4, F0.w - 0.4, porch, F0.d - 0.8), F = side(rc, L.front), S = K.skin, seed = (L.seed % 1000) / 1000, pale = r() < 0.45, tone = L.color, acc = L.accent, col = pale ? mix(WHITE, tone, 0.08) : mix(tone, WHITE, 0.38), trim = pale ? mix(tone, WHITE, 0.25) : WHITE, line = pale ? mix(tone, [0.2, 0.3, 0.4], 0.1) : mix(acc, [0.3, 0.3, 0.35], 0.15), st = streetSides(L);
-  K.solid(rc.x0, rc.z0, rc.x1, rc.z1, 0, u); const shape = r.pick(['casement', 'casement', 'wide', 'triple']), glass = r.pick([0, 0, 1]), R = F.w > 18 ? 2.5 : 0, base = { col, trim: pale ? WHITE : mix(tone, WHITE, 0.75), wall: r() < 0.75 ? WALL.stucco : WALL.plaster, seed, age: r.int(1, 4), sky: 6, bH: u, H, gT, top: gT + (s - 1) * H, rooms: ROOMS.hotel, glass, bay: 3.5, win: win(shape), st: ST.WIN };
+  const R0 = F.w > 18 ? 2.5 : 0; // round street corners: the solid body is round there too
+  if (R0) { const dp = F.tx ? rc.z1 - rc.z0 : rc.x1 - rc.x0; for (const q of [frameRect(F, R0, F.w - R0, 0, R0), frameRect(F, 0, F.w, R0, dp)]) K.solid(q.x0, q.z0, q.x1, q.z1, 0, u); for (const a of [R0, F.w - R0]) { const p = F.P(a, R0); colliders.push({ x: p[0], y: u / 2, z: p[1], hx: R0, hy: u / 2, hz: R0, kind: 'building', cyl: true }); } } else K.solid(rc.x0, rc.z0, rc.x1, rc.z1, 0, u); const shape = r.pick(['casement', 'casement', 'wide', 'triple']), glass = r.pick([0, 0, 1]), R = F.w > 18 ? 2.5 : 0, base = { col, trim: pale ? WHITE : mix(tone, WHITE, 0.75), wall: r() < 0.75 ? WALL.stucco : WALL.plaster, seed, age: r.int(1, 4), sky: 6, bH: u, H, gT, top: gT + (s - 1) * H, rooms: ROOMS.hotel, glass, bay: 3.5, win: win(shape), st: ST.WIN };
   const order = ['s', 'e', 'n', 'w'], fi = order.indexOf(L.front), rad = [0, 0, 0, 0]; rad[fi] = R; rad[(fi + 3) % 4] = R; // both street corners are round
   const path = []; const pts = rounded(rc, rad, (G, a0, a1) => { const back = G.side === BACK[L.front]; S.wall(G, a0, a1, G.side === L.front ? gT - 0.2 : BASE, u, back ? { ...base, wall: WALL.blocks, age: 5, bay: 4.4, win: win('slider') } : { ...base, st: st[G.side] || r() < 0.7 ? ST.WIN : ST.BLANK }); }, (cx, cz, q, a, G) => { S.corner(cx, cz, q, a, gT - 0.2, u, { ...base, win: winPack(0.04, 0.33, 0.81, 4, 3) }); S.corner(cx, cz, q, a, BASE, gT - 0.2, { ...base, st: ST.BLANK }); });
   roofCap(cb, pts, u, 1.1);
@@ -138,8 +139,8 @@ function deco(L, r, cb, colliders, props, K) {
   const c = r.pick(NEON), c2 = r.pick(NEON), neon = (A, B, y0, y1, q) => props.neon.push({ a: [A[0], y0, A[1]], b: [B[0], y1, B[1]], c: q || c }); for (const x of [-0.05, O + 0.05]) neon(T.P(x, -0.05), T.P(x, -0.05), gT + 0.5, k - 0.2); const lit = r.int(0, s - 1); for (let i = 0; i + 1 < path.length; i++) { const A = path[i], B = path[i + 1], q = brow ? 0.57 : 0.12, y = brow && lit < s - 1 ? gT + (lit + wy) * H + 0.05 : u - 0.2; neon([A[0] + A[2] * q, A[1] + A[3] * q], [B[0] + B[2] * q, B[1] + B[3] * q], y, y, c2); }
   // ground floor: restaurant windows left and right of the entrance, a thin canopy on round columns
   const o = { col, trim: WHITE, wall: base.wall, floors: s, district: 'deco', sky: 5, age: 2, h: gT - 0.2, awn: 0 }, dw = 2.4, da = F.w / 2 - dw / 2, x0 = R || 0.3, x1 = F.w - (R || 0.3), room = r.pick([6, 6, 0, 1]), room2 = r.pick([6, 0, 1, 5]), fr = r() < 0.6 ? WHITE : mix(acc, [0.3, 0.35, 0.4], 0.3), low = BASE + 0.42, yT = 3.25;
-  const pil = (a, b) => S.panel(F, a, b, 0, BASE, gT - 0.2, { col: o.col, wall: base.wall, seed, age: 2 }), bays = (a, b, rm) => { const m = Math.max(1, Math.round((b - a) / 3.4)); for (let i = 0; i < m; i++) { const p = a + ((b - a) * i) / m, q = a + ((b - a) * (i + 1)) / m; pil(p, p + 0.24); pil(q - 0.24, q); S.panel(F, p + 0.24, q - 0.24, 0, yT, gT - 0.2, { col: o.col, wall: base.wall, seed, age: 2 }); S.panel(F, p + 0.24, q - 0.24, 0.1, BASE, low, { col: line, col2: WHITE, pat: FASCIA.tiles, seed, age: 2 }); S.cross(F, p + 0.24, 0, 0.16, BASE, yT, o); S.cross(F, q - 0.24, 0.16, 0, BASE, yT, o); S.flat(F, p + 0.24, q - 0.24, 0, 0.16, yT, o, true); S.flat(F, p + 0.24, q - 0.24, 0.1, 0.16, low, o); S.glass(F, p + 0.24, q - 0.24, 0.16, low, yT, { unitW: b - a, xo: p + 0.24 - a, frame: fr, room: rm, card: rm === 6 ? 6 : rm, seed, hour: 0, sky: 4 }); } props.spill.push({ F, a, b, hour: 0, type: rm }); };
-  bays(x0, da - 0.4, room); bays(da + dw + 0.4, x1, room2); pil(da - 0.4, da); pil(da + dw, da + dw + 0.4); S.panel(F, da, da + dw, 0, 2.95, gT - 0.2, { col: line, col2: WHITE, pat: FASCIA.tiles, seed, age: 1 }); S.cross(F, da, 0, 0.35, BASE, 2.95, o); S.cross(F, da + dw, 0.35, 0, BASE, 2.95, o); S.flat(F, da, da + dw, 0, 0.35, 2.95, o, true); S.glass(F, da, da + dw, 0.35, 0.6, 2.95, { unitW: 9, xo: 3, frame: fr, room: 1, card: 7, seed, kind: 2, hour: 0, sky: 4 }); number(K, F, da + dw / 2 - 0.35, 3.2, houseNo(L, F0), -0.03, 0.34, 0); K.sg.flat(F, da - 0.36, da - 0.02, -0.015, 1.25, 1.7, SIGNS.menu[4], 0);
+  const pil = (a, b) => S.panel(F, a, b, 0, BASE, gT - 0.2, { col: o.col, wall: base.wall, seed, age: 2 }), bays = (a, b, rm) => { const m = Math.max(1, Math.round((b - a) / 3.4)); for (let i = 0; i < m; i++) { const p = a + ((b - a) * i) / m, q = a + ((b - a) * (i + 1)) / m; pil(p, p + 0.24); pil(q - 0.24, q); K.recess(F, p + 0.24, q - 0.24, 0.13, yT); S.panel(F, p + 0.24, q - 0.24, 0, yT, gT - 0.2, { col: o.col, wall: base.wall, seed, age: 2 }); S.panel(F, p + 0.24, q - 0.24, 0.1, BASE, low, { col: line, col2: WHITE, pat: FASCIA.tiles, seed, age: 2 }); S.cross(F, p + 0.24, 0, 0.16, BASE, yT, o); S.cross(F, q - 0.24, 0.16, 0, BASE, yT, o); S.flat(F, p + 0.24, q - 0.24, 0, 0.16, yT, o, true); S.flat(F, p + 0.24, q - 0.24, 0.1, 0.16, low, o); S.glass(F, p + 0.24, q - 0.24, 0.16, low, yT, { unitW: b - a, xo: p + 0.24 - a, frame: fr, room: rm, card: rm === 6 ? 6 : rm, seed, hour: 0, sky: 4 }); } props.spill.push({ F, a, b, hour: 0, type: rm }); };
+  bays(x0, da - 0.4, room); bays(da + dw + 0.4, x1, room2); K.recess(F, da, da + dw, 0.35, 2.95); pil(da - 0.4, da); pil(da + dw, da + dw + 0.4); S.panel(F, da, da + dw, 0, 2.95, gT - 0.2, { col: line, col2: WHITE, pat: FASCIA.tiles, seed, age: 1 }); S.cross(F, da, 0, 0.35, BASE, 2.95, o); S.cross(F, da + dw, 0.35, 0, BASE, 2.95, o); S.flat(F, da, da + dw, 0, 0.35, 2.95, o, true); S.glass(F, da, da + dw, 0.35, 0.6, 2.95, { unitW: 9, xo: 3, frame: fr, room: 1, card: 7, seed, kind: 2, hour: 0, sky: 4 }); number(K, F, da + dw / 2 - 0.35, 3.2, houseNo(L, F0), -0.03, 0.34, 0); K.sg.flat(F, da - 0.36, da - 0.02, -0.015, 1.25, 1.7, SIGNS.menu[4], 0);
   K.edge(F, x0 - 0.2, x1 + 0.2, -2.35, 0, gT - 0.26, gT - 0.06, WHITE); K.edge(F, x0 - 0.22, x1 + 0.22, -2.4, -2.3, gT - 0.2, gT - 0.12, line, 0); neon(F.P(x0, -2.42), F.P(x1, -2.42), gT - 0.28, gT - 0.28); const nc = Math.max(2, Math.round((x1 - x0) / 6.5)); for (let i = 0; i < nc; i++) { const a = x0 + 0.3 + ((x1 - x0 - 0.6) * i) / (nc - 1); if (Math.abs(a - F.w / 2) < 1.5) continue; const p = F.P(a, -2.05); K.column(p[0], p[1], 0.17, gT - 0.26, 0.17, pale ? trim : WHITE); K.solid(p[0] - 0.16, p[1] - 0.16, p[0] + 0.16, p[1] + 0.16, 0, gT - 0.2); }
   if (r() < 0.5) { K.sg.wing(F, (R || 0.4) + 0.2, -1.15, -0.25, gT + 0.5, gT + 2.9, SIGNS.tall[0], 3); K.edge(F, (R || 0.4) + 0.17, (R || 0.4) + 0.23, -0.3, 0, gT + 1.6, gT + 1.7, [0.3, 0.3, 0.32], 0); }
   // terrace
@@ -187,7 +188,7 @@ function lobby(K, F, o, r) {
   const n = Math.max(1, Math.round((a1 - a0) / 6.4)), mid = o.main ? Math.floor(n / 2) : -1, yT = 4.35, rec = 0.45, hot = r.pick([1, 6, 0]);
   for (let i = 0; i < n; i++) {
     const a = a0 + ((a1 - a0) * i) / n, b = a0 + ((a1 - a0) * (i + 1)) / n, p = 0.42; S.panel(F, a, a + p, 0, BASE, h, body); S.panel(F, b - p, b, 0, BASE, h, body); S.panel(F, a + p, b - p, 0, yT, h, body); S.cross(F, a + p, 0, rec, BASE, yT, body); S.cross(F, b - p, rec, 0, BASE, yT, body); S.flat(F, a + p, b - p, 0, rec, yT, body, true);
-    const g = { unitW: b - a - 2 * p, frame, room: hot, card: 7, seed: (seed + i * 0.13) % 1, hour: 0, sky: Math.min(o.sky, 60) };
+    K.recess(F, a + p, b - p, rec, yT); const g = { unitW: b - a - 2 * p, frame, room: hot, card: 7, seed: (seed + i * 0.13) % 1, hour: 0, sky: Math.min(o.sky, 60) };
     if (i === mid) { const c = (a + b) / 2, dw = 2.5; S.glass(F, a + p, c - dw / 2, rec, 0.3, yT, { ...g, xo: 0, kind: 3 }); S.glass(F, c - dw / 2, c + dw / 2, rec, 0.6, 2.9, { ...g, xo: c - dw / 2 - a - p, kind: 2 }); S.panel(F, c - dw / 2, c + dw / 2, rec, 2.9, yT, { col: frame, pat: FASCIA.metal, seed }); S.glass(F, c + dw / 2, b - p, rec, 0.3, yT, { ...g, xo: c + dw / 2 - a - p, kind: 3 }); K.edge(F, c - 4, c + 4, -3, 0, 3.7, 3.9, [0.3, 0.3, 0.32]); K.edge(F, c - 4.05, c + 4.05, -3.06, -2.98, 3.66, 3.94, [0.75, 0.76, 0.77]); number(K, F, c - 0.5, 4.05, o.no, -3.0, 0.5, 0); for (const s of [-1, 1]) { const q = F.P(c + s * 2, -0.6); K.P.items.push({ type: 'plant', x: q[0], y: 0.17, z: q[1], yaw: r() * 6 }); } }
     else S.glass(F, a + p, b - p, rec, 0.3, yT, { ...g, xo: 0, kind: 3 }); S.panel(F, a + p, b - p, rec - 0.02, BASE, 0.3, body); K.P.spill.push({ F, a: a + p, b: b - p, hour: 0, type: hot });
   }
@@ -271,9 +272,9 @@ function park(e, t, n, r, i) {
     x: a,
     y: 0.4,
     z: o,
-    hx: 4.05,
+    hx: 3.97,
     hy: 0.4,
-    hz: 4.05,
+    hz: 3.97,
     kind: 'prop',
     cyl: true,
   });
@@ -358,9 +359,9 @@ function plaza(e, t, n, r, i) {
     x: (e.x0 + e.x1) / 2,
     y: 0.4,
     z: (e.z0 + e.z1) / 2,
-    hx: 3.05,
+    hx: 2.97,
     hy: 0.4,
-    hz: 3.05,
+    hz: 2.97,
     kind: 'prop',
     cyl: true,
   });

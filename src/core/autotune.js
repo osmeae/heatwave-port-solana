@@ -1,6 +1,6 @@
 // The hands of the tuner. Lets the game draw when the rhythm says so, measures what a frame costs, asks the brain (core/tuner.js) and turns the
 // knobs it wants. Nothing here compiles a shader; small changes are made at once, what the eye could catch glides or waits for a hidden moment.
-import { hwLean, hwPh } from './vendor-hooks.js';
+import { hwLean, hwPh, hwRich } from './vendor-hooks.js';
 import { guessCard } from './quality.js';
 import { Tuner } from './tuner.js';
 import { HWX } from './hooks.js';
@@ -26,7 +26,7 @@ export class AutoTune {
 
   // Before the engine exists: which kind of picture to load? Only Low has other shaders and smaller textures, everything else is decided while playing.
   first(card, cores, memory) { this.card = String(card || '').slice(0, 90); this.guess = guessCard(card, cores, memory); this.saved = read()[this.card] || null; const low = this.saved && this.saved.v === 1 ? this.saved.low : this.guess.low; return low ? 'low' : 'high'; }
-  env() { return { w: Math.max(200, innerWidth), h: Math.max(200, innerHeight), dpr: window.devicePixelRatio || 1, lean: !!this.g.engine.q.lean, phone: hwPh() }; }
+  env() { return { w: Math.max(200, innerWidth), h: Math.max(200, innerHeight), dpr: window.devicePixelRatio || 1, lean: !!this.g.engine.q.lean, phone: hwRich() ? 2 : hwPh() }; }
   get auto() { const q = this.g.settings.quality; return !q || q === 'auto'; }
 
   // mode: 'auto' or a quality the player (or a test) has chosen

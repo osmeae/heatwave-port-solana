@@ -616,7 +616,7 @@ globalThis.hwApZ = function (p, r) {
     pv('concrete', TWR.x - 8, TWR.z - 8, TWR.x + 8, TWR.z + 8);
     pv('concrete', T2.ax0, T2.az0, T2.ax1, T2.z0); // apron of the big terminal (the building itself: west/terminal.js)
     pv('road', -1424, 108, -1412, LAND.z1);
-    paved.push([T2.x0, T2.z0, T2.x1, LAND.z1], [-898, 112, -886, LAND.z1]);
+    paved.push([T2.x0, T2.z0, T2.x1, LAND.z1], [-898, 112, -886, LAND.z1], [-823, LAND.z0, -813, -86]); // the last one: the road to the army base (west/fort.js). Grass under it at the same height made it flicker
     {
       const xs = new Set([LAND.x0, LAND.x1]),
         zs = new Set([LAND.z0, LAND.z1]);
@@ -945,7 +945,7 @@ globalThis.hwApZ = function (p, r) {
         }
         for (const [a, b] of segs) {
           Q('glassT', [x, Y, a], [x, Y, b], [x, h, b], [x, h, a], [out, 0, 0]);
-          col(x, h / 2, (a + b) / 2, 0.15, h / 2, (b - a) / 2);
+          col(x, h / 2, (a + b) / 2, 0.04, h / 2, (b - a) / 2);
         }
         for (const d of doors) {
           Q('glassT', [x, dh, d - dw / 2], [x, dh, d + dw / 2], [x, h, d + dw / 2], [x, h, d - dw / 2], [out, 0, 0]);
@@ -1010,7 +1010,7 @@ globalThis.hwApZ = function (p, r) {
       col(x1 + 4, 5.4, (z0 + z1) / 2, 4.2, 0.18, (z1 - z0) / 2 - 2);
       for (let z = z0 + 4; z < z1 - 2; z += 12) {
         box('darkmetal', x1 + 7.6, 2.7, z, 0.25, 5.3, 0.25);
-        cyl(x1 + 7.6, 2.7, z, 0.18, 2.7);
+        cyl(x1 + 7.6, 2.7, z, 0.13, 2.7);
       }
       SQ('sign', x1 + 8.22, 4.85, (z0 + z1) / 2, 10, 1.25, Math.PI / 2, 512, 448, 512, 64);
       tgt = UD;
@@ -1050,7 +1050,7 @@ globalThis.hwApZ = function (p, r) {
             }
           }
         }
-        col(x, 0.5, (za + zb) / 2, 0.65, 0.5, (zb - za) / 2);
+        col(x, 0.5, (za + zb) / 2, 0.6, 0.5, (zb - za) / 2);
       };
       seatRow(-862.5, -12, 12);
       seatRow(-853, -12, 12);
@@ -1148,10 +1148,10 @@ globalThis.hwApZ = function (p, r) {
         const s = x === x0 ? -1 : 1;
         Q('corrugated', [x, 0, z0], [x, 0, z1], [x, 8, z1], [x, 8, z0], [s, 0, 0], OUT);
         Q('corrugated', [x - s * 0.05, Y, z0], [x - s * 0.05, Y, z1], [x - s * 0.05, 8, z1], [x - s * 0.05, 8, z0], [-s, 0, 0], IN);
-        col(x, 4, (z0 + z1) / 2, 0.15, 4, (z1 - z0) / 2);
+        col(x - s * 0.025, 4, (z0 + z1) / 2, 0.045, 4, (z1 - z0) / 2);
       }
-      col(hg.x, 6, z1, 18, 6, 0.15);
-      col(hg.x, 9.8, z0, 16.8, 2.6, 0.15);
+      col(hg.x, 6, z1 - 0.025, 18, 6, 0.045);
+      col(hg.x, 9.8, z0 + 0.025, 16.8, 2.6, 0.045);
       for (const s of [-1, 1]) {
         box('white', hg.x + s * 17.39, 3.6, z0, 1.18, 7.2, 0.5);
         col(hg.x + s * 17.4, 3.6, z0, 0.6, 3.6, 0.25);
@@ -1239,7 +1239,7 @@ globalThis.hwApZ = function (p, r) {
           );
         }
         tgt = U;
-        segcol(x0, z0, x1, z1, 0, FH + 0.2, 0.16, 'pole');
+        segcol(x0, z0, x1, z1, 0, FH + 0.2, 0.05, 'pole');
       };
       fence(-1580, -200, -846, -200);
       fence(-1580, -200, -1580, 112);
@@ -1310,7 +1310,7 @@ globalThis.hwApZ = function (p, r) {
           lamp(x, RW.z + k * 1.1, LW, 0.9);
         }
         box('darkmetal', x, Y + 0.9, RW.z, 0.1, 0.08, bar * 2.2 + 0.4);
-        col(x, 0.5, RW.z, 0.1, 0.45, bar * 1.1 + 0.2, 'pole');
+        col(x, 0.5, RW.z, 0.06, 0.45, bar * 1.1 + 0.2, 'pole');
       }
       for (const [px, sgn] of [
         [RW.x0 + 130, -1],

@@ -1,7 +1,7 @@
 # HEATWAVE — Port Solana: guide to the code
 
 A browser open-world crime game (three.js + Rapier, Vite). There are two builds of the same source: the plain one (`npx vite build` -> `dist/`), which is
-the Claude artifact, and the web version (`npm run build:web` -> `dist-web/`), which is the public page on GitHub Pages: installable and playable offline.
+the hosted page, and the web version (`npm run build:web` -> `dist-web/`), which is the public page on GitHub Pages: installable and playable offline.
 
 ## Rules
 1. **Every existing feature stays**, unless its removal is asked for.
@@ -56,9 +56,10 @@ the Claude artifact, and the web version (`npm run build:web` -> `dist-web/`), w
   laps), funland, rides (player state `ride`), airtraffic (airliner that lands and leaves, luggage trains), hq (police headquarters on Heron Way). The coaster's line and
   speeds: `src/world/coaster.js`. `HWX.west` holds all of it. New sign: one line in signs.js. Plain paint on the ground needs `PAINT_UV` (Kit does it), and a cloned
   material loses its shader changes: use the town's material itself.
+- Drift (player's car only, `v.driver`): `slide()` in `entities/carphysics.js` lets the keys set how fast the slide angle changes, the tyres alone make path and speed; numbers per drive type: `DRIFT` in `entities/carspec.js`. Police and traffic keep the plain handbrake turn. Check: `node tests/handling-node.mjs only=drift` (5 s, last column says ok).
 - **Fort Brava** (army base north of the airfield, x -1610..-960, z -600..-230, gate at (-966, -251)): plan in `src/world/fort.js`, built by `features/west/fort.js`. Vehicles:
   `entities/tankmodel.js` (hull and `Turret`), types `jeep`, `mtruck`, `tank` in cardesign/carspec, tracks in carphysics (`T.tank`). `features/tank.js` drives and fires it, `features/ordnance.js`
-  flies every shell and missile, `features/airarms.js` is the gun and the missiles of jet and army helicopter, `features/aircraft-fighter.js` the jet itself. `game/army.js` (`HWX.army`): guards,
+  flies every shell and missile, `entities/tankclimb.js` = getting into the tank and out of it by hand and foot (`plan()` finds the free way over irons, deck, box and roof to the hatch, a score of holds, `pose()`; the surfaces and irons are listed in tankmodel.js), `features/airarms.js` is the gun and the missiles of jet and army helicopter, `features/aircraft-fighter.js` the jet itself. `game/army.js` (`HWX.army`): guards,
   the warning, `theft()` = five stars, `pick()/unit()` = back-up at five stars, fighters that hunt you, radar above 42 m. A car under the tracks: `flatten()` in vehicles.js + `HWX.chase.crumple`.
 - **Water**: `src/world/harbours.js` = jetties and berths (numbers only), `features/boatkits.js` = racer, yacht, inflatable, `features/boats.js` = all boats (`SEA` = where the coastal waters end, `CRUISES` =
   boats under way), `features/seaedge.js` = buoys, storm line and the shark. Land ends: `features/west/edges.js` (promenade walls, quay, log fences, jetties). Cars stop there, walkers do not.
@@ -99,7 +100,7 @@ python3 tests/kit.py js  '…'        # logic: ~12 s, nothing drawn
 python3 tests/kit.py shot A.jpg '…' # pictures: ~25 s + ~6 s each
 python3 tests/kit.py boot           # start like a player, list loading steps and errors
 ```
-Read the header of `tests/kit.py` first (helpers `run`, `step`, `key`, `cam`, `hour`, …). If you need two page loads or a mocked `window.claude`, import `Slot`, `serve`, `HELPERS` and `wrap` from it in your own script and take the right `Slot`. The machine has 2 cores and 8 GB shared by a dozen agents: the kit has
+Read the header of `tests/kit.py` first (helpers `run`, `step`, `key`, `cam`, `hour`, …). If you need two page loads or a mocked page API, import `Slot`, `serve`, `HELPERS` and `wrap` from it in your own script and take the right `Slot`. The machine has 2 cores and 8 GB shared by a dozen agents: the kit has
 a machine-wide queue (one drawing run or two logic runs at a time), so waiting is normal. Never start Chrome yourself. Put several pictures or checks in
 one run, use `--size 960x540`, use `--crop x,z,radius` for close-ups, and prefer logic runs or plain Node scripts whenever a picture is not needed.
 At most 8 pictures per run (memory). Look at every picture yourself with the Read tool and judge it against real photographs, not
@@ -118,5 +119,15 @@ Before you finish: `npx vite build` clean, `kit.py boot` reaches READY with no c
 
 ## Second round of 24 December 2026: what the player asked for, and where it lives
 - Cheats, shooting at cars and tyres, sirens (step aside, pull over after 3 s), climbing, swimming, getting in and out, heads, MISSION FAILED, black frames: `tests/list-dec24.js`.
-- Army base, tank, jet, back-up at five stars, military cheats: `tests/army.js`. Boats, harbours, end of the sea, shark: `tests/boats.js`. All six rides of Funland (`funland2.js` has the ship and the chair swing): `tests/rides.js`.
+- Army base, tank, jet, back-up at five stars, military cheats: `tests/army.js`. Climbing into the tank and out of it: `node tests/tank-node.mjs` (hands, feet and skin against the armour, strips of pictures, no browser) and `tests/tank.js` (in the game: walls, slopes, on its side, rolling, blown up, shot, arrested, saved). Boats, harbours, end of the sea, shark: `tests/boats.js`. All six rides of Funland (`funland2.js` has the ship and the chair swing): `tests/rides.js`.
 - Daylight got more contrast and colour (`K` in features/look.js), shaded streets are lighter (walls send back more light: `clWal` in citylight.js; the eye opens more: `want` in sky.js), concrete lost its dark spots (ground.js).
+
+## Third round of 24 December 2026: bugs he found while playing
+- Out of the water (features/swim.js): swimming ends and begins by the depth of the CALM sea (`STAND_AT` 0.98 m, `SWIM_AT` 1.16 m), never by the height of a wave, or he is thrown to and fro. He walks at once; `S.out` 1 -> 0 lets
+  the picture follow from lying to upright. Every camera that takes over writes `cc.smoothTarget`, so the next one starts there. Test: `tests/after-swim.js`.
+- Climbing (features/climb.js): kinds `step` (low ledge, hands on top), `up`, `over`, `vault`. `cam.passT` lets the camera follow over a wall instead of jumping to the near side. It lets go when somebody moves the player. Test: `tests/climb.js`.
+- Two pieces of ground at the same height flicker. Grass must be cut out (`cut`, `paved`) wherever something else lies. Test: `tests/flicker.js` (the camera moves one centimetre, nothing may jump).
+- A car that is put somewhere else (`setKinematicPose` with a long step) has no speed from that (`kinOdd`), or whoever takes it is shot away.
+- `tests/monkey.js` also takes tanks and jets, climbs, cheats, drifts, swims ashore, and looks for impossible things in every frame. `kit.py shot --settle 0` for strips of a movement.
+- Automatic graphics (core/tuner.js, `TASTE`): the picture comes first, less only when pictures really come late. `node tests/tuner-sim.mjs` after every change there. Phones with memory: `hwRich()` in core/vendor-hooks.js (phone = 2), with a net for lost pages.
+- features/unstick.js frees whoever is inside something solid. The game's author, Syed Usman Ahmed, is named on the loading and title screens, in the credits, README, page and app info: keep it there.

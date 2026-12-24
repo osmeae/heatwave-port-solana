@@ -1,7 +1,7 @@
-// The online copy of the save, through the claude.ai page API (window.claude): one private document per player,
+// The online copy of the save, through the API of the page that hosts the game: one private document per player,
 // data/users/<id>/save, and one for the games kept in reserve, data/users/<id>/backup.
 // Rules this file keeps:
-//  - nobody ever waits for it: use() may take more than a minute to say no, and outside claude.ai there is no window.claude at all;
+//  - nobody ever waits for it: use() may take more than a minute to say no, and elsewhere there is no such API at all;
 //  - it never writes before it has seen what is online (confirmed, not a cached copy), and never over a game that this one does not
 //    descend from: then the player is asked (game/savegame.js);
 //  - one write at a time, about one per minute, plus one when the player pauses, hides or leaves the page;

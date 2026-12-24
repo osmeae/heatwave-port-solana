@@ -40,6 +40,7 @@ export function shop(K, F, a, b, o, r, type = pickType(r, o.district), site = nu
   // piers, fascia, the recess
   S.panel(F, a, a + pw, 0, y0, b0, body); S.panel(F, b - pw, b, 0, y0, b0, body); S.panel(F, a, b, -0.05, b0, b1, bandC); S.flat(F, a, b, -0.05, 0, b1, bandC); S.flat(F, a, b, -0.05, rec, b0, bandC, true);
   S.cross(F, a + pw, 0, rec, y0, b0, body); S.cross(F, b - pw, rec, 0, y0, b0, body); S.panel(F, a + pw, b - pw, rec, yT, b0, { col: frame, pat: FASCIA.metal, seed, age: 2 });
+  if (!site) K.recess(F, a + pw, b - pw, rec - 0.02, b0); else { const e = site.w / 2 + 0.16; K.recess(F, a + pw, site.a - e, rec - 0.02, b0); K.recess(F, site.a + e, b - pw, rec - 0.02, b0); }
   const L = a + pw, R = b - pw, W = R - L, hour = site ? 0 : r.pick(HOURS[Math.max(0, type)]), gl = { unitW: W, frame, blind, room: Math.max(0, type), card: Math.max(0, type), seed, hour, age, sky };
   // sign: a box in front of the fascia, or paint and letters right on it
   const h = Math.min(0.9, (U - 0.36) / 7.75), w = h * 7.75, ca = (a + b) / 2, cy = (b0 + b1) / 2, dep = sign[5] === 0 ? 0.03 : 0.16, dk = { col: [0.3, 0.3, 0.31], pat: FASCIA.metal, seed, age: 2 };
@@ -53,7 +54,7 @@ export function shop(K, F, a, b, o, r, type = pickType(r, o.district), site = nu
     const e = 0.16, t = BASE + (site.w > 3 ? 2.78 : 2.58); S.panel(F, da - e, da, 0, y0, b0, body); S.panel(F, da + dw, da + dw + e, 0, y0, b0, body); S.panel(F, da, da + dw, 0, t, b0, body); S.cross(F, da - e, rec, 0, y0, b0, body); S.cross(F, da + dw + e, 0, rec, y0, b0, body); da -= e; }
   else {
     S.glass(F, da, da + dw, rec + dk2, low, yT, { ...gl, xo: da - L, kind: dw > 1.5 ? 2 : 1 });
-    if (dk2) { const sd = { col: frame, pat: FASCIA.metal, seed, age: 2 }; S.cross(F, da, rec, rec + dk2, y0, yT, sd); S.cross(F, da + dw, rec + dk2, rec, y0, yT, sd); S.flat(F, da, da + dw, rec, rec + dk2, yT, sd, true); }
+    if (dk2) K.recess(F, da, da + dw, rec + dk2, yT); if (dk2) { const sd = { col: frame, pat: FASCIA.metal, seed, age: 2 }; S.cross(F, da, rec, rec + dk2, y0, yT, sd); S.cross(F, da + dw, rec + dk2, rec, y0, yT, sd); S.flat(F, da, da + dw, rec, rec + dk2, yT, sd, true); }
     S.flat(F, da, da + dw, 0, rec + dk2, y0 + 0.012, mat); const px = da + dw + 0.08 < R - 0.35 ? da + dw + 0.08 : da - 0.4;
     if (px > L) { sg.flat(F, px, px + 0.3, rec - 0.012, 1.3, 1.7, SIGNS.hours[0], 0); if (r() < 0.6) sg.flat(F, px, px + 0.15, rec - 0.012, 0.95, 1.25, SIGNS.cards[0], 0); }
   }
@@ -111,7 +112,7 @@ export function entrance(K, F, a, b, o, r, site = null) {
   const { skin: S } = K, y0 = BASE, h = o.h || 4.24, seed = r(), office = o.office, body = office ? { col: r.pick([[0.36, 0.36, 0.37], [0.82, 0.8, 0.75], [0.55, 0.5, 0.45]]), pat: FASCIA.stone } : { col: r() < 0.5 ? o.col : r.pick(TILE), wall: o.wall, pat: r() < 0.5 ? FASCIA.paint : FASCIA.mosaic, col2: [0.8, 0.78, 0.72] }; Object.assign(body, { seed, age: 2 });
   const dw = site ? site.w : 2.1, da = site ? site.a - dw / 2 : (a + b) / 2 - dw / 2, yT = site ? BASE + 2.38 : 2.75, rec = site ? 0 : 0.35, frame = office ? [0.2, 0.2, 0.21] : r.pick(FRAMES), gl = { unitW: Math.max(5, b - a), frame, room: office ? 3 : 0, card: 7, seed, hour: 0, sky: o.sky || 8 };
   S.panel(F, a, da, 0, y0, h, body); S.panel(F, da + dw, b, 0, y0, h, body); S.panel(F, da, da + dw, 0, yT, h, body);
-  if (!site) { S.cross(F, da, 0, rec, y0, yT, body); S.cross(F, da + dw, rec, 0, y0, yT, body); S.flat(F, da, da + dw, 0, rec, yT, body, true); S.glass(F, da, da + dw, rec, 0.6, yT, { ...gl, xo: 1.5, kind: 2 }); S.flat(F, da, da + dw, 0, rec, y0 + 0.012, { col: [0.5, 0.48, 0.45], col2: [0.3, 0.3, 0.3], pat: FASCIA.mosaic, seed }); }
+  if (!site) K.recess(F, da, da + dw, rec, yT); if (!site) { S.cross(F, da, 0, rec, y0, yT, body); S.cross(F, da + dw, rec, 0, y0, yT, body); S.flat(F, da, da + dw, 0, rec, yT, body, true); S.glass(F, da, da + dw, rec, 0.6, yT, { ...gl, xo: 1.5, kind: 2 }); S.flat(F, da, da + dw, 0, rec, y0 + 0.012, { col: [0.5, 0.48, 0.45], col2: [0.3, 0.3, 0.3], pat: FASCIA.mosaic, seed }); }
   for (const s of [-1, 1]) { const x = s < 0 ? da - 1.35 : da + dw + 0.35; if (x > a + 0.3 && x + 1 < b - 0.3) { S.glass(F, x, x + 1, 0.02, 1.0, 2.6, { ...gl, xo: x - a, kind: 3 }); S.slab(F, x - 0.08, x + 1.08, -0.06, 0.02, 0.9, 1.0, { col: o.trim, seed }); } }
   const cy = site ? 2.72 : 3.0, cc = { col: office ? [0.22, 0.22, 0.23] : o.trim, pat: FASCIA.metal, seed, age: 2 }; if (!site) S.slab(F, da - 0.5, da + dw + 0.5, -1.5, 0, cy, cy + 0.16, cc);
   if (o.no) number(K, F, (a + b) / 2 - String(o.no).length * 0.11, cy + 0.3, o.no, -0.03, 0.3, office ? 0 : 1);
@@ -120,7 +121,7 @@ export function entrance(K, F, a, b, o, r, site = null) {
 // way in for cars and deliveries
 export function garage(K, F, a, b, o, r) {
   const { skin: S, sg } = K, seed = r(), body = { col: mix(o.col, [0.5, 0.5, 0.5], 0.2), wall: o.wall, pat: FASCIA.paint, seed, age: 5 }, dw = Math.min(b - a - 0.7, 4.4), da = (a + b) / 2 - dw / 2;
-  S.panel(F, a, da, 0, BASE, 4.24, body); S.panel(F, da + dw, b, 0, BASE, 4.24, body); S.panel(F, da, da + dw, 0, 3.1, 4.24, body); S.cross(F, da, 0, 0.3, BASE, 3.1, body); S.cross(F, da + dw, 0.3, 0, BASE, 3.1, body); S.flat(F, da, da + dw, 0, 0.3, 3.1, body, true); S.panel(F, da, da + dw, 0.3, BASE, 3.1, { col: r.pick(BLINDS), st: ST.SHUTTER, seed, age: 6 }); sg.flat(F, (a + b) / 2 - 0.6, (a + b) / 2 + 0.6, -0.02, 3.25, 3.65, SIGNS.plate[2], 0); K.P.shutters.push({ F, a: da, b: da + dw, d: 0.3, seed });
+  K.recess(F, da, da + dw, 0.3, 3.1); S.panel(F, a, da, 0, BASE, 4.24, body); S.panel(F, da + dw, b, 0, BASE, 4.24, body); S.panel(F, da, da + dw, 0, 3.1, 4.24, body); S.cross(F, da, 0, 0.3, BASE, 3.1, body); S.cross(F, da + dw, 0.3, 0, BASE, 3.1, body); S.flat(F, da, da + dw, 0, 0.3, 3.1, body, true); S.panel(F, da, da + dw, 0.3, BASE, 3.1, { col: r.pick(BLINDS), st: ST.SHUTTER, seed, age: 6 }); sg.flat(F, (a + b) / 2 - 0.6, (a + b) / 2 + 0.6, -0.02, 3.25, 3.65, SIGNS.plate[2], 0); K.P.shutters.push({ F, a: da, b: da + dw, d: 0.3, seed });
 }
 
 // a whole ground floor. o.kinds: chance of [shop, entrance, garage] for units that are not at a corner

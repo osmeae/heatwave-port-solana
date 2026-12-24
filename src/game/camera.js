@@ -81,7 +81,7 @@ export class GameCamera {
       this.cam.position.copy(v.group.localToWorld(local));
       let f = new THREE.Vector3(0, 0, 1).applyQuaternion(v.group.quaternion);
       f.y *= 0.5;
-      let rf = f.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.look0 + this.lead * 0.7);
+      let rf = f.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.look0 + this.lead * 0.7 + this.slideS * 0.5 * this.drift); // from the seat one looks half way towards the path of a drifting car
       this.cam.lookAt(
         this.cam.position
           .clone()
@@ -162,7 +162,8 @@ export class GameCamera {
   }
 
   // Where the car camera looks. It follows the car like a soft spring without trailing behind in long bends, looks a little into the turn,
-  // and lies between the nose of the car and its real path in a slide. The mouse only adds an offset on top of that: a small nudge no longer
+  // and lies between the nose of the car and its real path in a slide. In a drift it stays near the path: one sees the way ahead, a little into
+  // the turn, and the car standing across the picture. The mouse only adds an offset on top of that: a small nudge no longer
   // stops the camera from following, and the offset melts away when the mouse rests.
   followCar(dt, v, vel, speed) {
     const q = v.group.quaternion, yaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); // the drawn car, not the physics body: that one is up to a step ahead
@@ -172,11 +173,13 @@ export class GameCamera {
     this.turnS = damp(this.turnS, turn, 12, dt);
     this.lead = damp(this.lead, clamp(this.turnS * 0.24, -0.14, 0.14) * smooth(4, 13, speed) * (v.speed < 0 ? 0 : 1), 5, dt);
     const slide = speed > 4 && v.speed > 0 ? angWrap(Math.atan2(vel.x, vel.z) - yaw) : 0;
-    this.slideS = damp(fresh ? 0 : this.slideS || 0, clamp(slide, -1.2, 1.2) * 0.45, 8, dt);
+    const wide = Math.abs(slide), drift = smooth(0.07, 0.3, wide) * (1 - smooth(1.05, 1.5, wide)) * Math.min(1, ((v.dyn && v.dyn.loose) || 0) * 1.6), was = fresh ? 0 : this.slideS || 0;
+    this.slideS = damp(was, clamp(slide, -1.2, 1.2) * (0.45 + 0.35 * drift), 8 + 6 * drift, dt); this.drift = drift;
+    const pan = this.turnS + drift * clamp((this.slideS - was) / h, -4, 4); // how fast the aim itself turns
     const aim = yaw + this.slideS + this.lead, n = Math.ceil(dt / 0.009); // small steps: the same feel at 30 and at 144 frames a second
     for (let i = 0; i < n; i++) {
-      const e = angWrap(aim - this.turnS * dt * (1 - (i + 1) / n) - this.base), k = speed > 1 ? 6.5 : 4;
-      this.baseR += (k * k * e + 2 * k * (this.turnS - this.baseR)) * (dt / n); this.base += this.baseR * (dt / n);
+      const e = angWrap(aim - pan * dt * (1 - (i + 1) / n) - this.base), k = speed > 1 ? 6.5 : 4;
+      this.baseR += (k * k * e + 2 * k * (pan - this.baseR)) * (dt / n); this.base += this.baseR * (dt / n);
     }
     // the mouse
     this.look0 = angWrap(this.look0 + angWrap(this.yaw - this.outYaw));

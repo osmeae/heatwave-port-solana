@@ -74,7 +74,7 @@ class Particles {
   }
 }
 
-const _v = new THREE.Vector3(), _o = new THREE.Object3D();
+const _s = new THREE.Vector3(); const _v = new THREE.Vector3(), _o = new THREE.Object3D();
 export class FX {
   constructor(game) { this.g = game; this.r = rng(17); this.burning = []; this.skidLast = new Map(); }
 
@@ -211,16 +211,20 @@ export class FX {
 
   dust(p, amt = 1) { for (let i = 0; i < 3 * amt; i++) this.smoke.emit(p, rv(this.r, 0.8).add(new THREE.Vector3(0, 0.5, 0)), 1.2, 0.3, 1.2, [0.8, 0.74, 0.62, 0.35], [0.8, 0.74, 0.62, 0], 1.5, -0.1); }
 
-  tyreSmoke(p, amt) {
+  // m: the car's speed. The puffs are spread over the way since the last frame (or they stand on the road like beads) and are carried along a little
+  tyreSmoke(p, amt, m = null) {
+    const thick = Math.max(0, amt - 1);
     for (let k = this.r(); k < amt * this.dt * 60; k++) {
+      const w = rv(this.r, 0.6 + 0.5 * thick); w.y += 0.6 + this.r() * 0.4; _s.copy(p);
+      if (m) { const b = this.r() * this.dt, c = 0.12 + 0.2 * this.r() * thick; _s.x -= m.x * b; _s.z -= m.z * b; w.x += m.x * c; w.z += m.z * c; }
       this.smoke.emit(
-        p,
-        rv(this.r, 0.6).add(new THREE.Vector3(0, 0.6 + this.r() * 0.4, 0)),
-        1.6 + this.r() * 1.2,
-        0.5,
-        3.2,
-        [0.86, 0.86, 0.88, 0.38 * amt + 0.1],
-        [0.9, 0.9, 0.92, 0],
+        _s,
+        w,
+        1.6 + this.r() * 1.2 + 0.5 * thick,
+        0.5 + 0.3 * thick,
+        3.2 + 1.2 * thick,
+        [0.93, 0.93, 0.95, 0.38 * Math.min(1, amt) + 0.1 + 0.3 * thick], // thick and white behind a real drift, thin when a tyre only squeals
+        [0.95, 0.95, 0.97, 0],
         1,
         -0.15,
       );
@@ -309,12 +313,16 @@ export class FX {
 
   skid(v, dt) {
     let last = this.skidLast.get(v) || {},
-      wheels = v.wheelDefs || [];
-    v.T;
+      wheels = v.wheelDefs || [],
+      S = v.dyn;
     for (let k = 0; k < wheels.length; k++) {
-      let w = wheels[k];
-      if (!(v.brakeLevel > 0.8) && (v.dyn ? !(v.dyn.slide[k] > 2.6 && v.dyn.rho[k] > 0.92) && !(v.slip === 0.6 && !w.front) : w.front)) {
-        last[k] = null; // only tyres that slide leave a mark
+      // every tyre for itself: how fast this one scrubs over the road, on the scale of v.slip (the worst of the four). Only tyres that slide leave a mark
+      let w = wheels[k],
+        sl = !S ? (w.front ? 0 : v.slip) : S.rho[k] > 0.92 && S.slide[k] > 2.6 ? clamp((S.slide[k] - 1.1) / 8, 0, 1) : 0;
+      if (v.brakeLevel > 0.8) sl = Math.max(sl, Math.min(v.slip, 0.35));
+      if (v.slip === 0.6 && !w.front) sl = Math.max(sl, 0.6);
+      if (!(sl > 0.25)) {
+        last[k] = null;
         continue;
       }
       if (v.vc && !v.vc.wheelIsInContact(k)) {
@@ -326,7 +334,7 @@ export class FX {
       p.y = (cp ? cp.y : v.group.position.y) + 0.015;
       if (last[k] && last[k].distanceToSquared(p) > 0.04) {
         if (last[k].distanceToSquared(p) < 9) {
-          this.skidQuad(last[k], p, 0.22, v.slip);
+          this.skidQuad(last[k], p, 0.22, sl);
         }
         last[k] = p;
       } else {
@@ -334,8 +342,8 @@ export class FX {
           last[k] = p;
         }
       }
-      if (v.slip > 0.36) {
-        this.tyreSmoke(p, Math.min(1, (v.slip - 0.3) * 1.4));
+      if (sl > 0.36 && !(S && (S.surf[k] === 'grass' || S.surf[k] === 'sand'))) {
+        this.tyreSmoke(p, Math.min(2, ((S ? Math.max(sl, (S.slide[k] - 1.1) / 8) : sl) - 0.3) * 1.4), v.kinematic ? null : v.body.linvel()); // up to twice as much from the two wheels of a drift (before, all four smoked); on grass and sand chase.js throws dirt instead
       }
     }
     this.skidLast.set(v, last);

@@ -19,6 +19,9 @@ export class Kit {
   // the same, given along a wall: from a0 to a1, from depth d0 (negative = in front of the wall) to d1
   edge(F, a0, a1, d0, d1, y0, y1, col, shadow = 1) { const p = F.P((a0 + a1) / 2, (d0 + d1) / 2), l = Math.abs(a1 - a0), d = Math.abs(d1 - d0); this.box(p[0], (y0 + y1) / 2, p[1], F.tx ? l : d, y1 - y0, F.tx ? d : l, col, shadow); }
   solid(x0, z0, x1, z1, y0, y1, kind = 'building') { this.colliders.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, hz: (z1 - z0) / 2, kind }); }
+  // the wall stands back here (shop window, doorway): between a and b along the wall, d metres deep, up to the height y. The solid body of the ground
+  // floor gets the same opening (world/physics.js), or cars and people would stop in front of the glass at nothing
+  recess(F, a, b, d, y) { if (b - a < 0.3 || d < 0.05) return; const p = F.P(a, 0), q = F.P(b, d); (this.colliders.open ||= []).push([Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), y]); }
   // band around a box-shaped building
   ring(r, out, inn, y0, y1, col, shadow = 1) { for (const s of 'snew') { const F = sideFrame(r.x0, r.z0, r.x1, r.z1, s); this.edge(F, F.tx ? -out : inn, F.tx ? F.w + out : F.w - inn, -out, inn, y0, y1, col, shadow); } }
   // strip that follows a path of [x, z, nx, nz]: outer face, top and underside. out = how far it sticks out

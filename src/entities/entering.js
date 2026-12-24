@@ -52,21 +52,6 @@ export class GetIn {
   }
 }
 
-// into a tank: step up to its side, jump onto the hull, up onto the turret, and drop through the hatch
-export class ClimbIn {
-  constructor(p, v) {
-    this.p = p; this.v = v; this.t = 0; this.i = 0; const G = v.group, T = v.T; G.updateWorldMatrix(true, false); const s = G.worldToLocal(V().copy(p.renderPos)), side = s.x < 0 ? -1 : 1, on = s.y > 0.9; this.side = side;
-    const z = clamp(s.z, -2.6, 2.2), A = V().set(side * Math.max(Math.abs(s.x), T.W / 2 + 0.5), s.y, z), B = V().set(side * 1.62, T.deck + 0.03, clamp(z, -0.9, 0.9)), H = V(); v.turret.hatch(H, 0.06); G.worldToLocal(H); const C = V().copy(H).lerp(B, 0.18); C.y = H.y;
-    this.path = on ? [[s.clone(), C, 0.42, 0.5], [C, H, 0.18, 0]] : [[s.clone(), A, Math.max(0.12, s.distanceTo(A) / 3.4), 0], [A, B, 0.52, 0.65], [B, C, 0.46, 0.45], [C, H, 0.16, 0]]; const I = V().copy(H); I.y -= 1.75; this.path.push([H, I, 0.5, -1]);
-  }
-  step(dt) {
-    const { p, v } = this, c = p.c, G = v.group; this.t += dt; let P = this.path[this.i]; while (this.t >= P[2]) { this.t -= P[2]; if (++this.i >= this.path.length) { p.renderPos.copy(G.position); p.seatIn(v); c.root.visible = false; return true; } P = this.path[this.i]; if (P[3] < 0) p.g.audio.play('door', { pos: p.renderPos }); }
-    const [a, b, T, arc] = P, k = clamp(this.t / T, 0, 1), e = arc < 0 ? k * k : arc ? k : smooth(0, 1, k), o = _a.copy(a).lerp(b, e); if (arc > 0) o.y += arc * 4 * k * (1 - k) * 0.55; const x = _b.copy(b).sub(a); G.localToWorld(o); const vx = (o.x - p.renderPos.x) / Math.max(dt, 1e-3), vz = (o.z - p.renderPos.z) / Math.max(dt, 1e-3), up = (o.y - p.renderPos.y) / Math.max(dt, 1e-3);
-    p.renderPos.copy(o); p.curP.copy(o); p.prevP.copy(o); if (Math.hypot(x.x, x.z) > 0.12) { const w = Math.atan2(x.x, x.z) + v.yaw(); p.heading = angWrap(p.heading + clamp(angWrap(w - p.heading), -11 * dt, 11 * dt)); } c.root.position.copy(o); c.root.rotation.y = c.heading = p.heading; c.vel = this.vel || (this.vel = V()); c.vel.set(arc > 0 ? 0 : vx, 0, arc > 0 ? 0 : vz); c.speed = arc ? 0 : Math.hypot(vx, vz); c.want = arc ? 0 : c.speed; c.air = arc > 0 ? 1 : 0; c.airborne = arc > 0 ? 1 : 0; c.vy = arc > 0 ? clamp(up, -4, 4) : 0; return false;
-  }
-  post() {}
-}
-
 // sitting inside with the door still open: the near hand reaches for it and lets go when it is shut
 export function pullDoor(p, v, side, w = 1) {
   const D = v.doors; if (!D || !D.cut || D.a[side] < 0.06) return false; const b = p.c.bones, r = side < 0, up = r ? b.rup : b.lup, fo = r ? b.rfore : b.lfore, ha = r ? b.rhand : b.lhand; if (!up || !fo || !ha) return false; D.grip(side, _a, true); ha.getWorldPosition(_b); up.getWorldPosition(_c); const far = _c.distanceTo(_a); if (side < 0 && far > 1) return false;

@@ -110,7 +110,7 @@ HWX.boot.push((g) => {
     }
     title.replaceChildren(...kids);
   }
-  const share = document.createElement('claude-share'); // claude.ai draws its own Share button here; anywhere else this stays empty
+  const share = document.createElement('claude-share'); // the page host draws its own Share button here; anywhere else this stays empty
   const T0 = g.hud.showTitle.bind(g.hud);
   g.hud.showTitle = function () {
     const r = T0.apply(null, arguments), t = this.titleEl; if (!t) return r;

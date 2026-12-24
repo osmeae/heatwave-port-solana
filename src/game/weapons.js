@@ -171,7 +171,7 @@ export class Weapons {
 
   update(dt) {
     const g = this.g, p = g.player;
-    const show = p.weapon === 'pistol' && (p.state === 'foot' || p.state === 'enter');
+    const show = p.weapon === 'pistol' && (p.state === 'foot' || (p.state === 'enter' && !p.entry?.tank)); // both hands are needed on a tank
     this.placeGun(p, p.c, p.c.aim, show);
   }
 }

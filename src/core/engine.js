@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, SMAAPreset, VignetteEffect, Effect, BlendFunction } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { FogEffect } from '../world/fog.js';
-import { hwPh } from './vendor-hooks.js';
+import { hwPh, hwRich } from './vendor-hooks.js';
 import { gate } from './shader-gate.js';
 import { preset } from './quality.js';
 import { Pipeline } from './pipeline.js';
@@ -60,7 +60,7 @@ export class Engine {
   constructor(canvas, quality = 'high') {
     this.canvas = canvas;
     this.qualityName = quality;
-    this.q = preset(quality, hwPh());
+    this.q = preset(quality, hwRich() ? 2 : hwPh());
     let renderer = (this.renderer = new THREE.WebGLRenderer({
       canvas: canvas,
       antialias: false,
@@ -153,7 +153,7 @@ export class Engine {
 
   // Low and phones use other shaders and passes; between the other qualities everything can stay
   setQuality(name) {
-    const q = preset(name, hwPh()), other = !!q.lean !== !!this.q.lean; this.qualityName = name; this.q = q; if (other) this.buildComposer(); this.setAO(q.ao, true); this.composer.glow(q.bloom || 2); this.resize(true);
+    const q = preset(name, hwRich() ? 2 : hwPh()), other = !!q.lean !== !!this.q.lean; this.qualityName = name; this.q = q; if (other) this.buildComposer(); this.setAO(q.ao, true); this.composer.glow(q.bloom || 2); this.resize(true);
     if (this.onQuality) this.onQuality(q); return other;
   }
 

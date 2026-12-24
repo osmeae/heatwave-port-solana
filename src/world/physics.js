@@ -7,7 +7,7 @@ import { HWX } from '../core/hooks.js';
 import { tick } from '../core/boot.js';
 
 // Rapier physics: static city colliders, a beach heightfield, and helpers for rays and shape casts.
-export const GROUPS = { STATIC: 0x0001, CAR: 0x0002, PED: 0x0004, RAGDOLL: 0x0008, PLAYER: 0x0010, PROP: 0x0020, DEBRIS: 0x0040 };
+export const GROUPS = { STATIC: 0x0001, CAR: 0x0002, PED: 0x0004, RAGDOLL: 0x0008, PLAYER: 0x0010, PROP: 0x0020, DEBRIS: 0x0040, BUMPER: 0x0080 }; // BUMPER: only between vehicles, see entities/vehicles.js
 export const membership = (member, filter) => (member << 16) | filter;
 
 // One call on a body or collider that was already removed stops the whole physics engine for good (a frozen game). Somebody may still hold a car that
@@ -19,6 +19,23 @@ function safeRemoval(W) {
   const rb = W.removeRigidBody.bind(W), rc = W.removeCollider.bind(W);
   W.removeRigidBody = (b) => { if (!b || b.gone) return; const at = take(b.translation()), q = take(b.rotation()), m = b.mass(), C = []; for (let i = b.numColliders() - 1; i >= 0; i--) { const c = b.collider(i); if (c) C.push([c, take(c.translation()), take(c.rotation())]); } rb(b); freeze(b, BODY, at, q); b.linvel = b.angvel = b.velocityAtPoint = zero; b.mass = () => m; b.isSleeping = () => true; b.isEnabled = () => false; b.numColliders = () => 0; for (const [c, p, r] of C) freeze(c, COLL, p, r); };
   W.removeCollider = (c, wake) => { if (!c || c.gone) return; const p = take(c.translation()), r = take(c.rotation()); rc(c, wake); freeze(c, COLL, p, r); };
+}
+
+// Ground floors with shop windows and doorways that stand back: such a building is cut into its upper part, a core behind the deepest opening of
+// each side, and pieces along the walls that reach as far out as the drawn wall does there.
+function openings(list) {
+  const E = 0.03, at = new Map(), C = 32, key = (x, z) => Math.floor(x / C) * 4096 + Math.floor(z / C), out = []; for (const o of list.open) { const k = key((o[0] + o[2]) / 2, (o[1] + o[3]) / 2); if (!at.has(k)) at.set(k, []); at.get(k).push(o); }
+  for (const c of list) {
+    if (c.kind !== 'building' || c.cyl || c.yaw || c.y - c.hy > 1 || c.hx < 0.9 || c.hz < 0.9 || c.hy < 1.6) { out.push(c); continue; }
+    const x0 = c.x - c.hx, x1 = c.x + c.hx, z0 = c.z - c.hz, z1 = c.z + c.hz, y0 = c.y - c.hy, y1 = c.y + c.hy, S = [[], [], [], []]; // sides: x0, x1, z0, z1
+    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(z0 / C); j <= Math.floor(z1 / C); j++) for (const o of at.get(i * 4096 + j) || []) { const w = o[2] - o[0], d = o[3] - o[1]; if (o[0] < x0 - E || o[2] > x1 + E || o[1] < z0 - E || o[3] > z1 + E) continue; if (w < d) { if (Math.abs(o[0] - x0) < E) S[0].push([o[1], o[3], w, o[4]]); else if (Math.abs(o[2] - x1) < E) S[1].push([o[1], o[3], w, o[4]]); } else if (Math.abs(o[1] - z0) < E) S[2].push([o[0], o[2], d, o[4]]); else if (Math.abs(o[3] - z1) < E) S[3].push([o[0], o[2], d, o[4]]); }
+    const all = S.flat(); if (!all.length) { out.push(c); continue; } const D = S.map((L) => L.reduce((m, o) => Math.max(m, o[2]), 0)), h = Math.min(y1, Math.max(...all.map((o) => o[3]))), put = (a, b, ya, e, f, yb) => { if (e - a > 0.01 && f - b > 0.01 && yb - ya > 0.01) out.push({ ...c, x: (a + e) / 2, y: (ya + yb) / 2, z: (b + f) / 2, hx: (e - a) / 2, hy: (yb - ya) / 2, hz: (f - b) / 2 }); };
+    put(x0, z0, h, x1, z1, y1); put(x0 + D[0], z0 + D[2], y0, x1 - D[1], z1 - D[3], h);
+    S.forEach((L, s) => { if (!D[s]) return; const a0 = s < 2 ? z0 : x0, a1 = s < 2 ? z1 : x1, cut = [...new Set([a0, a1, ...L.flatMap((o) => [o[0], o[1]])])].sort((p, q) => p - q); let from = a0, was = -1; const flush = (to) => { if (was < 0 || was > D[s] - 0.01 || to - from < 0.01) return; if (s === 0) put(x0 + was, from, y0, x0 + D[0], to, h); else if (s === 1) put(x1 - D[1], from, y0, x1 - was, to, h); else if (s === 2) put(from, z0 + was, y0, to, z0 + D[2], h); else put(from, z1 - D[3], y0, to, z1 - was, h); }; // equal neighbours become one piece
+      for (const o of L) if (o[3] < h - 0.05) { if (s === 0) put(x0, o[0], o[3], x0 + D[0], o[1], h); else if (s === 1) put(x1 - D[1], o[0], o[3], x1, o[1], h); else if (s === 2) put(o[0], z0, o[3], o[1], z0 + D[2], h); else put(o[0], z1 - D[3], o[3], o[1], z1, h); } // the wall over a lower opening
+      for (let i = 0; i + 1 < cut.length; i++) { const m = (cut[i] + cut[i + 1]) / 2; if (cut[i + 1] - cut[i] < 0.005) continue; let d = 0; for (const o of L) if (m > o[0] && m < o[1]) d = Math.max(d, o[2]); if (Math.abs(d - was) > 0.005) { flush(cut[i]); from = cut[i]; was = d; } } flush(a1); });
+  }
+  return out;
 }
 
 export class Physics {
@@ -40,7 +57,7 @@ export class Physics {
       body = this.world.createRigidBody(R.RigidBodyDesc.fixed());
     this.staticBody = body;
     let list = [];
-    for (let c of input) {
+    for (let c of input.open && input.open.length ? openings(input) : input) {
       if (c.cyl || c.yaw || (c.hx <= 50 && c.hz <= 50)) {
         list.push(c);
         continue;
@@ -151,7 +168,7 @@ export class Physics {
 
   ray(ox, oy, oz, dx, dy, dz, maxToi, filterGroups = 0xffff, excludeCollider, excludeBody) {
     const r = new this.R.Ray({ x: ox, y: oy, z: oz }, { x: dx, y: dy, z: dz });
-    const hit = this.world.castRayAndGetNormal(r, maxToi, true, undefined, filterGroups === 0xffff ? undefined : membership(0xffff, filterGroups), excludeCollider, excludeBody);
+    const hit = this.world.castRayAndGetNormal(r, maxToi, true, undefined, membership(0xffff, filterGroups & ~GROUPS.BUMPER), excludeCollider, excludeBody);
     if (!hit) return null;
     return { toi: hit.timeOfImpact, nx: hit.normal.x, ny: hit.normal.y, nz: hit.normal.z, collider: hit.collider, user: this.handles.get(hit.collider.handle) };
   }

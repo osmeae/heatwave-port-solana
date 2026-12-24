@@ -1,7 +1,7 @@
 // Driving a tank: the view stays where you look and the turret follows it, left click fires, right click looks through the gunner's sight. In and out through the hatch.
 import * as THREE from 'three';
 import { GROUPS } from '../world/physics.js';
-import { clamp, damp } from '../core/utils.js';
+import { clamp, damp, angWrap } from '../core/utils.js';
 import { HWX } from '../core/hooks.js';
 
 const V = () => new THREE.Vector3(), _m = V(), _d = V(), _p = V(), _b = V(), _f = V(), LOAD = 2.3, SHELL = { speed: 210, drop: 6, power: 1.35, life: 4 };
@@ -23,10 +23,23 @@ HWX.pIn.push((p, dt, inp, cam) => {
   const v = mine(p); if (!v) return false; const g = p.g; v.turret.aim(cam.aimPoint(p), dt); if (inp.mouse.leftPressed || inp.mouse.left || inp.hit('fire') || inp.down('fire')) { if (shoot(v, p)) sight.flash = 1; } return false; // driving stays as in any car
 });
 
+// climbing in or out: from the view over his shoulder to the view over the tank or back, without a cut. The mouse stays free
+const climber = (p) => (p.entry && p.entry.tank && p.entry.plan && (p.state === 'enter' || p.state === 'busted') ? p.entry : null), _s = V();
+function climbCam(cc, dt, p, E) {
+  const g = p.g, v = E.v, q = v.group.position, w = E.k; cc.skip = v.body; cc.footCam(dt, p); cc.ease = 0.6; const C = cc.cam.position, f = cc.forwardVec(_f);
+  // not into the tank: the view rises over it
+  v.group.worldToLocal(_s.copy(C)); const over = clamp((2.5 - Math.abs(_s.x)) / 0.7, 0, 1) * clamp((4.2 - Math.abs(_s.z)) / 0.7, 0, 1); E.lift = damp(E.lift ?? 0, Math.max(0, 2.9 - _s.y) * over, 9, dt); C.y += E.lift;
+  const T = _p.set(q.x, q.y + 3.1, q.z), D = cc.carMode === 1 ? 13.5 : 9.6; let d = D; const h = g.physics.ray(T.x, T.y, T.z, -f.x, -f.y, -f.z, D + 0.4, GROUPS.STATIC, undefined, v.body); if (h) d = Math.max(1, h.toi - 0.4); if (!E.cam) { E.cam = 1; if (!E.out) sight.d = Math.min(d, 9); } sight.d = d < sight.d ? damp(sight.d, d, 12, dt) : damp(sight.d, d, 4, dt);
+  _b.copy(T).addScaledVector(f, -sight.d); _b.y = Math.max(_b.y, q.y + 0.7); C.lerp(_b, w); cc.cam.lookAt(_b.copy(C).add(f)); cc.pos.copy(C); cc.fovTarget = cc.baseFov; if (E.out) cc.wasCar = false;
+  // on the way in the view swings round behind the tank, unless he looks about himself
+  if (!E.out && E.on && E.t > 0.45 && cc.lastLook > 0.5) { const e = angWrap(v.yaw() - cc.yaw); cc.turnV = damp(cc.turnV || 0, clamp(e * 2.6, -1.75, 1.75), 5, dt); cc.yaw += cc.turnV * dt; cc.pitch = damp(cc.pitch, 0.075, 2.5, dt); } else cc.turnV = 0;
+  if (!E.out) { sight.init = 1; sight.v = v; cc.outYaw = cc.yaw; } sight.zoom = 0; return true;
+}
+
 // the view: free, not turned along with the hull
 HWX.cam.push((cc, dt, p, inp) => {
-  const v = mine(p); if (!v) { sight.zoom = 0; return false; } const g = p.g, q = v.group.position, aim = inp && (inp.mouse.right || inp.down('aim')), gun = cc.carMode === 2 || aim; sight.zoom = damp(sight.zoom, gun ? 1 : 0, 12, dt); cc.wasCar = true; cc.carInit = false; cc.camCar = null; cc.outYaw = cc.yaw; cc.pitch = clamp(cc.pitch, -0.5, 1.1); if (!sight.init || sight.v !== v) { sight.init = 1; sight.v = v; cc.yaw = cc.outYaw = v.yaw(); cc.pitch = 0.075; sight.d = 9; }
-  const f = cc.forwardVec(_f), T = _p.set(q.x, q.y + 3.1, q.z), D = cc.carMode === 1 ? 13.5 : 9.6; let d = D; const h = g.physics.ray(T.x, T.y, T.z, -f.x, -f.y, -f.z, D + 0.4, GROUPS.STATIC, undefined, v.body); if (h) d = Math.max(1, h.toi - 0.4); sight.d = d < sight.d ? d : damp(sight.d, d, 4, dt);
+  const E = climber(p); if (E) return climbCam(cc, dt, p, E); cc.skip = null; const v = mine(p); if (!v) { sight.zoom = 0; return false; } const g = p.g, q = v.group.position, aim = inp && (inp.mouse.right || inp.down('aim')), gun = cc.carMode === 2 || aim; sight.zoom = damp(sight.zoom, gun ? 1 : 0, 12, dt); cc.wasCar = true; cc.carInit = false; cc.camCar = null; cc.outYaw = cc.yaw; cc.pitch = clamp(cc.pitch, -0.5, 1.1); if (!sight.init || sight.v !== v) { sight.init = 1; sight.v = v; cc.yaw = cc.outYaw = v.yaw(); cc.pitch = 0.075; sight.d = 9; }
+  const f = cc.forwardVec(_f), T = _p.set(q.x, q.y + 3.1, q.z), D = cc.carMode === 1 ? 13.5 : 9.6; let d = D; const h = g.physics.ray(T.x, T.y, T.z, -f.x, -f.y, -f.z, D + 0.4, GROUPS.STATIC, undefined, v.body); if (h) d = Math.max(1, h.toi - 0.4); sight.d = damp(sight.d, d, d < sight.d ? 16 : 4, dt);
   const c = cc.cam; c.position.copy(T).addScaledVector(f, -sight.d); c.position.y = Math.max(c.position.y, q.y + 0.7); if (sight.zoom > 0.002) { v.turret.hatch(_b, 0.55); _b.addScaledVector(f, 0.9); c.position.lerp(_b, sight.zoom); } c.lookAt(_b.copy(c.position).add(f)); cc.pos.copy(c.position); cc.curDist = sight.d; cc.fovRate = 10; cc.fovTarget = cc.baseFov * (1 - 0.62 * (gun ? 1 : 0)); return true;
 });
 
@@ -39,7 +52,7 @@ function build(g) {
 }
 HWX.boot.push((g) => { try { build(g); } catch (x) { console.warn('[tank] sight', x); } });
 HWX.tick.push((g, dt) => {
-  const p = g.player, v = p && mine(p), on = !!v && g.state === 'play' && !g.hud.mapOpen; if (p && p.c && p.c.root) { const hide = !!v; if (hide !== !!sight.hid) { sight.hid = hide; p.c.root.visible = !hide; } } if (!sight.el) return; if (on !== sight.on) { sight.on = on; sight.el.style.display = on ? '' : 'none'; } if (!on) { sight.init = 0; return; }
+  const p = g.player, v = p && mine(p), on = !!v && g.state === 'play' && !g.hud.mapOpen; if (p && p.c && p.c.root) { const hide = !!v; if (hide !== !!sight.hid) { sight.hid = hide; p.c.root.visible = !hide; } } if (!sight.el) return; if (on !== sight.on) { sight.on = on; sight.el.style.display = on ? '' : 'none'; } if (!on) { if (!climber(p)) sight.init = 0; return; }
   const S = v.turret, c = g.cam.cam; S.muzzle(_m, _d); const h = g.physics.ray(_m.x, _m.y, _m.z, _d.x, _d.y, _d.z, 260, GROUPS.STATIC | GROUPS.CAR, undefined, v.body); _p.copy(_m).addScaledVector(_d, h ? h.toi : 260).project(c); const W = innerWidth, H = innerHeight, vis = _p.z < 1 && Math.abs(_p.x) < 1.2 && Math.abs(_p.y) < 1.2; sight.o.style.opacity = vis ? 1 : 0; if (vis) sight.o.style.transform = `translate(${((_p.x + 1) / 2 * W - 30).toFixed(1)}px,${((1 - _p.y) / 2 * H - 30).toFixed(1)}px)`;
   const k = 1 - S.load / LOAD; sight.l.setAttribute('stroke-dashoffset', (119.4 * (1 - k)).toFixed(1)); sight.l.setAttribute('stroke', k >= 1 ? '#8fe388' : '#ffc24d'); sight.s.style.opacity = (sight.zoom * 0.95).toFixed(2);
 });

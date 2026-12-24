@@ -11,6 +11,7 @@ export const addRide = (r) => { list.push(r); return r; };
 HWX.funNear = (p) => { if (p.state !== 'foot') return null; let b = null; const P = p.renderPos; for (const r of list) { const d = Math.hypot(P.x - r.gate[0], P.z - r.gate[1]); if (d < 3.4 && Math.abs(P.y - r.y) < 2.2 && (!r.open || r.open()) && (!b || d < b.d)) b = { r, d }; } return b; };
 const queue = (P) => list.find((r) => r.open && !r.open() && Math.hypot(P.x - r.gate[0], P.z - r.gate[1]) < 3.4 && Math.abs(P.y - r.y) < 2.2); // standing at a ride that is out
 let cur = null, view = 0, yaw0 = 0, t = 0, seated = null, tipT = 0;
+let lift = 0; // over roofs and pillars the outside camera rises softly
 export const riding = () => cur;
 
 function getOn(pl, r) {
@@ -35,6 +36,6 @@ HWX.pUpd.unshift((pl, dt) => {
 HWX.cam.unshift((cc, dt, pl) => {
   if (pl.state !== 'ride' || !cur) return false; const C = cc.cam, y = cc.yaw - yaw0, p = clamp(cc.pitch, -1.2, 1.2), calm = pl.g.settings.motion === 0; cc.wasCar = true;
   if (view === 0) { _r.copy(S.q); if (cur.flat) { _p.set(0, 0, 1).applyQuaternion(S.q); _r.setFromAxisAngle(UP, Math.atan2(_p.x, _p.z)); } C.position.copy(_p.set(0, cur.eye || 0.72, 0.12).applyQuaternion(_r)).add(S.pos); C.quaternion.copy(_r).multiply(_q.setFromAxisAngle(UP, Math.PI + y)).multiply(_q.setFromAxisAngle(_x, -p)); cc.fovTarget = cc.baseFov + (calm ? 0 : clamp(S.v * 0.55, 0, 16)); return true; }
-  _p.set(0, 0, 1).applyQuaternion(S.q); const h = Math.atan2(_p.x, _p.z) + y, D = cur.far || 8.5, q = clamp(p + 0.2, -0.6, 1.3); C.position.set(S.pos.x - Math.sin(h) * Math.cos(q) * D, S.pos.y + 1.2 + Math.sin(q) * D, S.pos.z - Math.cos(h) * Math.cos(q) * D); const gy = pl.g.physics.groundY(C.position.x, C.position.z, C.position.y + 2) + 0.5; if (C.position.y < gy) C.position.y = gy; C.up.copy(UP); C.lookAt(S.pos.x, S.pos.y + 0.8, S.pos.z); cc.fovTarget = cc.baseFov + 4; return true;
+  _p.set(0, 0, 1).applyQuaternion(S.q); const h = Math.atan2(_p.x, _p.z) + y, D = cur.far || 8.5, q = clamp(p + 0.2, -0.6, 1.3); C.position.set(S.pos.x - Math.sin(h) * Math.cos(q) * D, S.pos.y + 1.2 + Math.sin(q) * D, S.pos.z - Math.cos(h) * Math.cos(q) * D); const gy = pl.g.physics.groundY(C.position.x, C.position.z, C.position.y + 2) + 0.5; lift = damp(lift, Math.max(0, Math.min(gy - C.position.y, 9)), 7, dt); C.position.y += lift; C.up.copy(UP); C.lookAt(S.pos.x, S.pos.y + 0.8, S.pos.z); cc.fovTarget = cc.baseFov + 4; return true;
 });
 HWX.tick.push((g, dt) => { if (cur && g.player.state !== 'ride') { const r = cur; cur = null; r.off && r.off(g.player, 'lost'); g.player.c.root.visible = true; seated = null; } if (tipT > 0) tipT -= dt; else if (g.state === 'play' && g.player.state === 'foot') { tipT = 1; const r = queue(g.player.renderPos); if (r) { g.hud.subtitle(r.wait || 'Wait here for the next ride.', 1.6); tipT = 1.4; } } void damp; });

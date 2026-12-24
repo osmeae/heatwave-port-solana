@@ -38,6 +38,10 @@ export class Sheet {
       }
     }
     for (const [x0, y0, z0, x1, y1, z1, col] of opts.boxes || []) { const q = (i) => proj(i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0); for (const [a, b, c, d, l] of [[0, 1, 3, 2, 0.7], [4, 5, 7, 6, 0.8], [0, 1, 5, 4, 0.5], [2, 3, 7, 6, 1], [0, 2, 6, 4, 0.75], [1, 3, 7, 5, 0.65]]) { const p = [a, b, c, d].map(q); if (p.some((e) => !e)) continue; p.forEach((e) => (e[3] = l)); tri(p[0], p[1], p[2], null, null, col || [0.7, 0.3, 0.3]); tri(p[0], p[2], p[3], null, null, col || [0.7, 0.3, 0.3]); } }
+    for (const { K, m } of opts.skins || []) { // meshes of the car builder (Skin) with their place in the world
+      const e = m.elements, U = new Array(K.n); for (let i = 0; i < K.n; i++) { const a = i * 3, x = K.P[a], y = K.P[a + 1], z = K.P[a + 2], nx = K.N[a], ny = K.N[a + 1], nz = K.N[a + 2], p = proj(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]), wx = e[0] * nx + e[4] * ny + e[8] * nz, wy = e[1] * nx + e[5] * ny + e[9] * nz, wz = e[2] * nx + e[6] * ny + e[10] * nz; if (p) p[3] = (0.45 + 0.55 * Math.max(0, 0.45 * wx + 0.75 * wy - 0.4 * wz)) * (0.4 + 0.6 * K.C[i * 4 + 3]); U[i] = p; }
+      for (let t = 0; t < K.I.length; t += 3) { const a = U[K.I[t]], b = U[K.I[t + 1]], d = U[K.I[t + 2]]; if (!a || !b || !d) continue; const i = K.I[t] * 4, c = K.M[i + 2] === 1 ? [0.36, 0.42, 0.27] : [0, 1, 2].map((j) => Math.min(1, 0.09 + Math.sqrt(Math.max(0, K.C[i + j])) * 0.9)); tri(a, b, d, null, null, c); }
+    }
     for (const [x, y, z, col] of opts.dots || []) { const p = proj(x, y, z); if (p) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const X = Math.round(p[0]) + a, Y = Math.round(p[1]) + b; if (X >= 0 && X < w && Y >= 0 && Y < h) C.set(col || [1, 0, 0], (Y * w + X) * 3); } }
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 3, o = ((oy + y) * this.W + ox + x) * 3, e = x === 0 || y === 0; for (let j = 0; j < 3; j++) this.px[o + j] = e ? 90 : Math.max(0, Math.min(255, C[i + j] * 255)); } void P; void N;
   }

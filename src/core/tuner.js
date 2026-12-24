@@ -6,11 +6,15 @@
 // Two ladders (core/quality.js) lead from the best picture to the cheapest: one for the graphics card, one for the processor, each step the
 // least visible one for what it saves. Which side is full decides which ladder moves. Down goes fast, up goes slowly, and a step up that went
 // wrong is taken back at once and not tried again for a while, twice as long each time: so nothing flickers.
+// The rule (the player asked for it): the picture comes first. Every device starts with as much as it can probably carry, a little more rather than less, and something is taken away only when
+// pictures really come late for more than a second, never because a card merely looks busy. TASTE holds the numbers of that rule.
 // The rhythm (`div`: draw every n-th picture of the screen) is slowed down only when the cheapest picture is still too much: a steady 30 is better
 // than a wobbling 40, and 72 on a 144 Hz screen better than something between 80 and 140.
-import { QUALITY, cpuCost, effectsLoss, gpuCost, knobsOf, ladder, loss, merge, nameOf, preset } from './quality.js';
+import { LIGHT_TOP, QUALITY, cpuCost, effectsLoss, gpuCost, knobsOf, ladder, loss, merge, nameOf, preset } from './quality.js';
 
-const RATES = [30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 165, 180, 200, 240, 360], WAIT = 25, LONGEST = 600; // seconds before a failed step is tried again
+const RATES = [30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 165, 180, 200, 240, 360], WAIT = 18, LONGEST = 600; // seconds before a failed step is tried again
+// late: share of late pictures that one notices · start / again: share of the time of a picture that the first start and later ones may fill · keep: what a step down leaves filled · fill: how far a step up may go
+export const TASTE = { late: 0.14, busy: 0.36, startG: 1.12, startC: 0.98, againG: 0.92, againC: 0.86, keepG: 0.93, keepC: 0.88, roomG: 0.86, fillG: 0.93, roomC: 0.74, fillC: 0.85, calm: 4 };
 const N = 128, snap = (ms) => { const f = 1000 / ms; for (const r of RATES) if (Math.abs(f / r - 1) < 0.045) return 1000 / r; return ms; };
 const sorted = new Float64Array(N);
 function share(a, n, p) { if (!n) return 0; for (let i = 0; i < n; i++) { const v = a[i]; let j = i; while (j > 0 && sorted[j - 1] > v) { sorted[j] = sorted[j - 1]; j--; } sorted[j] = v; } return sorted[Math.min(n - 1, Math.floor(n * p))]; } // the value that a share p of all stays under
@@ -26,7 +30,7 @@ export class Tuner {
 
   // ---------- where we are ----------
   build() {
-    const { env, mode } = this, auto = mode === 'auto', best = auto ? (env.lean ? { ...preset(env.phone ? 'ultra' : 'low', env.phone) } : QUALITY.ultra) : preset(mode, env.phone), top = knobsOf(best), free = auto ? null : ['pr', 'out', 'shadowRate']; // a quality the player chose stays: only the size of the picture and the rhythm of far shadows follow
+    const { env, mode } = this, auto = mode === 'auto', best = auto ? (env.lean ? (env.phone ? preset('ultra', env.phone) : { ...preset('low'), ...LIGHT_TOP }) : QUALITY.ultra) : preset(mode, env.phone), top = knobsOf(best), free = auto ? null : ['pr', 'out', 'shadowRate']; // a quality the player chose stays: only the size of the picture and the rhythm of far shadows follow
     this.G = ladder(top, env, 'gpu', free); this.C = ladder(top, env, 'cpu', free); this.fine = 0; for (let i = 0; i < this.G.length && loss(this.G[i], env) < loss(this.G[0], env) + 1.3; i++) this.fine = i; this.gi = Math.min(this.gi || 0, this.G.length - 1); this.ci = Math.min(this.ci || 0, this.C.length - 1);
   }
   rhythm() { let b = 1; while (1000 / (this.period * (b + 1)) >= 54) b++; this.base = b; this.slowest = Math.max(1, Math.floor(36 / this.period)); this.crawl = Math.max(1, Math.floor(52 / this.period)); this.div = Math.min(this.div, this.crawl); }
@@ -38,7 +42,7 @@ export class Tuner {
   // the best steps that should fit, from the speeds known so far
   place() {
     for (;; this.div++) {
-      const B = Math.min(this.budget, 1000 / 28), g = B * 0.82 * this.speed.g, c = (B * 0.76 - 0.8) * this.speed.c; let gi = 0, ci = 0;
+      const B = Math.min(this.budget, 1000 / 28), g = B * (this.sure ? TASTE.againG : TASTE.startG) * this.speed.g, c = (B * (this.sure ? TASTE.againC : TASTE.startC) - 0.8) * this.speed.c; let gi = 0, ci = 0;
       while (ci < this.C.length - 1 && this.costC(0, ci) > c) ci++; while (gi < this.G.length - 1 && this.costG(gi, ci) > g) gi++; while (ci > 0 && this.costC(gi, ci - 1) <= c) ci--;
       this.gi = gi; this.ci = ci; if (this.div >= this.slowest || this.div < this.base || (this.costG() <= g * 1.12 && this.costC() <= c * 1.12)) return;
     }
@@ -84,7 +88,7 @@ export class Tuner {
     const n = Math.min(this.n, N), sec = this.sum / 1000, late = this.late / this.n, iv = this.sum / this.n, B = this.budget, cms = share(this.cpu, n, 0.75), c = cms + 0.8, timed = this.gn >= 4 && this.timer !== false, g = timed ? share(this.gpu, Math.min(this.gn, N), 0.75) : 0, gl = g / B, cl = c / B;
     this.n = this.gn = this.late = 0; this.sum = 0; this.last = { late, iv, cpu: cms, gpu: g, gl, cl }; if (this.fresh > 0) this.fresh -= sec;
     this.speed.c += (this.costC() / Math.max(0.5, cms) - this.speed.c) * 0.25; if (g) this.speed.g += (this.costG() / g - this.speed.g) * 0.35;
-    const lateBad = late > (this.busy ? 0.3 : 0.12); const end = this.div >= this.slowest && this.gi === this.G.length - 1; let gBad = g ? (gl > 0.955 && !end) || (lateBad && gl > 0.86) : lateBad && cl < 0.78, cBad = cl > 0.94 || (lateBad && cl > 0.78);
+    const lateBad = late > (this.busy ? TASTE.busy : TASTE.late); const end = this.div >= this.slowest && this.gi === this.G.length - 1; let gBad = lateBad && (g ? gl > 0.74 : cl < 0.78), cBad = lateBad && cl > 0.7;
     if (lateBad && !gBad && !cBad) { if (++this.odd >= 4) { this.odd = 0; if (g && gl < 0.55) this.timer = false; gBad = true; } } else if (!lateBad) this.odd = 0; // late although neither side looks full: something else on this computer, or a clock that lies
     if (late > 0.9 && cl < 0.9 && this.ask()) { this.hold = 6; return false; } // every single picture late: perhaps the screen itself has slowed down (battery saver)? Ask before anything is taken away
     if (gBad || cBad) return this.tooMuch(gBad, cBad, late, iv, g, c, B, end);
@@ -95,11 +99,11 @@ export class Tuner {
   }
 
   tooMuch(gBad, cBad, late, iv, g, c, B, end) {
-    this.calm = 0; this.bad++; const w = this.watch; if (w) { if (late > (end ? 0.4 : 0.12) || (this.bad > 1 && !end)) return this.undo(); return false; }
-    if (this.bad < (late > 0.4 || this.fresh > 0 ? 1 : this.busy ? 3 : 2)) return false; 
+    this.calm = 0; this.bad++; const w = this.watch; if (w) { if (late > (end ? 0.4 : TASTE.late) || (this.bad > 1 && !end)) return this.undo(); return false; }
+    if (this.bad < (late > 0.45 || this.fresh > 0 ? 1 : this.busy ? 4 : 3)) return false;
     for (const [x, bad] of [['g', gBad], ['c', cBad]]) if (bad) { this.wait[x] = this.lastUp && this.lastUp.side === x && this.now - this.lastUp.at < 60 ? Math.min(LONGEST, this.wait[x] * 2) : Math.max(WAIT / 2, this.wait[x] * (this.now - this.trouble[x] > 180 ? 0.5 : 1)); this.upAt[x] = this.now + this.wait[x]; this.trouble[x] = this.now; } // the last step up did not last: longer until the next one
     const load = g || iv, a = this.gi, b = this.ci; if (!g) this.speed.g = this.costG() / iv; let ok = true;
-    if (gBad) ok = this.down('g', Math.max(0.5, (0.84 * B) / load)) && ok; if (cBad) ok = this.down('c', Math.max(0.5, (0.78 * B) / c)) && ok;
+    if (gBad) ok = this.down('g', Math.min(0.96, Math.max(0.5, (TASTE.keepG * B) / load))) && ok; if (cBad) ok = this.down('c', Math.min(0.96, Math.max(0.5, (TASTE.keepC * B) / c))) && ok;
     this.stuck = ok || late < 0.45 ? 0 : (this.stuck || 0) + 1; // a steady 20 is the very last way out: only when even the cheapest picture misses every other one of 30
     if (!ok && (this.div < this.slowest || (this.div < this.crawl && this.stuck > 5))) { this.stuck = 0; this.gi = a; this.ci = b; return this.slower(gBad ? load : 0, c); }
     if (this.gi === a && this.ci === b) return false; this.luck = 0; return this.changed(gBad ? (cBad ? 'both sides full' : 'graphics card full') : 'processor full');
@@ -127,11 +131,11 @@ export class Tuner {
       const B2 = B - this.period, room = g || kg / this.speed.g, blind = !g && this.gi === 0 && this.calm > 15, last = this.div > this.base ? this.G.length - 1 : this.fine; let j = this.gi; if (!blind || this.fast > WAIT) while (j < last && (room * this.costG(j)) / kg > B2 * 0.78) j++; let i = this.ci; const end = this.div > this.base ? this.C.length - 1 : this.ci; while (i < end && ((c - 0.8) * this.costC(j, i)) / kc + 0.8 > B2 * 0.72) i++;
       const tight = this.div > this.slowest ? 1.15 : 1; if ((blind || (room * this.costG(j, i)) / kg <= B2 * 0.8 * tight) && ((c - 0.8) * this.costC(j, i)) / kc + 0.8 <= B2 * 0.75 * tight) { this.up('r', j, i, this.div - 1); return this.changed('faster rhythm'); }
     }
-    if (this.ci > 0 && may('c') && cl < 0.6 * saver && this.calm > (eager ? 0.2 : 6)) { let i = this.ci; while (i > 0 && ((c - 0.8) * this.costC(this.gi, i - 1)) / kc + 0.8 < B * 0.72 * saver && this.costC(this.gi, i - 1) < kc * most) i--; if (i < this.ci) { this.up('c', this.gi, i, this.div); return this.changed('processor has room'); } }
+    if (this.ci > 0 && may('c') && cl < TASTE.roomC * saver && this.calm > (eager ? 0.2 : TASTE.calm)) { let i = this.ci; while (i > 0 && ((c - 0.8) * this.costC(this.gi, i - 1)) / kc + 0.8 < B * TASTE.fillC * saver && this.costC(this.gi, i - 1) < kc * most) i--; if (i < this.ci) { this.up('c', this.gi, i, this.div); return this.changed('processor has room'); } }
     if (this.gi === 0 || !may('g')) return false;
-    if (g && gl < 0.72 * saver) { if (this.calm < (eager ? 0.2 : 6)) return false; let j = this.gi; while (j > 0 && (g * this.costG(j - 1)) / kg < B * 0.84 * saver && this.costG(j - 1) < kg * most) j--; if (j < this.gi) { this.up('g', j, this.ci, this.div); return this.changed('graphics card has room'); } }
+    if (g && gl < TASTE.roomG * saver) { if (this.calm < (eager ? 0.2 : TASTE.calm)) return false; let j = this.gi; while (j > 0 && (g * this.costG(j - 1)) / kg < B * TASTE.fillG * saver && this.costG(j - 1) < kg * most) j--; if (j < this.gi) { this.up('g', j, this.ci, this.div); return this.changed('graphics card has room'); } }
     // nothing to measure with, or a card that slows its own clock when it is bored and always looks busy: try a step and watch
-    if (saver < 1 || (g && (gl > 0.88 || this.now < this.honest)) || this.calm < (eager ? 0.6 : 12 / (1 + Math.min(3, this.luck)))) return false; const j = Math.max(0, this.gi - 1 - Math.min(3, this.luck)); let q = this.gi; while (q > j && (q === this.gi || this.costG(q - 1) < kg * (eager ? 1.5 : 1.25))) q--; if (q === this.gi) return false; this.up('g', q, this.ci, this.div); return this.changed('trying more');
+    if (saver < 1 || (g && (gl > 0.92 || this.now < this.honest)) || this.calm < (eager ? 0.6 : 12 / (1 + Math.min(3, this.luck)))) return false; const j = Math.max(0, this.gi - 1 - Math.min(3, this.luck)); let q = this.gi; while (q > j && (q === this.gi || this.costG(q - 1) < kg * (eager ? 1.5 : 1.25))) q--; if (q === this.gi) return false; this.up('g', q, this.ci, this.div); return this.changed('trying more');
   }
   up(side, gi, ci, div) { this.watch = { side, g: this.last.gpu, cost: this.costG(), gi: this.gi, ci: this.ci, div: this.div, until: this.now + (this.fresh > 0 ? 0.8 : 3.5) }; this.lastUp = { side, at: this.now }; this.gi = gi; this.ci = ci; this.div = div; }
   changed(why) { this.why = why; this.changes++; const f = this.fresh, w = this.watch; this.reset(false); this.fresh = f; this.watch = w; return true; }

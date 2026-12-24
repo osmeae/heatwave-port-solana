@@ -5,6 +5,7 @@ import { MAP } from '../world/citygen.js';
 import { smooth, clamp, rng, damp, angWrap, angDamp } from '../core/utils.js';
 import { beachHeight } from '../world/citymesh.js';
 import { membership, GROUPS } from '../world/physics.js';
+import { hullOf } from '../entities/carhull.js';
 import { kitRace, kitYacht, kitRib, COATS } from './boatkits.js';
 import { JETTIES, BERTHS, HARBOURS, DECK_Y } from '../world/harbours.js';
 import { seat as seatPerson } from '../game/patrol.js';
@@ -1497,7 +1498,8 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
     {
       const kx = RX0 - 4.5,
         kz = -PW - 3.2,
-        ky = floorY(kx, kz);
+        wz = Zm + kz, // the drawing is moved to the jetty, the solid body and the floor must stand there too (they stood at z = -4.7, an invisible block on the beach)
+        ky = floorY(kx, wz);
       B.box(kx - OX, ky + 1.1, kz, 2.4, 2.2, 2, [0.92, 0.9, 0.84]);
       B.box(kx - OX, ky + 2.3, kz, 3, 0.14, 2.6, [0.12, 0.45, 0.6]);
       B.box(kx - OX + 1.21, ky + 1.25, kz, 0.04, 0.8, 1.4, [0.18, 0.22, 0.26]);
@@ -1505,15 +1507,15 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
       S.rects.push({
         x0: kx - 1.2,
         x1: kx + 1.2,
-        z0: kz - 1,
-        z1: kz + 1,
+        z0: wz - 1,
+        z1: wz + 1,
         top: ky + 2.2,
         land: 1,
       });
       S.kiosk = {
         x: kx,
         y: ky + 1.1,
-        z: kz,
+        z: wz,
       };
     }
     const geo = pack(B.build(30)),
@@ -1675,10 +1677,9 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
     const P = g.physics,
       RA = P.R;
     b.body = P.world.createRigidBody(RA.RigidBodyDesc.kinematicPositionBased().setTranslation(b.x, b.y, b.z));
+    const pts = hullOf('boat ' + (b.kind || '') + b.beam + 'x' + b.len, grp, -0.2, 1.1, b.beam / 2 + 0.05); // the drawn hull with its pointed bow, not a box
     b.col = P.world.createCollider(
-      RA.ColliderDesc.cuboid(b.beam / 2 - 0.05, 0.45, b.len / 2 - 0.1)
-        .setTranslation(0, 0.25, 0)
-        .setCollisionGroups(membership(GROUPS.PROP, 65535)),
+      ((pts && RA.ColliderDesc.convexHull(pts)) || RA.ColliderDesc.cuboid(b.beam / 2 - 0.05, 0.45, b.len / 2 - 0.1).setTranslation(0, 0.25, 0)).setCollisionGroups(membership(GROUPS.PROP, 65535)),
       b.body,
     );
     if (P.handles) {
