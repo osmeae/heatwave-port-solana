@@ -1,0 +1,10 @@
+// The four rides of the funfair: get in with E, ride, get out with E. Reports where the seat went, how fast, and where the player stands afterwards
+const p = g.player, W = HWX.west, out = [], V = p.renderPos.constructor, f = (v) => ['x', 'y', 'z'].map((k) => v[k].toFixed(1)).join(','); hour(12); await run(0.5);
+const press = async (k) => { key(k, true); await run(0.12); key(k, false); await run(0.2); };
+const only = new URLSearchParams(location.search).get('only');
+for (const [id, secs] of [['carousel', 13], ['drop', 45], ['wheel', 60], ['coaster', 150]]) {
+  if (only && !only.includes(id)) continue; const r = W.fun.rides[id]; p.teleport(new V(r.gate[0], r.y + 0.1, r.gate[1]), 0); let w = 0; await run(120, () => { w += 1 / 30; return w < 1 || !HWX.funNear(p); }); const n = HWX.ride(p); await press('e'); const st = p.state; if (st !== 'ride') { out.push(`${id}: NOT IN (state ${st}, near ${n && n.kind}, at ${f(p.renderPos)})`); continue; }
+  let hi = -99, lo = 99, top = 0, last = p.renderPos.clone(), t = 0, bad = 0, camBad = 0, done = 0; await run(secs, () => { t += 1 / 30; const q = p.renderPos; if (p.state !== 'ride') { bad++; return false; } const s = q.distanceTo(last) * 30; if (t > 0.2) top = Math.max(top, s); last.copy(q); hi = Math.max(hi, q.y); lo = Math.min(lo, q.y); const c = g.engine.camera.position; if (c.distanceTo(q) > 16 || ![c.x, c.y, c.z].every(Number.isFinite)) camBad++; if (id === 'coaster' && t > 20 && r.free()) { done = 1; return false; } if (id === 'drop' && t > 14 && W.fun.drop.mode === 'wait') { done = 1; return false; } });
+  const mid = p.state; await press('v'); await run(0.3); const third = p.c.root.visible; await press('v'); await press('e'); await run(0.6); out.push(`${id}: in, ${t.toFixed(0)} s, height ${lo.toFixed(1)}..${hi.toFixed(1)}, top ${(top * 3.6).toFixed(0)} km/h, still riding ${mid === 'ride'}${done ? ', back in the station' : ''}, seen from outside ${third}, camera lost ${camBad}, after E: ${p.state} at ${f(p.renderPos)} floor ${g.physics.groundY(p.renderPos.x, p.renderPos.z, p.renderPos.y + 1).toFixed(2)}`);
+}
+return out.join('\n');

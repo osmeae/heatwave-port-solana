@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { buildAircraft } from '/src/features/aircraft-shape.js';
+import { buildHeli, rotorDisc } from '/src/features/heli-shape.js';
+const V = JSON.parse(new URLSearchParams(location.search).get('v')), cols = +(new URLSearchParams(location.search).get('cols') || 2), W = innerWidth / cols, rows = Math.ceil(V.length / cols), H = innerHeight / rows;
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.15; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(r.domElement);
+const s = new THREE.Scene(), sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 24), new THREE.ShaderMaterial({ side: 1, depthWrite: false, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: `varying vec3 d; float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){ vec3 v=normalize(d); vec3 c = v.y>0. ? mix(vec3(.62,.72,.8),vec3(.12,.27,.58),pow(v.y,.55)) : mix(vec3(.4,.4,.38),vec3(.17,.17,.16),min(1.,-v.y*3.)); if(v.y>0.){ vec2 p=v.xz/(v.y+.15)*2.; float q=n(p)*.6+n(p*2.7)*.3+n(p*6.)*.1; c=mix(c,vec3(.95),smoothstep(.52,.8,q)*smoothstep(.02,.2,v.y)*.8);} float m=max(dot(v,normalize(vec3(.55,.62,.5))),0.); c+=vec3(1.,.9,.75)*(pow(m,900.)*40.+pow(m,12.)*.35); gl_FragColor=vec4(c,1.);}` }));
+const es = new THREE.Scene(); es.add(sky.clone()); const env = new THREE.PMREMGenerator(r).fromScene(es, 0, 0.1, 1000).texture; s.environment = env; s.environmentIntensity = 0.75; s.add(sky);
+const sun = new THREE.DirectionalLight(0xfff0dc, 3); sun.position.set(11, 12.4, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 }); sun.shadow.normalBias = 0.03; s.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: 0x5b5d5f, roughness: 0.95 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; s.add(ground);
+const cache = {}, info = [];
+function heli(liv, far) {
+  const k = 'h' + liv + far; if (cache[k]) return cache[k]; const t0 = performance.now(), A = buildHeli(liv), ms = performance.now() - t0, g = new THREE.Group(), tx = new THREE.CanvasTexture(A.canvas); tx.colorSpace = 'srgb'; tx.anisotropy = 8; const M = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.32, alphaTest: 0.5 }), C = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), GM = new THREE.MeshStandardMaterial({ color: 0x16222a, roughness: 0.035, transparent: true, opacity: 0.27, depthWrite: false, envMapIntensity: 1.9 }); let tr = 0;
+  const add = (geo, m, at) => { const o = new THREE.Mesh(geo, m); o.castShadow = m !== GM; o.receiveShadow = true; if (at) o.position.set(...at); g.add(o); tr += geo.index.count / 3; return o; };
+  if (far) add(A.far, M); else { add(A.body, M); add(A.cabin, C); for (const a of A.cyclic.at) add(A.cyclic.geo, C, a); for (const a of A.coll.at) add(A.coll.geo, C, a); add(A.panel, new THREE.MeshBasicMaterial({ color: 0x445566 })); add(A.glass, GM).renderOrder = 2; g.prop = add(A.rotor, M, [0, 3.12, -0.1]); add(A.tail, M, [0.2, 2.55, -6.05]); const D = add(rotorDisc(5.35, 4, 0.3), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: 2 }), [0, 3.2, -0.1]); D.visible = false; g.disc = D; }
+  info.push(`heli ${liv} ${far ? 'far' : 'near'} ${tr} tris (body ${A.body.index.count / 3}, cabin ${A.cabin.index.count / 3}, rotor ${A.rotor.index.count / 3}), ${ms.toFixed(0)} ms`); g.A = A; return (cache[k] = g);
+}
+function plane(id, far, lean) {
+  if (id.startsWith('heli')) return heli(id.slice(5), far);
+  const k = id + far + lean; if (cache[k]) return cache[k]; const t0 = performance.now(), A = buildAircraft(id, { lean, tex: lean ? 0.5 : 1 }), ms = performance.now() - t0, g = new THREE.Group(), tx = new THREE.CanvasTexture(A.canvas); tx.colorSpace = 'srgb'; tx.anisotropy = 8;
+  const M = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.34, metalness: 0.02 }), C = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), GM = new THREE.MeshStandardMaterial({ color: 0x18242c, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false, envMapIntensity: 2.2 }); let tr = 0;
+  const add = (geo, m, at, parent = g) => { const o = new THREE.Mesh(geo, m); o.castShadow = m !== GM; o.receiveShadow = true; if (at) o.position.set(at[0] - A.cg[0], at[1] - A.cg[1], at[2] - A.cg[2]); parent.add(o); tr += geo.index.count / 3; return o; };
+  if (far) { add(A.far, M); info.push(`${id} far ${A.far.index.count / 3} tris`); } else {
+    add(A.body, M); add(A.cabin, C); g.surf = A.ctl.map((c) => { const o = add(c.geo, M, c.at); o.c = c; return o; }); g.gear = A.gear.map((c) => add(c.geo, M, c.at)); g.prop = add(A.prop, M, A.hub); for (const a of A.yoke.at) add(A.yoke.geo, C, a); add(A.lever.geo, C, A.lever.at); const pc = document.createElement('canvas'); pc.width = 8; pc.height = 8; const pg = pc.getContext('2d'); pg.fillStyle = '#223'; pg.fillRect(0, 0, 8, 8); add(A.panel.geo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc) })); add(A.glass, GM).renderOrder = 2;
+    const D = add(A.disc, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: 2 }), A.hub); D.visible = false; g.disc = D; info.push(`${id} near ${tr} tris (body ${A.body.index.count / 3}, cabin ${A.cabin.index.count / 3}, glass ${A.glass.index.count / 3}, gear ${A.gear.map((x) => x.geo.index.count / 3)}, prop ${A.prop.index.count / 3}, ctl ${A.ctl.map((x) => x.geo.index.count / 3)}), built in ${ms.toFixed(0)} ms`);
+  }
+  g.position.set(0, A.cg[1], A.cg[2]); g.A = A; return (cache[k] = g);
+}
+r.setScissorTest(true); r.autoClear = false;
+V.forEach((v, i) => {
+  if (v.atlas) return;
+  const g = plane(v.id || 'gull', !!v.far, !!v.lean); s.add(g); if (g.surf) for (const o of g.surf) { const c = o.c, a = v.defl ? { ail: -0.35 * c.side, flap: -0.6, elev: 0.4, rud: -0.45 }[c.kind] : 0; o.quaternion.setFromAxisAngle(c.axis, a); } if (g.disc) { g.disc.visible = !!v.spin; g.prop.visible = !v.spin; }
+  g.rotation.set(-(v.pitch || 0) * Math.PI / 180, 0, (v.bank || 0) * Math.PI / 180); const a = (v.az || 0) * Math.PI / 180, L = v.look || [0, 1.1, 0], e = v.el ?? 2, cam = new THREE.PerspectiveCamera(v.fov || 32, W / H, 0.05, 900); if (v.eye) { cam.position.set(...v.eye); } else cam.position.set(L[0] + Math.sin(a) * v.d, e, L[2] + Math.cos(a) * v.d); cam.lookAt(...L);
+  const x = (i % cols) * W, y = innerHeight - H - Math.floor(i / cols) * H; r.setViewport(x, y, W, H); r.setScissor(x, y, W, H); r.clear(); r.render(s, cam); s.remove(g);
+});
+V.forEach((v, i) => { if (!v.atlas) return; const g = plane(v.id || 'gull', false, false), c = g.A.canvas, el = document.createElement('img'); el.src = c.toDataURL('image/png'); el.style.cssText = `position:absolute;left:${(i % cols) * W}px;top:${Math.floor(i / cols) * H}px;width:${W}px`; document.body.append(el); });
+window.__info = [...new Set(info)].join('\n'); setTimeout(() => (window.__done = 1), 200);
+</script>

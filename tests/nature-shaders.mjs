@@ -1,0 +1,35 @@
+// Compiles the shaders of sea, beach, lawns, plants and far country without a browser or a graphics card: three.js runs on a pretend WebGL
+// context that records the final sources (cascaded shadows and town light included), glslangValidator checks them.
+//   node tests/nature-shaders.mjs PATH_TO_glslangValidator [case]       (npm i glslang-validator-prebuilt-predownloaded somewhere outside the project)
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
+globalThis.window = globalThis; try { globalThis.navigator = { userAgent: 'node', maxTouchPoints: 0 }; } catch { /* newer node has one */ } globalThis.self = globalThis; globalThis.requestAnimationFrame = () => 0; globalThis.document = { createElementNS: () => ({ style: {}, addEventListener() {}, getContext: () => null }) }; globalThis.location = { search: '' };
+const THREE = await import('three'), { CSM } = await import('three/examples/jsm/csm/CSM.js');
+const sources = [], CONST = { MAX_TEXTURE_IMAGE_UNITS: 0x8872, MAX_VERTEX_TEXTURE_IMAGE_UNITS: 0x8b4c, MAX_TEXTURE_SIZE: 0xd33, MAX_CUBE_MAP_TEXTURE_SIZE: 0x851c, MAX_VERTEX_ATTRIBS: 0x8869, MAX_VERTEX_UNIFORM_VECTORS: 0x8dfb, MAX_VARYING_VECTORS: 0x8dfc, MAX_FRAGMENT_UNIFORM_VECTORS: 0x8dfd, MAX_SAMPLES: 0x8d57, VERSION: 0x1f02, SHADING_LANGUAGE_VERSION: 0x8b8c, SCISSOR_BOX: 0xc10, VIEWPORT: 0xba2 };
+const gl = new Proxy({ canvas: {}, drawingBufferWidth: 64, drawingBufferHeight: 64 }, { get(t, k) {
+  if (k in t) return t[k]; if (/^[A-Z][A-Z0-9_]+$/.test(k)) return (t[k] = CONST[k] ?? 100000 + Object.keys(t).length);
+  return (t[k] = { getParameter: (p) => p === CONST.VERSION ? 'WebGL 2.0' : p === CONST.SHADING_LANGUAGE_VERSION ? 'WebGL GLSL ES 3.00' : p === CONST.SCISSOR_BOX || p === CONST.VIEWPORT ? [0, 0, 64, 64] : 1024, getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }), getExtension: () => ({}), getSupportedExtensions: () => [], getContextAttributes: () => ({}), createShader: (type) => ({ type }), shaderSource: (s, src) => sources.push([s.type === t.VERTEX_SHADER ? 'vert' : 'frag', src]), getProgramParameter: (p, q) => (q === t.ACTIVE_UNIFORMS || q === t.ACTIVE_ATTRIBUTES ? 0 : true), getShaderParameter: () => true, getProgramInfoLog: () => '', getShaderInfoLog: () => '', isContextLost: () => false, getError: () => 0, checkFramebufferStatus: () => t.FRAMEBUFFER_COMPLETE }[k] || (() => ({})));
+} });
+const canvas = { width: 64, height: 64, style: {}, addEventListener() {}, removeEventListener() {}, getContext: () => gl, setAttribute() {} };
+const R = new THREE.WebGLRenderer({ canvas, context: gl }); R.shadowMap.enabled = true; const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .3, 4500);
+const env = new THREE.CubeTexture([{ width: 256, height: 256 }]); env.isPMREMTexture = true; env.mipmaps = Array.from({ length: 9 }, () => ({ width: 256 })); Object.defineProperty(env, 'image', { value: Object.assign([1, 2, 3, 4, 5, 6].map(() => ({ width: 256, height: 256 })), { width: 256 }) }); scene.environment = env;
+const csm = new CSM({ maxFar: 300, cascades: 3, parent: scene, camera, shadowMapSize: 1024 }); csm.fade = true; for (let i = 0; i < 4; i++) scene.add(new THREE.PointLight()); scene.add(new THREE.SpotLight());
+const tx = () => new THREE.Texture({ width: 4, height: 4 }), world = { engine: { qualityName: 'high', q: { drawDist: 0.9 } }, uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDay: { value: 1 }, uHour: { value: 12 }, uNeon: { value: 1 } } };
+const { CityLight } = await import('../src/world/citylight.js'); world.light = new CityLight(world); let ready = []; world.setupMaterial = (m) => { ready.push(m); csm.setupMaterial(m); const h = m.onBeforeCompile, hooks = m.userData.hooks || []; m.onBeforeCompile = (sh, r) => { h.call(m, sh, r); for (const f of hooks) f(sh, r); world.light.hook(sh, m); }; };
+const assets = { texture: async () => tx() }, geo = new THREE.PlaneGeometry(1, 1), attr = (k, n) => geo.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(4 * n), n)); attr('aZone', 2); attr('aLeaf', 4); attr('color', 3); attr('aFar', 4);
+const mod = async (f) => { try { return await import(f); } catch (e) { if (/ERR_MODULE_NOT_FOUND/.test(e.code) && e.message.includes(path.basename(f))) return {}; throw e; } }, plain = () => new THREE.Mesh(geo), many = () => new THREE.InstancedMesh(geo, undefined, 2), cases = [];
+const O = await mod('../src/world/ocean.js'), B = await mod('../src/world/beach.js'), L = await mod('../src/world/lawn.js'), P = await mod('../src/world/foliage.js'), F = await mod('../src/world/faraway.js');
+for (const q of ['high', 'low']) { const at = (f) => async () => { world.engine.qualityName = q; return f(); };
+  cases.push(['sea-' + q, at(async () => { const m = await O.makeWater(assets, world); m.userData.clSea = true; return m; }), plain()], ['beach-' + q, at(() => B.makeSand(assets, world)), plain()]);
+  if (L.makeLawn) cases.push(['lawn-' + q, at(() => L.makeLawn(assets, world)), plain()]); if (P.makeFoliage) cases.push(['leaves-' + q, at(() => P.makeFoliage(assets, world)), many()], ['leaves-shadow-' + q, at(async () => (await P.makeFoliage(assets, world)).userData.depth), many()]); if (L.makeBlades) cases.push(['blades-' + q, at(() => L.makeBlades(assets, world)), many()]); }
+cases.push(['pool', () => O.makeWater(assets, world, { pool: true }), plain()]); if (F.makeFarMaterial) cases.push(['far', () => F.makeFarMaterial(world), plain()]);
+const bin = process.argv[2] || 'glslangValidator', only = process.argv[3] || '', out = fs.mkdtempSync(path.join(os.tmpdir(), 'glsl-')); let bad = 0;
+for (const [name, make, mesh] of cases) {
+  if (!name.includes(only)) continue; mesh.material = await make(); mesh.receiveShadow = true; scene.add(mesh); sources.length = 0; R.compile(scene, camera); scene.remove(mesh);
+  for (let [k, src] of sources.slice(-2)) {
+    src = src.replace(/\baverage\b/g, 'average_'); const f = path.join(out, `${name}.${k}`); fs.writeFileSync(f, src); let log = ''; try { execFileSync(bin, [f], { encoding: 'utf8' }); } catch (e) { log = e.stdout || String(e.message); }
+    const lines = src.split('\n'), errs = log.split('\n').filter((l) => /ERROR/.test(l) && !/compilation errors|No code generated/.test(l)).slice(0, 6); if (errs.length) bad++;
+    let pre = ''; try { pre = execFileSync(bin, ['-E', f], { encoding: 'utf8', maxBuffer: 1e8 }); } catch { /* old checker */ } let units = 0, vary = 0; for (const m of pre.matchAll(/uniform\s+(?:highp |lowp |mediump )?sampler\w+\s+\w+(?:\s*\[\s*(\d+)\s*\])?/g)) units += +(m[1] || 1); for (const m of pre.matchAll(/^\s*(?:flat |smooth )?(?:in|out)\s+(?:highp )?(vec[234]|float|mat3)\s+\w+(?:\s*\[\s*(\d+)\s*\])?\s*;/gm)) vary += +(m[2] || 1);
+    console.log(name, k, errs.length ? 'ERRORS ' + f : 'ok', k === 'frag' ? `${units} of 16 texture units` : `${vary} varyings`); for (const e of errs) { const n = +(e.match(/:(\d+):/) || [])[1]; console.log('  ' + e.slice(0, 200) + '\n     > ' + (lines[n - 1] || '').trim().slice(0, 260)); }
+  }
+}
+process.exit(bad ? 1 : 0);

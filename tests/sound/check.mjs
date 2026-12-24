@@ -1,0 +1,6 @@
+// Makes every calculated sound in Node and looks for mistakes: broken numbers, silence, loops with an audible seam, sounds that end with a cut.
+//   node tests/sound/check.mjs
+import { RECIPES, render, engineJobs } from '../../src/audio/recipes.js'; import { ENGINES } from '../../src/audio/engines.js'; const bad = [];
+const seam = (n, a) => { let e = 0; const m = a.length; for (let i = 1; i < m; i++) e += (a[i] - a[i - 1]) ** 2; e = Math.sqrt(e / m); const j = Math.abs(a[0] - a[m - 1]); if (j > 5 * e) bad.push(`${n} seam ${(j / e).toFixed(1)}x a normal step`); };
+for (const n in RECIPES) { const r = RECIPES[n]; if (!r.make) continue; for (let v = 0; v < Math.min(r.n || 1, 3); v++) for (const a of render(n, v).ch) { let p = 0, odd = 0; for (const x of a) { p = Math.max(p, Math.abs(x)); if (!(Math.abs(x) < 20)) odd++; } if (odd || p < 0.1) bad.push(`${n}${v} ${odd} broken numbers, peak ${p.toFixed(2)}`); if (r.loop) seam(n, a); else { if (Math.abs(a[a.length - 1]) > 0.02 * p) bad.push(`${n}${v} ends at ${(a[a.length - 1] / p).toFixed(3)}`); } } }
+for (const k in ENGINES) for (const l of engineJobs(k, 32000, true)) l.ch.forEach((a, i) => seam(`${k} ${Math.round(l.rpm)} ${l.gas} ch${i}`, a)); console.log(bad.length ? bad.join('\n') : 'all loops and ends are clean');
