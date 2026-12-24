@@ -1,11 +1,16 @@
 // Runs a car test file without Chrome: real Rapier, the real src/entities/vehicles.js, the real car input of the player, no pictures, no town.
 //   node tests/handling-node.mjs [file.js] [cars=sedan,van] [only=turn,brake]        (default file: tests/handling.js)
+//   node tests/handling-node.mjs only=drift                                          drifts with W, A, D and Space, each car judged in the last column (5 s)
+//   HW_SRC=/other/copy/src node tests/handling-node.mjs …                            the same test on another version of the game, to compare
 //   node tests/handling-node.mjs tests/car-ai.js town=1 [mode=chase] [sec=240]       with the real streets, buildings, traffic and police (no people)
 // Same helpers as tests/kit.py where they make sense: step(n, dt), run(sec, fn), key(k, down). `g.node` is true here, so test files can tell the difference.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { registerHooks } from 'node:module';
 
+// Vite makes the modules called `virtual:…`, `…?url` and `…?worker` while it builds; here an empty one is enough, no file of the game is loaded
+registerHooks({ resolve: (n, c, next) => (n.startsWith('virtual:') || /\?(url|worker)/.test(n) ? { url: 'data:text/javascript,export const FILES = {}, SKY_META = {}, PICTURES = {};export default class {};', shortCircuit: true } : next(n, c)) });
 const here = path.dirname(fileURLToPath(import.meta.url)), args = process.argv.slice(2), file = args.find((a) => a.endsWith('.js')) || path.join(here, 'handling.js');
 globalThis.window = globalThis; globalThis.matchMedia = () => ({ matches: false }); globalThis.addEventListener = () => {};
 globalThis.location = { search: '?' + args.filter((a) => a.includes('=')).join('&') };
@@ -37,8 +42,8 @@ function hbAssist() { // the old handbrake helper of game/chase.js; gone once th
 cars.ownHandbrake = !!(await src('entities/vehicles.js')).Vehicle.prototype.physicsStep.toString().includes('stepCar');
 if (TOWN) { // streets, kerbs, houses, trees and lamps as in world.js, but only their colliders
   const { generateCity } = await src('world/citygen.js'), { buildGround } = await src('world/citymesh.js'), { buildBuildings } = await src('world/buildings.js'), { ChunkedBuilder } = await src('world/geom.js'), { Traffic } = await src('game/traffic.js'), { Police } = await src('game/police.js'), { GameCamera } = await src('game/camera.js');
-  HWX.ph = []; const city = (g.city = generateCity(7)), col = [], cb = new ChunkedBuilder(400), P2 = (g.world.P = Object.fromEntries('neon signs items umbrellas awnings tanks beacons palms pools hedges parkedCars fountains parks canopies'.split(' ').map((k) => [k, []]))); cb.rich = false;
-  buildGround(city, cb, col); buildBuildings(city, cb, col, P2); for (const p of P2.palms) { const [x, z] = Array.isArray(p) ? [p[0], p[2] ?? p[1]] : [p.x, p.z]; if (Number.isFinite(x) && Number.isFinite(z)) col.push({ cyl: true, x, y: 2, z, hx: 0.2, hy: 2, hz: 0.2, kind: 'palm' }); } ph.addStatic(col);
+  HWX.ph = []; const city = (g.city = generateCity(7)), col = [], cb = new ChunkedBuilder(400), P2 = (g.world.P = Object.fromEntries('neon signs items umbrellas awnings tanks beacons palms pools hedges parkedCars fountains parks canopies doors beds shutters decals graffiti spill'.split(' ').map((k) => [k, []]))); P2.sg = any(); P2.aw = any(); cb.rich = true;
+  buildGround(city, cb, col); await buildBuildings(city, cb, col, P2, async () => {}); for (const p of P2.palms) { const [x, z] = Array.isArray(p) ? [p[0], p[2] ?? p[1]] : [p.x, p.z]; if (Number.isFinite(x) && Number.isFinite(z)) col.push({ cyl: true, x, y: 2, z, hx: 0.2, hy: 2, hz: 0.2, kind: 'palm' }); } ph.addStatic(col);
   Object.assign(g, { hud: any(), audio: any(), fx: any(), weapons: any(), lib: any(), engine: Object.assign(g.engine, { q: { traffic: 26, peds: 0 }, qualityName: 'high' }), settings: {}, slowmo: 1, onVehicleRemoved(v) { g.traffic.forget(v); g.police.forget(v); }, onTrafficCrash(v) { g.traffic.onCrash(v); }, onCarImpact() {}, onExplosion() {}, bust() {}, onEnterVehicle() {}, missions: {}, peds: { list: [], panic() {}, spawnFleeing() {}, onCrash() {}, ejectDriver() {}, removePed() {} } });
   g.sky.hour = 12; g.cam = new GameCamera(g); g.cam.cam.position.set(300, 6, 100); g.traffic = new Traffic(g); g.traffic.init(); g.traffic.updateDrivers = () => {}; g.police = new Police(g); g.police.init(); g.police.deployCops = async (u) => { u.deployed = true; };
   g.player.c = { root: new THREE.Object3D() }; g.player.collider = { setEnabled() {} }; g.player.seatIn = () => {}; g.player.renderPos.set(290, 0, 100); g.traffic.populate(g.player.renderPos, true); HWX.boot.filter((f) => !/hwBld|class/.test(f.toString().slice(0, 60))).forEach((f) => { try { f(g); } catch (e) { console.error('boot', String(e).slice(0, 90)); } });

@@ -932,32 +932,18 @@ function hwChase(P) {
     }
     v.hwScr = (v.hwScr || 0) - dt;
     if (v.hwScr > 0 && sp > 4 && !v.kinematic) {
-      let f = fwdXZ(v, T0),
-        rt = T1.set(-f.z, 0, f.x),
-        y = p.y + T.clear + 0.42,
-        best = null;
-      for (let s of [1, -1]) {
-        let r = g.physics.ray(p.x, y, p.z, rt.x * s, 0, rt.z * s, T.W / 2 + 0.4, GROUPS.STATIC | GROUPS.CAR, undefined, v.body);
-        if (r && (!best || r.toi < best.toi)) {
-          best = {
-            toi: r.toi,
-            x: rt.x * s,
-            z: rt.z * s,
-          };
-        }
-      }
-      if (!best) {
-        let r = g.physics.ray(p.x, y, p.z, f.x, 0, f.z, T.L / 2 + 0.45, GROUPS.STATIC | GROUPS.CAR, undefined, v.body);
-        if (r) {
-          best = {
-            toi: r.toi,
-            x: f.x,
-            z: f.z,
-          };
-        }
+      // Sparks fly where the metal really touches: the place comes from the physics. (Rays used to look for something up to 0.45 m beside the car.)
+      let best = null, W = g.physics.world;
+      for (let c of v.belt ? [v.collider, v.collider2, v.belt] : [v.collider, v.collider2]) {
+        W.contactPairsWith(c, o => {
+          if (best || !((o.collisionGroups() >>> 16) & (GROUPS.STATIC | GROUPS.CAR | GROUPS.BUMPER))) return;
+          W.contactPair(c, o, m => {
+            if (!best && m.numSolverContacts() > 0 && Math.abs(m.normal().y) < 0.75) best = m.solverContactPoint(0);
+          });
+        });
       }
       if (best) {
-        let at = T2.set(p.x + best.x * best.toi, y - 0.15, p.z + best.z * best.toi);
+        let at = T2.set(best.x, best.y, best.z);
         sparksDir(at, T3.set(-lv.x, 0, -lv.z), mine ? (lean() ? 3 : 5) : 2);
         if (mine) {
           scrapeI = Math.max(scrapeI, cl(sp / 18, 0.35, 1));

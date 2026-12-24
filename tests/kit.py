@@ -6,10 +6,11 @@ There is one first-come-first-served queue for the whole machine (2 cores, 6 GB)
   python3 tests/kit.py shot A.jpg 'JS' [B.jpg 'JS2' ...] [--q high] [--hour 17.5] [--size 960x540] [--steps 4] [--hud] [--crop x,z,radius]
                                                                             ~25 s + ~6 s per picture: put several pictures in ONE run.
                                                                             JS sets the scene up, then N frames are drawn, then the picture.
+                                                                            --settle 0: no 0.3 s of game time between the JS and the picture (for strips of a movement).
                                                                             --crop builds only the lots around a spot (much faster close-ups).
   python3 tests/kit.py boot [--q high] [--touch] [--size 640x360]           ~25 s. Starts like a player does, prints the loading steps and errors.
 Common: --dist DIR (default ./dist)  --query 'extra=1&x=2'  --timeout SEC (default 420)  --errors (every console error)
-        --draw (js mode with drawing)  --full (full-size textures; default caps them at 1024 px)  --touch (phone)
+        --draw (js mode with drawing)  --full (full-size textures; default caps them at 1024 px)  --touch (phone)  --ua iphone|oldphone|TEXT  --dpr 3
 
 Inside JS (async function body or an arrow function): g = window.__game, HWX = window.HWX, and these helpers:
   step(n, dt=1/30, draw=false)   advance the game n frames, WITHOUT drawing by default (fast: thousands of frames are fine)
@@ -20,6 +21,7 @@ Inside JS (async function body or an arrow function): g = window.__game, HWX = w
   near(kind, dist)               list vehicles near the player
 Return a string or JSON. Keep output short.
 """
+IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 import argparse, asyncio, fcntl, functools, http.server, json, os, socketserver, sys, threading, time
 from playwright.async_api import async_playwright
 
@@ -83,7 +85,7 @@ def wrap(js):
 async def main():
     ap = argparse.ArgumentParser(); ap.add_argument('cmd'); ap.add_argument('args', nargs='*')
     ap.add_argument('--q', default=None); ap.add_argument('--hour', default=None); ap.add_argument('--size', default=None); ap.add_argument('--dist', default='dist'); ap.add_argument('--query', default='')
-    ap.add_argument('--steps', type=int, default=4); ap.add_argument('--timeout', type=int, default=420); ap.add_argument('--touch', action='store_true'); ap.add_argument('--hud', action='store_true'); ap.add_argument('--errors', action='store_true'); ap.add_argument('--draw', action='store_true'); ap.add_argument('--full', action='store_true'); ap.add_argument('--crop', default=None); ap.add_argument('--early', action='store_true')
+    ap.add_argument('--settle', type=float, default=0.3); ap.add_argument('--steps', type=int, default=4); ap.add_argument('--timeout', type=int, default=420); ap.add_argument('--touch', action='store_true'); ap.add_argument('--ua', default=''); ap.add_argument('--dpr', type=float, default=1); ap.add_argument('--hud', action='store_true'); ap.add_argument('--errors', action='store_true'); ap.add_argument('--draw', action='store_true'); ap.add_argument('--full', action='store_true'); ap.add_argument('--crop', default=None); ap.add_argument('--early', action='store_true')
     a = ap.parse_args(); d = os.path.abspath(a.dist)
     if not os.path.exists(d + '/index.html'): sys.exit(f'no build in {d}: run npm run build first')
     W, H = [int(x) for x in (a.size or ('1280x720' if a.cmd == 'shot' else '640x360')).split('x')]
@@ -92,7 +94,7 @@ async def main():
         port = serve(d); url = f'http://127.0.0.1:{port}/index.html?' + '&'.join(q); t0 = time.time(); logs = []
         async with async_playwright() as p:
             b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--max-old-space-size=3000'])
-            cx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=a.touch, is_mobile=a.touch); pg = await cx.new_page(); pg.set_default_timeout(a.timeout * 1000)
+            cx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=a.touch, is_mobile=a.touch, device_scale_factor=a.dpr, **({'user_agent': {'iphone': IPHONE, 'oldphone': IPHONE.replace('18_1', '15_8').replace('18.1', '15.8')}.get(a.ua, a.ua)} if a.ua else {})); pg = await cx.new_page(); pg.set_default_timeout(a.timeout * 1000)
             def on(m):
                 if m.type == 'error' or (m.type == 'warning' and '[game]' in m.text): logs.append(f'[{m.type}] {m.text[:400]}')
             pg.on('console', on); pg.on('pageerror', lambda e: logs.append('[pageerror] ' + str(e)[:500]))
@@ -115,7 +117,7 @@ async def main():
                     elif a.cmd == 'shot':
                         if not a.hud: await pg.add_style_tag(content='#hud,#hwtag,.tc,.hw-chip,[class^="hwl-"],[id^="hwl"]{display:none!important}')
                         for i in range(0, len(a.args), 2):
-                            out, js = a.args[i], a.args[i + 1]; r = await pg.evaluate(wrap(js)); await pg.evaluate('() => run(0.3)')
+                            out, js = a.args[i], a.args[i + 1]; r = await pg.evaluate(wrap(js)); a.settle and await pg.evaluate(f'() => run({a.settle})')
                             for k in range(a.steps): await pg.evaluate('() => step(1, 1/30, true)')
                             await pg.screenshot(path=out, timeout=a.timeout * 1000); inf = await pg.evaluate("() => { const i = window.__game.engine.renderer.info; return i.render.calls + ' calls, ' + (i.render.triangles/1e6).toFixed(2) + 'M tris, ' + i.programs.length + ' programs' + ((b) => b.length ? '  BROKEN SHADERS: ' + b.join(' | ') : '')(i.programs.filter((p) => p.program && !window.__game.engine.renderer.getContext().getProgramParameter(p.program, 35714)).map((p) => p.name + ' ' + (window.__game.engine.renderer.getContext().getProgramInfoLog(p.program) || '').slice(0, 160))) }")
                             print(out, inf, '' if r is None else r)

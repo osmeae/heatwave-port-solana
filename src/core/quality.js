@@ -13,8 +13,12 @@ export const QUALITY = {
   low: { pixelRatio: 1, shadowSize: 1024, shadowRate: 0, reach: 1, cascades: 2, ao: 0, bloom: 0, mirror: 0, blades: 0, drawDist: 0.6, detail: 1.3, peds: 24, traffic: 22, lampLights: 3, smaa: false, sharpen: 1, lean: 1 },
 };
 const PHONE = { pixelRatio: 1.5, shadowSize: 1024, cascades: 1, ao: 0, bloom: 0, mirror: 0, blades: 0, smaa: false, drawDist: 0.5, detail: 1.3, peds: 14, traffic: 13, lampLights: 2, lean: 1, hwPh: 1 };
+// phones and tablets with enough memory (hwRich in core/vendor-hooks.js); passed as phone = 2
+const RICH = { shadowSize: 2048, drawDist: 0.7, detail: 1.15, peds: 22, traffic: 20 };
+// the best that the light kind of picture can do on a computer: how much of it a machine gets is measured
+export const LIGHT_TOP = { pixelRatio: 2, shadowSize: 2048, drawDist: 0.8, detail: 1, peds: 36, traffic: 30 };
 // the settings of a quality; phones (and the safe start) get their own light set whatever is chosen
-export function preset(name, phone) { const q = { ...(QUALITY[name] || QUALITY.high) }; if (!phone) return q; const n = { low: 0, medium: 1, high: 2, ultra: 3 }[name] || 0; return { ...q, ...PHONE, pixelRatio: [1.25, 1.5, 1.75, 2][n], drawDist: Math.min(q.drawDist, 0.5), peds: Math.min(q.peds, 14), traffic: Math.min(q.traffic, 13), shadowRate: 0, reach: 1 }; }
+export function preset(name, phone) { const q = { ...(QUALITY[name] || QUALITY.high) }; if (!phone) return q; const n = { low: 0, medium: 1, high: 2, ultra: 3 }[name] || 0, T = phone === 2 && n > 0 ? { ...PHONE, ...RICH } : PHONE; return { ...q, ...T, pixelRatio: [1.25, 1.5, 1.75, 2][n], drawDist: Math.min(q.drawDist, T.drawDist), peds: Math.min(q.peds, T.peds), traffic: Math.min(q.traffic, T.traffic), shadowRate: 0, reach: 1 }; }
 
 const KEYS = { pixelRatio: 'pr', shadowSize: 'shadow' }, NAMES = ['pixelRatio', 'ao', 'shadowSize', 'shadowRate', 'reach', 'bloom', 'mirror', 'blades', 'drawDist', 'detail', 'peds', 'traffic'];
 export function knobsOf(q) { const k = { out: 2 }; for (const n of NAMES) k[KEYS[n] || n] = q[n]; return k; }
@@ -24,7 +28,7 @@ const LEVELS = {
   ao: [[24, 0], [16, 0.3], [8, 1.3], [0, 6]], shadow: [[4096, 0], [2048, 1.4], [1536, 3.2], [1024, 6]], shadowRate: [[0, 0], [1, 0.7], [2, 2]], reach: [[1, 0], [0.8, 1], [0.6, 3]], bloom: [[2, 0], [1, 0.5]], mirror: [[256, 0], [128, 0.3], [0, 3.2]],
   blades: [[1, 0], [0.55, 1], [0, 4]], drawDist: [[1, 0], [0.9, 0.6], [0.82, 1.3], [0.75, 2.2], [0.68, 3.4], [0.62, 4.8]], detail: [[1, 0], [1.15, 0.2], [1.35, 0.8], [1.7, 2], [2.1, 4]], peds: [[60, 0], [48, 0.5], [36, 1.8], [28, 3.4], [20, 6]], traffic: [[46, 0], [38, 0.4], [30, 1.4], [24, 2.8], [18, 5]],
 };
-const LEAN = { ...LEVELS, shadow: [[1024, 0], [768, 2]], reach: [[1, 0], [0.75, 2]], ao: [], bloom: [], mirror: [], blades: [], drawDist: [[0.6, 0], [0.5, 1.2], [0.42, 3]], detail: [[1.3, 0], [1.7, 1.2], [2.2, 3]], peds: [[24, 0], [18, 1.5], [14, 3], [10, 5]], traffic: [[22, 0], [17, 1.5], [13, 3], [9, 5]] };
+const LEAN = { ...LEVELS, shadow: [[2048, 0], [1024, 0.8], [768, 2.8]], reach: [[1, 0], [0.75, 2]], ao: [], bloom: [], mirror: [], blades: [], drawDist: [[0.8, 0], [0.7, 0.6], [0.6, 1.4], [0.5, 2.6], [0.42, 4.4]], detail: [[1, 0], [1.15, 0.3], [1.3, 0.8], [1.7, 2], [2.2, 3.8]], peds: [[36, 0], [28, 0.9], [22, 1.8], [18, 2.8], [14, 4.2], [10, 6]], traffic: [[30, 0], [22, 1.2], [17, 2.4], [13, 3.8], [9, 5.8]] };
 const PR_STEP = 0.945, OUT_STEP = 0.82, MOST = 1 / 0.55; // each step of the picture size saves about a tenth of the pixels; upscaling does no more than 55% -> 100%
 const table = (env) => (env.lean ? LEAN : LEVELS), rising = (n) => n === 'shadowRate' || n === 'detail';
 const lossAt = (L, v, up) => { for (let i = 0; i < L.length; i++) { const [a, l] = L[i]; if (up ? v <= a : v >= a) { if (!i || v === a) return l; const [b, m] = L[i - 1]; return m + ((l - m) * (v - b)) / (a - b); } } return L.length ? L[L.length - 1][1] : 0; };
@@ -87,5 +91,5 @@ const CARDS = [
 ];
 export function guessCard(name, cores = 8, memory = 8) {
   name = String(name || ''); let g = 0.5; for (const [re, v] of CARDS) if (re.test(name)) { g = v; break; }
-  const c = Math.min(1.1, 0.35 + cores * 0.08); return { g, c, low: g < 0.1 || cores <= 2 || memory <= 2 };
+  const c = Math.min(1.1, 0.35 + cores * 0.08); return { g, c, low: g < 0.08 || (cores <= 2 && g < 0.5) || memory <= 2 };
 }

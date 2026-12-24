@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hwPh, hwLean } from './vendor-hooks.js';
+import { hwPh, hwLean, hwRich } from './vendor-hooks.js';
 import { decodeBase64 } from './assets.js';
 
 function hwShrink(m, cap) {
@@ -44,6 +44,10 @@ function hwRZ(e) {
   if (!hwPh() || !window.__hwRS) {
     return {};
   }
+  if (hwRich()) {
+    const t = { 'tex/signs.webp': [1536, 2544], 'tex/rooms.webp': [1024, 1516], 'tex/walls_diff.webp': [512, 3808] }[e], w = t ? t[0] : /^sky\//.test(e) ? 2048 : /_(nor|arm)\.|^misc\/(sea|lawn|prints)/.test(e) ? 512 : 1024;
+    return { resizeWidth: w, resizeHeight: t ? t[1] : /^sky\//.test(e) ? 1024 : w, resizeQuality: 'high' };
+  }
   const tall = { 'tex/signs.webp': [1024, 1632], 'tex/rooms.webp': [1024, 1516], 'tex/walls_diff.webp': [256, 1904] }[e]; // many pictures in one
   if (tall) return { resizeWidth: tall[0], resizeHeight: tall[1], resizeQuality: 'high' };
   let k = /^sky\//.test(e);
@@ -58,7 +62,7 @@ function hwGZ(e) {
   if (!hwPh() || !window.__hwRS) {
     return;
   }
-  let w = /^props\//.test(e) ? 256 : 512;
+  let w = (/^props\//.test(e) ? 256 : 512) * (hwRich() ? (/^props\//.test(e) ? 2 : 1.5) : 1);
   return {
     resizeWidth: w,
     resizeHeight: w,

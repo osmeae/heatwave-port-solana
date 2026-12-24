@@ -2,10 +2,12 @@
 //   python3 tests/kit.py js @tests/handling.js                                   the real game (about 2-4 minutes)
 //   python3 tests/kit.py js @tests/handling.js --query 'cars=sedan,van&only=turn,brake'
 //   node tests/handling-node.mjs [cars=...] [only=...]                           the same file with only physics + cars: seconds, no Chrome
-// Parts: line (0-100, top speed), brake, turn, release, lane, mix (brake or lift off in a bend), hand (handbrake), bumps (jump, kerb), rest (slope, reverse).
+// Parts: line (0-100, top speed), brake, turn, release, lane, mix (brake or lift off in a bend), hand (handbrake), bumps (jump, kerb), rest (slope, reverse),
+//        drift (Node always, in the real game only with only=drift): W, A and a tap of Space like a keyboard player: start, hold with a slow hand (0.2 s late),
+//        gas only, over to the other side and back, all keys up, the line, what the chase camera shows, smoke per axle, frame rate, a sweep of taps. Last column: ok or what is wrong.
 // "g" = sideways or braking force in units of gravity. t63 = time from the key press until 63 % of the final turning rate.
 const Q = new URLSearchParams(location.search), H = 1 / 60, G9 = 9.81, DEG = 180 / Math.PI;
-const PARTS = (Q.get('only') || 'line,brake,turn,release,lane,mix,hand,bumps,rest').split(',');
+const PARTS = (Q.get('only') || 'line,brake,turn,release,lane,mix,hand,bumps,rest' + (g.node ? ',drift' : '')).split(',');
 const CARS = (Q.get('cars') || 'sedan,taxi,police,hatch,suv,muscle,coupe,ferrari,concept,pickup,van').split(',').filter((k) => k !== 'concept' || g.vehicles.heroModels?.concept);
 const P = g.player, PH = g.physics, W = PH.world, R = PH.R, Y = 300;
 
@@ -65,6 +67,8 @@ const tC = PARTS.includes('lane') && table('LANE CHANGE at 100 (A 0.35 s, D 0.35
 const tM = PARTS.includes('mix') && table('IN A BEND', ['car', 'brake+steer 100: turned deg in 1.5 s', 'g brake', 'slide', 'lift off 80: tighter %', 'slide', 'brake lightly 80: tighter %', 'slide']);
 const tH = PARTS.includes('hand') && table('HANDBRAKE at 60 (A + space 0.8 s, then nothing)', ['car', 'slide deg', 'turned deg', 'recovers s', 'km/h after', '1.6 s hold: turned', 'km/h after', 'drift with W 4 s: slide deg', 'held s', 'km/h', 'exit s']);
 const tJ = PARTS.includes('bumps') && table('BUMPS', ['car', 'jump 80: air s', 'lowest m', 'pitch max', 'swings', 'heading off', 'quiet s', 'kerb 50: up m/s', 'pitch', 'air s', 'kerb 45 deg 60: heading off', 'up m/s']);
+const tD = PARTS.includes('drift') && table('DRIFT (W held, A, Space 0.25 s). Angles = how far the nose points into the turn from the way of the car', ['car', 'drive', '20 deg after s: 50 km/h', '80', 'deepest', 'held 5 s: mean (low-high)', 'taps/s', 'km/h', 'W only: < 10 deg after s', 'D: 20 deg other side after s', 'A: back after s', 'keys up: < 5 deg after s', 'swings over', 'yaw deg/s2', 'radius A / W only / grip m', 'camera looks into turn', 'car across picture', 'smoke front/rear', '30-144 fps', 'taps 0.1-0.5 s: worst', 'verdict']);
+const GameCam = tD && g.node ? (await load('game/camera.js')).GameCamera : null;
 const tS = PARTS.includes('rest') && table('AT REST', ['car', 'slope 12 deg creep m in 5 s', 'idle shake mm', 'S held: pause before reverse s', 'reverse km/h', 'roll-back start W on slope m']);
 
 const swings = (a, k, min) => { let n = 0, last = 0, ext = 0; for (const s of a) { const x = s[k]; if (Math.abs(x) > min && Math.sign(x) !== last) { n++; last = Math.sign(x); } } return n; };
@@ -131,6 +135,23 @@ for (const type of CARS) {
     const a = await hb(0.8), b = await hb(1.6); // a drift held like a player does it: started with the handbrake, gas down, A when the car straightens, D when it turns in too far
     await place(75); keysUp(); key('a'); key(' '); await rec(0.45); key(' ', false); key('w'); let held = 0, sl = 0; const c = await rec(4, (s) => { const b = -s.beta; key('a', b < 27); key('d', b > 36); if (b > 14 && b < 75 && s.sp > 4) { held += H; sl += b * H; } }), vd = look().sp * 3.6; keysUp(); key('w'); const e = await rec(2.5);
     tH(type, f0(a.b), f0(a.t), f2(a.q), f0(a.v), f0(b.t), f0(b.v), f0(sl / held), f1(held), f0(vd), f2(quiet(e, (s) => (s.sp > 1.5 && Math.abs(s.beta) > 5 ? 1 : 0), 0.5)) + state(c).replace(' lift', ''));
+  }
+  if (tD) {
+    const B = (s) => -s.beta, D = v.T.drive, bad = [], need = (ok, what) => { if (!ok) bad.push(what); }, at = (a, f) => { const i = a.findIndex(f); return i < 0 ? NaN : (i + 1) * H; };
+    const start = async (k, fn) => { await place(k); key('w'); key('a'); await rec(0.2, fn); key(' '); const p = await rec(0.25, fn); key(' ', false); return p; };
+    const t20 = []; let deep = 0; for (const k of [50, 80]) { const a = [...(await start(k)), ...(await rec(1.2))]; t20.push(at(a, (s) => B(s) > 20)); deep = Math.max(...a.map(B)); }
+    // the player: sees the car 0.2 s late, guesses a little ahead, holds a key for at least 0.08 s
+    await start(80); const want = D === 'awd' ? 23 : 32, seen = []; let k = 0, until = 0, taps = 0; const hold = (await rec(5.5, (s) => { seen.push(B(s)); const i = seen.length - 13; if (i < 3 || s.t < until) return; const p = seen[i] + ((seen[i] - seen[i - 3]) / (3 * H)) * 0.12, w = p < want - 4 ? 1 : p > want + 6 ? -1 : 0; if (w !== k) { key('a', w > 0); key('d', w < 0); k = w; until = s.t + 0.08; if (w) taps++; } })).filter((s) => s.t > 0.5), hb = hold.map(B), kept = hold[hold.length - 1].sp / hold[0].sp, part = hb.filter((b) => b > (D === 'awd' ? 15 : 20) && b < 45).length / hb.length;
+    await start(80); await rec(0.4); key('a', false); const gas = at(await rec(5), (s) => B(s) < 10);
+    await start(80); await rec(0.6); key('a', false); key('d'); const over = at(await rec(1.8), (s) => B(s) < -20); key('d', false); key('a'); const back = at(await rec(1.8), (s) => B(s) > 20);
+    await start(80); await rec(0.8); keysUp(); const e = await rec(3), end = quiet(e, 'beta', 5), other = Math.max(...e.map((s) => s.beta)); let jerk = 0; for (let i = 6; i < e.length; i++) jerk = Math.max(jerk, (Math.abs(e[i].r - e[i - 6].r) * DEG) / (6 * H));
+    const line = []; for (const on of [true, false]) { await start(80); await rec(0.55); key('a', on); const a = await rec(0.9); line.push(mean(a, 'sp', 0.15, 0.9) / courseRate(a, 0.15, 0.9)); } await place(75); key('a'); const gr = await rec(2, (s) => cruise(s, 75 / 3.6)); line.push(mean(gr, 'sp', 1, 2) / courseRate(gr, 1, 2));
+    let view = NaN, across = NaN; const smoke = [0, 0]; { const C = GameCam && new GameCam(g); if (C) C.yaw = 0; const watch = () => { if (!C) return; const l = v.velocity(); C.followCar(H, v, l, Math.hypot(l.x, l.z)); C.carInit = true; }; await start(80, watch); const a = await rec(0.7, watch), s = a[a.length - 1]; if (C) { view = wrapA(C.yaw - s.course) * DEG; across = wrapA(s.yaw - C.yaw) * DEG; } for (let i = 0; i < 4; i++) { const q = i >> 1; if (v.dyn.rho[i] > 0.92 && v.dyn.slide[i] > 2.6) smoke[q] = Math.max(smoke[q], Math.min(1, (v.dyn.slide[i] - 1.1) / 8)); } }
+    const film = async (dt) => { await place(80); const out = [], go = (sec) => { for (let i = Math.round(sec / dt); i > 0; i--) step(1, dt); out.push(B(look())); }; key('w'); key('a'); go(0.2); key(' '); go(0.25); key(' ', false); go(0.4); go(0.4); key('a', false); go(0.5); key('d'); go(0.6); keysUp(); return out; }, f30 = await film(1 / 30), f144 = await film(1 / 144), fps = Math.max(...f30.map((b, i) => Math.abs(b - f144[i])));
+    let worst = 0, left = 0; for (const kmh of [50, 90, 130]) for (const tap of [0.1, 0.3, 0.5]) for (const w of [true, false]) { await place(kmh); keysUp(); key('w', w); key('a'); await rec(0.15); key(' '); const p = await rec(tap); key(' ', false); const q = await rec(0.4); keysUp(); key('w', w); const r = await rec(2.4); worst = Math.max(worst, ...[...p, ...q, ...r].map((s) => (s.sp > 6 ? Math.abs(s.beta) : 0))); const z = r[r.length - 1]; if (!w && z.sp > 6) left = Math.max(left, Math.abs(z.beta)); }
+    need(t20[0] < 0.62 && t20[1] < 0.52, 'starts late'); need(end < 1.1 && other < 4 && jerk < 330, 'end not soft'); need(worst < 62 && left < 8, 'tap spins it'); need(fps < 5, 'frame rate'); need(!(smoke[0] > 0.3) && smoke[1] > 0.6, 'smoke'); if (GameCam && D !== 'fwd') need(across > 8 && view > 3 && view < 22, 'camera');
+    if (D === 'fwd') { await start(80); const a = await rec(2.5); need(deep > 22 && deep < 40 && a[89].beta > -9 && a[149].sp > 0.85 * a[0].sp, 'must swing round and pull itself straight'); } else { need(D === 'awd' ? deep > 22 && deep < 32 : deep > 34 && deep < 46, 'angle'); need(part > 0.9 && kept > 0.75 && kept < 1.35, 'does not hold'); need(gas > 0.5 && gas < 2.5, 'gas only'); need(over < 1.4 && back < 1.4, 'does not link'); need(line[0] * 1.15 < line[1], 'line'); }
+    tD(type, D, f2(t20[0]), f2(t20[1]), f0(deep), `${f0(mean(hold, B))} (${f0(Math.min(...hb))}-${f0(Math.max(...hb))})`, f1(taps / 5.5), `${f0(hold[0].sp * 3.6)}>${f0(hold[hold.length - 1].sp * 3.6)}`, f1(gas), f2(over), f2(back), f2(end), f0(other), f0(jerk), line.map(f0).join(' / '), f0(view), f0(across), smoke.map(f1).join('/'), f1(fps), f0(worst), bad.join(', ') || 'ok');
   }
   if (tJ) {
     await place(80, -300, -25); let v0 = 80 / 3.6; const a = await rec(5, (s) => cruise(s, v0)), air = a.filter((s) => s.down === 0).length * H, i0 = a.findIndex((s) => s.down === 0 && s.z > 5), land = a.slice(i0).findIndex((s) => s.down > 2) + i0, b = a.slice(land); b.forEach((s, i) => { s.t = i * H; s.dp = s.pitch - b[b.length - 1].pitch; });

@@ -16,7 +16,8 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     HZ1 = BEACH.z1,
     DEEP = SEA - 8,
     TOP = 0.95,
-    STAND = 1.33;
+    SWIM_AT = 1.16, /* depth of the calm sea where walking turns into swimming… */
+    STAND_AT = 0.98; /* …and where a swimmer puts his feet down: the difference keeps the waves from throwing him to and fro */
   const tNow = () => {
     let g = HWX.g,
       u = g && g.world && g.world.uniforms;
@@ -102,7 +103,6 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     stam: 1,
     ph: 0,
     clock: 0,
-    stand: 0,
     climb: null,
     lx: 0,
     lz: 0,
@@ -123,6 +123,11 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     hL: new THREE.Vector3(),
     hRy: 0,
     hLy: 0,
+    out: 0,
+    oy: 0,
+    dy: 0,
+    wet: 0,
+    deepT: 0,
     ringT: 0,
     bubT: 2,
     lastUnder: 0,
@@ -471,9 +476,11 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     S.w = 0;
     S.wRate = how === 'fall' ? 5 : 2.2;
     S.dive = 0;
-    S.stand = 0;
     S.climb = null;
     S.push = 0;
+    S.w = S.out > 0 ? S.out : 0;
+    S.out = 0;
+    S.deepT = 0;
     S.lx = b.x;
     S.lz = b.z;
     S.camInit = false;
@@ -539,20 +546,35 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       c.drive = null;
     }
     c.root.quaternion.setFromAxisAngle(_U, p.heading);
+    const ledge = !!S.climb;
     S.climb = null;
-    S.stand = 0;
+    S.out = 0;
+    S.wet = 7;
     underLook(false, G.cam.cam.position);
     if (toFoot && p.state === 'swim') {
+      const b = p.body.translation(), sp = Math.hypot(S.vel.x, S.vel.z);
       p.state = 'foot';
       p.vel.set(S.vel.x, 0, S.vel.z);
+      p.realSpeed = sp;
+      if (p._mv) {
+        p._mv.s = sp;
+        p._mv.a = p._mv.w = 0;
+      }
       p.vy = -0.5;
       p.grounded = true;
       p.airT = 0;
-      let b = p.body.translation();
-      p.c.root.position.set(b.x, b.y, b.z);
-      p.renderPos.set(b.x, b.y, b.z);
-      p.prevP.set(b.x, b.y, b.z);
-      p.curP.set(b.x, b.y, b.z);
+      p.jb = 0;
+      /* he walks from now on; the picture follows: out runs from 1 to 0 while the body comes up (pose), oy is the step between the height of the swimmer and the ground */
+      if (!ledge && S.w > 0.02) {
+        const gy = Math.max(rayBed(b.x, b.z, b.y + 1.3), b.y - 0.6);
+        S.out = S.w;
+        S.oy = clamp(p.renderPos.y - gy, -0.7, 0.7);
+        p.body.setTranslation({ x: b.x, y: gy + 0.02, z: b.z }, true);
+        p.body.setNextKinematicTranslation({ x: b.x, y: gy + 0.02, z: b.z });
+        p.prevP.y = p.curP.y = gy + 0.02;
+        p.renderPos.y = gy + 0.02;
+      }
+      c.root.position.copy(p.renderPos);
     }
   }
   /* feet in water while on foot: wading drag, walking or falling into deep water */
@@ -565,15 +587,28 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     let sy = surfaceY(b.x, b.z),
       sub = sy - b.y;
     if (sub < 0.04) {
-      S.wade = 0;
+      S.wade = S.deepT = 0;
       return;
     }
-    if (sub > 0.8 && (p.grounded || sub > 1.6)) {
+    /* the calm sea at the chest, or a wave over the head that stays: a passing one only lifts him a little */
+    S.deepT = sub > 1.5 ? (S.deepT || 0) + dt : 0;
+    if (p.grounded ? SEA - b.y > SWIM_AT || S.deepT > 0.35 : sub > 1.6) {
       begin(p, 'walk');
       return;
     }
     if (p.grounded) {
       S.wade = sub;
+      /* against a jetty or a quay with the water at the hips: up on it, as a swimmer does */
+      const C = HWX.climb;
+      S.push = sub > 0.45 && p.wantSpeed > 1 && p.realSpeed < 0.3 ? S.push + dt : 0;
+      if (S.push > 0.35 && C && !C.on) {
+        S.push = 0;
+        const way = C.probe(p);
+        if (way && way.kind === 'up') {
+          C.start(p, way);
+          return;
+        }
+      }
       if (sub > 0.25) {
         let k = Math.exp(-dt * clamp((sub - 0.25) / 0.7, 0, 1) * 5.5);
         p.vel.x *= k;
@@ -581,7 +616,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       }
     } else if (p.vy < 0 && sub > 0.1) {
       let bed = rayBed(b.x, b.z, sy + 0.3);
-      if (sy - bed > 1.35) {
+      if (SEA - bed > SWIM_AT && sy - bed > 1.1) {
         begin(p, 'fall', p.vy);
       }
     }
@@ -597,10 +632,6 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       climbStep(p, dt, b);
       return;
     }
-    if (S.stand > 0) {
-      standStep(p, dt, b);
-      return;
-    }
     S.w = Math.min(1, S.w + dt * S.wRate);
     let bed = S.bed;
     if (S.cy - sy > 1.3) {
@@ -610,7 +641,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       p.vy = Math.min(0, S.vy);
       return;
     } /* lifted out of the water */
-    if (sy - bed < 0.55 || (SEA - bedY(b.x, b.z) < 0.2 && sy - bed < 1)) {
+    if ((SEA - bed < STAND_AT && S.dive < 0.4 && S.dep < 0.6) || sy - bed < 0.5) {
       end(p, true);
       return;
     }
@@ -701,34 +732,6 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     p.vel.set(S.vel.x, 0, S.vel.z);
     p.vy = S.vy;
     S.dep = Math.max(0, sy - 0.04 - S.cy);
-    if (S.w >= 1 && S.dive < 0.15 && S.dep < 0.3 && sy - bed < 0.65) {
-      S.stand = 1e-4;
-      S.sY = ny;
-      S.sBed = bed;
-    }
-  }
-  function standStep(p, dt, b) {
-    /* swim -> stand up in shallow water */
-    S.stand = Math.min(1, S.stand + dt / 0.45);
-    let k = smooth(0, 1, S.stand);
-    S.w = 1 - k;
-    S.vel.multiplyScalar(Math.exp(-dt * 1.5));
-    let bed = rayBed(b.x, b.z, b.y + 1.2),
-      y = S.sY + (bed + 0.02 - S.sY) * k,
-      nx = b.x + S.vel.x * dt,
-      nz = b.z + S.vel.z * dt;
-    p.body.setNextKinematicTranslation({
-      x: nx,
-      y,
-      z: nz,
-    });
-    S.cy = y + TOP;
-    S.lx = nx;
-    S.lz = nz;
-    p.vel.set(S.vel.x, 0, S.vel.z);
-    if (S.stand >= 1) {
-      end(p, true);
-    }
   }
   /* ---------- climbing out onto a ledge (raft, jetty, quay) ---------- */
   function ledge(p, reach = 1.15) {
@@ -1118,7 +1121,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     if (!B.ok) {
       return;
     }
-    let w = S.w;
+    let w = S.out > 0 ? smooth(0, 1, S.out) : S.w;
     for (let i = 0; i < B.list.length; i++) {
       B.save[i].copy(B.list[i].quaternion);
     }
@@ -1154,7 +1157,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     root.updateMatrixWorld(true);
     B.pelvis.getWorldPosition(_a);
     let Cw = _b.copy(p.renderPos);
-    Cw.y += TOP;
+    Cw.y += TOP + (S.out > 0 ? S.oy : 0);
     let Pv = _c.copy(Cw).addScaledVector(A, -0.426);
     _d.copy(Pv).sub(_a);
     root.position.copy(p.renderPos).lerp(_d, w);
@@ -1286,7 +1289,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     if (inp.hit('c') || inp.hit('dive')) {
       S.diveHit = true;
     }
-    if (!S.climb && !S.stand && S.w > 0.6 && S.dep < 0.35) {
+    if (!S.climb && S.w > 0.6 && S.dep < 0.35) {
       let fw = Math.sin(p.heading) * S.ix + Math.cos(p.heading) * S.iz;
       S.lt = (S.lt || 0) + 1;
       if (S.upHit || (fw > 0.5 && S.mag > 0.3 && (S.push > 0.25 || S.lt % 6 === 0))) {
@@ -1327,6 +1330,9 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       }
     }
     if (p.state !== 'swim') {
+      if (S.out > 0 && p.state === 'foot') {
+        p.c.root.quaternion.setFromAxisAngle(_U, p.heading);
+      }
       return false;
     }
     let c = p.c,
@@ -1352,6 +1358,21 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     return false;
   });
   HWX.pPost.push((p, dt) => {
+    if (S.out > 0 && !S.on) {
+      /* coming up out of the water while he already walks */
+      S.out = p.state === 'foot' && !p.c.ragdoll && !(HWX.climb && HWX.climb.on) ? Math.max(0, S.out - dt / 0.75) : 0;
+      if (p.state === 'foot') {
+        S.vel.set(p.vel.x, 0, p.vel.z);
+        S.dep = 0;
+        if (S.out > 0) {
+          pose(p, dt);
+        } else {
+          p.c.root.quaternion.setFromAxisAngle(_U, p.heading);
+          p.c.root.position.copy(p.renderPos);
+          p.c.root.updateMatrixWorld(true);
+        }
+      }
+    }
     if (!S.on || p.state !== 'swim') {
       return;
     }
@@ -1391,7 +1412,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     let up = S.climb ? 0.45 : S.dep > 0.6 ? 0.35 : 0.55,
       T = _a.set(p.renderPos.x, p.renderPos.y + TOP + up, p.renderPos.z);
     if (!S.camInit) {
-      S.camT.copy(T);
+      S.camT.copy(cc.smoothTarget.distanceToSquared(T) < 25 ? cc.smoothTarget : T);
       S.camInit = true;
     }
     S.camT.x = damp(S.camT.x, T.x, 18, dt);
@@ -1419,6 +1440,9 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       cp.y = Math.max(cp.y, sy + 0.35);
     }
     cc.cam.lookAt(_d.copy(Tp).addScaledVector(o, 10));
+    cc.smoothTarget.copy(Tp);
+    cc.colD = cc.pedD = undefined;
+    cc.lastD = l;
     return true;
   });
   HWX.sub.push((g, dt) => {
@@ -1621,6 +1645,15 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
         } else if (sp <= 0.5 && S.ringT < 0) {
           S.ringT = 1.3 + Math.random() * 0.6;
           ring(b.x, b.z, 0.35, 1.4, 1.6, 0.28);
+        }
+      }
+    } else if (S.wet > 0 && p.state === 'foot' && !(S.wade > 0.5)) {
+      S.wet -= dt;
+      if (G.fx && G.fx.smoke && Math.random() < dt * 5 * S.wet) {
+        const B = rigOf(p.c), q = [B.lhand, B.rhand, B.pelvis, B.lfore, B.rcalf][Math.floor(Math.random() * 5)];
+        if (q) {
+          q.getWorldPosition(_a);
+          G.fx.smoke.emit(_a, _b.set(p.vel.x * 0.6, -0.3, p.vel.z * 0.6), 0.5, 0.035, 0, C0, C1, 0.2, 9.8);
         }
       }
     } else if (p.state === 'foot' && S.wade > 0.2 && p.grounded && p.realSpeed > 1) {

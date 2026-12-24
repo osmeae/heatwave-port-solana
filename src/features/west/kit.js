@@ -77,6 +77,8 @@ export class Kit {
   solid(x, y, z, hx, hy, hz, kind = 'building', yaw = 0, q) { this.CL.push({ x, y, z, hx, hy, hz, kind, yaw, q }); }
   body(x0, y0, z0, x1, y1, z1, kind) { this.solid((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, Math.abs(z1 - z0) / 2, kind); }
   post(x, y, z, r, hy, kind = 'pole') { this.CL.push({ x, y, z, r, hy, kind }); }
+  // a leaning leg or strut: a round body along the pipe from p towards q, up to h metres above p
+  leg(p, q, r, h = 3, kind = 'pole') { const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], L = Math.hypot(dx, dy, dz), t = Math.min(1, h / Math.max(0.01, dy)), w = 1 + dy / L, n = Math.hypot(dz / L, dx / L, w); this.CL.push({ x: p[0] + (dx * t) / 2, y: p[1] + (dy * t) / 2, z: p[2] + (dz * t) / 2, r, hy: (L * t) / 2, kind, q: { x: dz / L / n, y: 0, z: -dx / L / n, w: w / n } }); }
   tris(v, i, kind = 'ground') { this.CL.push({ v, i, kind }); }
   wallBody(x0, z0, x1, z1, y0, y1, th, kind) { this.solid((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2, (y1 - y0) / 2, th / 2, kind, Math.atan2(-(z1 - z0), x1 - x0)); }
   // box you can see and bump into

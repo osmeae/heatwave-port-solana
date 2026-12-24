@@ -45,6 +45,7 @@ export function racing(W, g) {
       R.t += dt; R.lapT += dt; if ((R.goT += dt) > 4 && R.goT - dt <= 4) lamps(0);
       if (p.state !== 'car' || !v) { if ((R.out += dt) > 10) return api.endAct(false, 'RACE OVER', 'You left the car.'); } else R.out = 0; if (v && v.dead) return api.endAct(false, 'RACE OVER', 'The car is wrecked.');
       if (v) { const o = v.group.position, lap0 = Math.floor(me.p / T.N); progress(me, o.x, o.z); const lap = Math.floor(me.p / T.N); if (lap > lap0 && lap > R.lap) { R.lap = lap; if (lap > 0 && (!R.best || R.lapT < R.best)) { if (R.best || lap === 1) g.hud.notify(`Lap ${lap}: ${api.fmt(R.lapT)}`); R.best = R.lapT; } R.lapT = 0; g.audio.play('checkpoint', {}); if (lap === LAPS - 1) g.hud.big('LAST LAP', '', true); }
+        if (me.off > 140 && R.lost > 3) return api.endAct(false, 'RACE OVER', 'You left the track.'); // far away: he does not want to race, so nobody fetches him back
         if (me.off > 19) { if ((R.lost += dt) > 7) { const k = me.i; put(v, T.x[k], T.z[k], T.yaw[k]); g.cam.yaw = T.yaw[k]; R.lost = 0; } } else R.lost = 0; }
       for (const c of R.cars) { // a little slower far in front of the player, a little faster far behind
         const gap = (c.p - me.p) * T.ds; c.pace += ((gap > 70 ? 0.93 : gap > 25 ? 0.975 : gap < -60 ? 1.06 : gap < -20 ? 1.025 : 1) - c.pace) * dt * 0.7; drive(c, dt); if (c.done) c.done += dt; else if (c.p >= LAPS * T.N) { c.done = 0.01; c.place = ++R.fin; }

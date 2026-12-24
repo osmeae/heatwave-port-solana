@@ -1046,7 +1046,10 @@ const HWFALL = (globalThis.HWFALL = (() => {
     og.call(this);
     let b = this.c.blend;
     if (b && b.gu && b.shift && b.shift.lengthSq() > 0) {
-      this.teleport(vT.copy(this.renderPos).add(b.shift), this.heading);
+      vT.copy(this.renderPos).add(b.shift);
+      const q = this.roomFor(vT.x, vT.y, vT.z); // not into the car or wall one lies beside
+      if (q) vT.set(q[0], q[1] + 0.02, q[2]);
+      this.teleport(vT, this.heading);
     }
   };
   const pu = Ped.prototype.update,

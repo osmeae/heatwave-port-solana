@@ -56,7 +56,7 @@ function volleyball(g, x, z, colliders) {
 
 export function buildBeachProps(cb, colliders, r) {
   const towers = [], umbrellas = [], loungers = [], G = (x, z) => cb.get(x, z, 'vcolor'), COURTS = [[482, -168], [482, -146], [486, 92], [486, 330]], at = (x, z) => towers.every((t) => Math.abs(t.z - z) > 8 || Math.abs(t.x - x) > 10) && COURTS.every((c) => Math.abs(c[1] - z) > 12 || Math.abs(c[0] - x) > 9);
-  for (let z = MAP.z0 + 80, i = 0; z < MAP.z1 - 60; z += 210 + r() * 60, i++) { const x = MAP.shoreX - 48 - r() * 10; tower(G(x, z), x, z, r, i + 2); colliders.push({ x, y: 2.2, z, hx: 1.5, hy: 2.2, hz: 1.5, kind: 'building' }); towers.push({ x, z }); }
+  for (let z = MAP.z0 + 80, i = 0; z < MAP.z1 - 60; z += 210 + r() * 60, i++) { const x = MAP.shoreX - 48 - r() * 10; tower(G(x, z), x, z, r, i + 2); colliders.push({ x, y: 2.2, z, hx: 1.45, hy: 2.2, hz: 1.45, kind: 'building' }); towers.push({ x, z }); }
   for (const [x, z] of COURTS) volleyball(G(x, z), x, z, colliders);
   const pair = (x, z, c, o, both) => { umbrellas.push({ x, y: bed(x, z), z, c, ...o }); for (const s of both ? [-0.95, 0.95] : [r() < 0.5 ? -1 : 1]) { const lx = x + 0.35 + (both ? 0 : r() - 0.5), lz = z + s, yaw = PI + (both ? 0 : (r() - 0.5) * 0.7); loungers.push({ x: lx, z: lz, yaw, y: bed(lx, lz), c: both ? o.pad : CLOTH[Math.floor(r() * 8)], back: 0.25 + r() * 0.6, towel: r() < 0.3 ? CLOTH[Math.floor(r() * 8)] : null }); } };
   // hotels rent out rows of the same umbrella

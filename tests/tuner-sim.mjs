@@ -15,12 +15,13 @@ export const MACHINES = [
   { name: 'old laptop, Intel HD 4000, 1366x768', w: 1366, h: 650, dpr: 1, hz: 60, card: 'ANGLE (Intel, Intel(R) HD Graphics 4000 Direct3D11 vs_5_0 ps_5_0)', g: 0.08, c: 0.42, cores: 4, timer: true, px: 1.2, geo: 1 },
   { name: 'gaming PC, GTX 1660, 144 Hz, 1080p', w: 1920, h: 970, dpr: 1, hz: 144, card: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Direct3D11 vs_5_0 ps_5_0, D3D11)', g: 1.5, c: 1.25, cores: 12, timer: true, px: 0.9, geo: 0.9 },
   { name: 'mid-range phone that gets hot (90 Hz)', w: 851, h: 393, dpr: 2.75, hz: 90, card: 'phone', phone: true, lean: true, g: 0.17, c: 0.5, cores: 8, timer: false, px: 1.1, geo: 1, heat: (t) => 1 + 0.6 * Math.min(1, Math.max(0, t - 60) / 300) },
+  { name: 'new phone with memory (120 Hz)', w: 393, h: 760, dpr: 3, hz: 120, card: 'phone', phone: 2, lean: true, g: 0.55, c: 1.1, cores: 8, timer: false, px: 0.8, geo: 1 },
   { name: 'office PC, Iris Xe, 4K screen at 150%', w: 2560, h: 1300, dpr: 1.5, hz: 60, card: 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', g: 0.3, c: 1.1, cores: 8, timer: true, px: 1, geo: 1 },
   { name: 'fast card, slow processor (1440p)', w: 2560, h: 1300, dpr: 1, hz: 60, card: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070)', g: 3, c: 0.5, cores: 4, timer: true, px: 1, geo: 1 },
 ];
 
 export function play(m, { seconds = 720, log = false, saved = null, events = [] } = {}) {
-  const r = rnd(m.name.length * 7919 + 5), env = { w: m.w, h: m.h, dpr: m.dpr, lean: !!m.lean, phone: !!m.phone }, guess = guessCard(m.card, m.cores, 8); if (guess.low) env.lean = true;
+  const r = rnd(m.name.length * 7919 + 5), env = { w: m.w, h: m.h, dpr: m.dpr, lean: !!m.lean, phone: m.phone || false }, guess = guessCard(m.card, m.cores, 8); if (guess.low) env.lean = true;
   const T = new Tuner({ env, guess, saved }), hist = []; let P = 1000 / m.hz, saver = 1, t = 0, cpuEnd = 0, gpuFree = 0, place = 0.9, want = 0.9, nextPlace = 45, late = 0, shown = 0, last = -1, seen = 0; const queue = [], answers = [], fl = [];
   const costG = (k) => { const e = T.env, A = (e.w * e.h) / 1e6, M = A * k.pr * k.pr, O = A * k.out * k.out, n = e.lean ? 1.3 : [2.5, 1.75, 1.6][k.shadowRate]; return m.geo * (0.9 + 0.3 * k.drawDist + 0.3 / k.detail + 0.012 * (k.peds + k.traffic)) + m.px * M * (e.lean ? 1.7 : 2.7) + n * (0.15 + 0.25 * (k.shadow / 2048) ** 2) * m.geo + (k.ao ? M * (0.5 + 0.02 * k.ao) : 0) + M * (k.bloom ? 0.1 * k.bloom : 0) + O * (m.out || 1) * (k.pr < k.out * 0.985 ? 0.2 : 0.08) + 0.3; };
   const costC = (k) => 3.4 + 0.03 * k.peds + 0.025 * k.traffic + 0.7 * k.drawDist + 0.3 / k.detail + (T.env.lean ? 0.3 : [2.5, 1.75, 1.6][k.shadowRate] * 0.35 + (k.ao ? 0.7 : 0) + 0.6);

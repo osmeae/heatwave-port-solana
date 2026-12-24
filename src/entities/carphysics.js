@@ -32,7 +32,7 @@ export function makeState(v) {
     len: f4(), len0: f4(), kerb: f4(), spin: f4(), rho: f4(), slide: f4(), mu: f4(), touch: [1, 1, 1, 1], surf: ['road', 'road', 'road', 'road'],
     I: (s.m * (v.T.L * v.T.L + v.T.W * v.T.W)) / 12, look: 0, back: false,
     // all of these change every step; starting them as fractions keeps the object in one shape for the JavaScript engine
-    key: 0.5, ask: 0.5, steer: 0.5, steer0: 0.5, gas: 0.5, brk: 0.5, gear: 0, shift: 0.5, wait: 0.5, loose: 0.5, upset: 0.5, rNext: 0.5, rWant: 0.5, air: 0.5, land: 0.5, rpm: 0.5, lat: 0.5, long: 0.5, inSteer: 0.5, inGas: 0.5, think: Math.random() * 0.1 + 0.001, dodge: 0.5, dodging: false, wantSteer: 0.5, slowDown: 0.5,
+    key: 0.5, ask: 0.5, steer: 0.5, steer0: 0.5, gas: 0.5, brk: 0.5, gear: 0, shift: 0.5, wait: 0.5, loose: 0.5, upset: 0.5, rNext: 0.5, rWant: 0.5, air: 0.5, land: 0.5, rpm: 0.5, lat: 0.5, long: 0.5, path: 0.5, still: 0.5, inSteer: 0.5, inGas: 0.5, think: Math.random() * 0.1 + 0.001, dodge: 0.5, dodging: false, wantSteer: 0.5, slowDown: 0.5,
   };
   v.gear = 1; v.rpm = 850.5;
   S.a = (S.z[0] + S.z[1]) / 2; S.b = -(S.z[2] + S.z[3]) / 2; S.wb = S.a + S.b;
@@ -41,7 +41,7 @@ export function makeState(v) {
 }
 export function resetState(S, rest, speed = 0, steer = 0) {
   S.len.fill(rest - S.s.sag); S.len0.set(S.len); S.kerb.fill(0); S.touch.fill(1); S.spin.fill(speed); S.rho.fill(0); S.slide.fill(0); S.mu.fill(1); S.surf.fill('road');
-  S.key = 0; S.ask = 0; S.steer = S.steer0 = steer; S.gas = 0; S.brk = 0; S.gear = 0; S.shift = 0; S.wait = 0; S.back = false; S.loose = 0; S.upset = 0; S.rNext = NaN; S.rWant = 0; S.air = 0; S.land = 0; S.rpm = 850; S.lat = 0; S.long = 0; S.dodge = 0; S.dodging = false; S.slowDown = 0;
+  S.key = 0; S.ask = 0; S.steer = S.steer0 = steer; S.gas = 0; S.brk = 0; S.gear = 0; S.shift = 0; S.wait = 0; S.back = false; S.loose = 0; S.upset = 0; S.rNext = NaN; S.rWant = 0; S.air = 0; S.land = 0; S.rpm = 850; S.lat = 0; S.long = 0; S.path = 0; S.still = 9; S.dodge = 0; S.dodging = false; S.slowDown = 0;
 }
 
 // what a wheel stands on. One wheel is looked up per step: that is every wheel 15 times a second, plenty for grass and sand
@@ -106,16 +106,16 @@ export function stepCar(v, dt) {
   // ---------- grip of each tyre ----------
   // Real load shift is used, but only partly: enough that braking helps the front tyres to turn, not so much that the tail gets light and lets go.
   // `loose` is the drift: the handbrake breaks the tail loose, the gas keeps it loose while the car slides, and it grips again when you let go.
-  const tailway = Math.atan2(V - S.b * R, Math.max(Math.abs(U), 1));
-  if (hb && sp > 3.5) S.loose = Math.min(1, S.loose + dt / 0.08);
-  else if (S.gas > 0.5 && Math.abs(tailway) > 0.16 && sp > 5 && S.loose > 0.4) S.loose = to(S.loose, 0.8, dt * 1.5);
-  else S.loose = Math.max(0, S.loose - dt / 0.45);
-  const cop = v.police && ai ? 1 + 0.2 * ((HWX.chase && HWX.chase.copGrip) || 0.68) : 1, all4 = GRIP * s.grip * cop * (v.dead ? 0.5 : 1) * (1 - S.loose * S.gas * Math.max(0, 1 - 1.1 / s.grip)); // drifting with the gas down is wide and fast, not a sharp brake
+  const tailway = Math.atan2(V - S.b * R, Math.max(Math.abs(U), 1)), angle = me && S.loose > 0 ? Math.abs(Math.atan2(V, U)) : 0;
+  if (hb && sp > 3.5) { S.loose = Math.min(1, S.loose + dt / 0.08); S.still = 0; }
+  else if (me ? s.hang > 0 && S.gas > 0.4 && sp > 5 && S.loose > 0.25 && linked(S, angle, dt) : S.gas > 0.5 && Math.abs(tailway) > 0.16 && sp > 5 && S.loose > 0.4) S.loose = to(S.loose, me ? s.hang : 0.8, dt * 1.5);
+  else S.loose = Math.max(0, S.loose - dt / (me ? (s.hang ? (S.still > 0 ? 0.35 : 0.7) : 0.9) : 0.45));
+  const cop = v.police && ai ? 1 + 0.2 * ((HWX.chase && HWX.chase.copGrip) || 0.68) : 1, all4 = GRIP * s.grip * cop * (v.dead ? 0.5 : 1) * (1 - S.loose * S.gas * (me ? s.wide + 0.3 * Math.max(0, 1 - 1.1 / s.grip) : Math.max(0, 1 - 1.1 / s.grip))); // drifting with the gas down is wide and fast, not a sharp brake
   let sum = 0, capSum = 0, mu = 0, soft = 0;
   for (let i = 0; i < 4; i++) {
     const n0 = S.load0[i]; let n = Math.min(load[i], 2.2 * n0); if (!(load[i] > 0)) { cap[i] = load[i] = 0; continue; }
     n = n0 * Math.min(1, n / (0.25 * n0)) * 0.4 + n * 0.6; const rear = i > 1;
-    cap[i] = all4 * (v.flats >> i & 1 ? 0.62 : 1) * S.mu[i] * (rear ? s.tail * (1 - (0.2 + 0.1 * S.gas) * S.loose) * (1 - 0.55 * hurt) : 1) * n * (1.12 - 0.12 * (n / n0)); sum += load[i] = Math.min(load[i], m * 32); capSum += cap[i]; mu += S.mu[i]; soft += (DRAG[S.surf[i]] || 0) * load[i];
+    cap[i] = all4 * (v.flats >> i & 1 ? 0.62 : 1) * S.mu[i] * (rear ? s.tail * (1 - (me && !(hb && S.gas < 0.4) ? 0.1 : 0.2 + 0.1 * S.gas) * S.loose) * (1 - 0.55 * hurt) : 1) * n * (1.12 - 0.12 * (n / n0)); sum += load[i] = Math.min(load[i], m * 32); capSum += cap[i]; mu += S.mu[i]; soft += (DRAG[S.surf[i]] || 0) * load[i];
   }
   mu /= on; soft /= sum || 1;
 
@@ -124,12 +124,12 @@ export function stepCar(v, dt) {
   if (v.flats) for (let i = 0; i < 4; i++) if (v.flats >> i & 1) turn += Math.sign(S.x[i]) * (i < 2 ? 0.045 : 0.02) * Math.min(1, U / 14); // the driver has to hold against it
 
   // ---------- engine, gearbox, brakes ----------
-  const slow = Math.abs(U), force = v.dead ? 0 : gearbox(v, S, dt, U), nd = T.drive === 'awd' ? 4 : 2;
+  const slow = Math.abs(U), force = v.dead ? 0 : gearbox(v, S, dt, U), nd = T.drive === 'awd' ? 4 : 2, shiftBack = me ? 0.65 * S.loose : 0; // in a drift all wheel drive sends its power to the rear wheels
   const coast = (slow > 0.6 && !hb ? (0.42 + 0.017 * slow) * (1 - Math.min(1, S.gas * 5)) * (rev ? 0 : 1) : 0) + ROLL; // engine braking when off the gas
   const brakes = S.brk * s.brake * G * Math.sqrt(cop) * (0.32 + 0.68 * ss(0, 3.4, slow)); // the pedal eases off before the car stops, so it settles instead of snapping
   for (let i = 0; i < 4; i++) {
     const rear = i > 1, driven = T.drive === 'awd' || (T.drive === 'rwd' ? rear : !rear), share = sum ? load[i] / sum : 0;
-    drive[i] = driven && cap[i] > 0 ? (force / nd) * (nd === 4 ? (rear ? 1.2 : 0.8) : 1) : 0; if (drive[i] > 0 && v.flats >> i & 1) drive[i] = Math.min(drive[i], 0.7 * cap[i]); if (rev && driven) drive[i] = (-rev * 0.36 * m * G * cl(1 - slow / 9.5, 0, 1) * 1.3) / nd;
+    drive[i] = driven && cap[i] > 0 ? (force / nd) * (nd === 4 ? (rear ? 1.2 + shiftBack : 0.8 - shiftBack) : 1) : 0; if (drive[i] > 0 && v.flats >> i & 1) drive[i] = Math.min(drive[i], 0.7 * cap[i]); if (rev && driven) drive[i] = (-rev * 0.36 * m * G * cl(1 - slow / 9.5, 0, 1) * 1.3) / nd;
     stop[i] = m * share * (brakes * (rear ? 0.9 : 1.08) + soft + (v.flats >> i & 1 ? 0.07 * G * Math.min(1, slow / 4) : 0)) + (driven ? (m * coast) / nd : 0); if (hb && rear) stop[i] = 2.2 * cap[i] + 200; // a flat tyre drags, and pulls the car to its side
   }
 
@@ -145,7 +145,7 @@ export function stepCar(v, dt) {
     for (let i = 0; i < 4; i++) { S.spin[i] = 0; S.rho[i] = 0; S.slide[i] = 0; }
   } else {
     // ---------- tyres ----------
-    const h = dt / SUB, launch = T.power > 1.2 && slow < 7 && S.gas > 0.9; let th = 0;
+    const h = dt / SUB, launch = T.power > 1.2 && slow < 7 && S.gas > 0.9, burn = me && !hb ? s.burn * Math.min(1, S.loose * 1.4) * Math.tan(Math.min(0.8, angle)) : 0; let th = 0; // burn: the driven wheels of a drifting car spin so much that they push it along its path instead of holding it back
     for (let i = 0; i < 4; i++) { const d = i < 2 ? S.steer : 0, w = i < 2 && Math.abs(d) > 0.03 && slow < 12 ? Math.atan(S.wb / (S.wb / Math.tan(d) - S.x[i])) : d; cosA[i] = Math.cos(w); sinA[i] = Math.sin(w); } // the inner wheel turns a little more
     for (let k = 0; k < SUB; k++) {
       const fb = U + V * th, lb = V - U * th; let Ff = 0, Fl = 0, M = 0;
@@ -158,7 +158,7 @@ export function stepCar(v, dt) {
         const db = (h * stop[i]) / (I + h * gx); w = w > 0 ? Math.max(0, w - db) : Math.min(0, w + db);
         if (!(hb && i > 1)) { // anti-lock brakes and gentle traction control: keep some grip for turning
           const room = Math.sqrt(Math.max(0.2, 1.25 - sy * sy)) / kx, more = launch ? 3.2 : S.loose > 0.05 && i > 1 ? 1 + 3 * S.loose : 0.9;
-          w = uw >= 0 ? cl(w, uw - room, uw + room * more) : cl(w, uw - room * more, uw + room);
+          w = uw >= 0 ? cl(w, uw - room, uw + (burn && i > 1 ? Math.max(room * more, burn * Math.abs(vw)) : room * more)) : cl(w, uw - room * more, uw + room);
         }
         sx = (w - uw) * kx; p = Math.sqrt(sx * sx + sy * sy); const q = c * (p > 1e-3 ? curve(p) / p : 2), a = q * sx, e = -q * sy, f = a * cs - e * sn, l = a * sn + e * cs;
         S.spin[i] = w; S.rho[i] = p; S.slide[i] = Math.sqrt((w - uw) * (w - uw) + vw * vw); Ff += f; Fl += l; M += S.z[i] * l - S.x[i] * f;
@@ -172,7 +172,8 @@ export function stepCar(v, dt) {
       const g = 1.2 + 0.105 * slow + 6.5 * (1 - ss(7, 14, slow)); // quick at town speeds, calm at high speed
       Jr += S.I * dt * help * cl(g * (turn - R0) + 14 * over, -7, 7);
     }
-    if (S.loose > 0.05 && sp > 3) {
+    if (me && S.loose > 0.05 && sp > 3) { const own = Math.min(1, S.loose * 1.6) * (1 - hurt); Jr += own * (S.I * dt * slide(S, dt, hb, sp, U0, V0, R0) - Jr); }
+    else if (S.loose > 0.05 && sp > 3) {
       // The handbrake throws the tail out: turn towards the held key at a lively but catchable rate.
       if (hb) { const r = S.ask * 2.1 * ss(3, 8, sp); if (r * (r - R0) > 0) Jr += S.I * dt * cl(4 * (r - R0), -3.4, 3.4); }
       // In a drift with the gas down the steering sets how the slide angle changes: into the turn = deeper (up to about 40 degrees),
@@ -202,6 +203,25 @@ export function stepCar(v, dt) {
   v.slip = Math.max(cl((scrub - 1.1) / 8, 0, 1), S.brk > 0.8 && sp > 8 ? 0.35 : 0, T.power > 1.2 && force > 0 && slow < 6 && S.gas > 0.9 ? 0.6 : 0); v.engineForce = force;
 }
 
+// The drift of the player's car. The keys do not turn the car, they set how fast the slide angle changes; which way the car goes and how fast
+// is left to the tyres. So it can be played with keys that are only on or off: a tap moves the angle by a few degrees, holding A takes a left
+// slide to its deepest angle (never further), holding D takes it through the middle into a right slide, letting go of everything ends it softly.
+// Returns the turning force in rad/s2. b = slide angle, + = the nose points left of the way the car goes.
+function slide(S, dt, hb, sp, U, V, R) {
+  const s = S.s, way = Math.atan2(V, U), side = way > 0 ? -1 : 1, deg = Math.abs(way), into = cl(S.inSteer, -1, 1) * side, gas = ss(0.15, 0.6, S.gas);
+  S.path += ((G * (S.lat * Math.cos(way) - S.long * Math.sin(way))) / sp - S.path) * (1 - Math.exp(-dt / 0.06)); // how fast the way of the car bends
+  let rate, most = 7;
+  if (hb) { rate = into * (gas * s.swing + (1 - gas) * Math.max(1.6, 2.1 - S.path * Math.sign(S.inSteer))) * ss(3, 5 + 3 * gas, sp) * (into > 0 ? 1 - gas * ss(0.7, 1, deg) : 1); most = 9; } // with the gas down it stops at about 50 degrees, without it the car swings right round
+  else {
+    const free = 1 - Math.abs(into), turn = into > 0 ? into * Math.max(1.6 * (1 - deg / (s.deep + s.whip * S.loose)), -0.7) : 1.7 * into; // the key: deeper, or out of the slide and on to the other side
+    const rest = -free * (s.fade + 0.85 * Math.max(0, S.path * side)) * Math.min(1, deg / 0.1), end = -Math.min(0.9, deg / 0.45); // no key: the nose stays about where it points and the car comes round to it; no gas: it ends in about 0.8 s
+    rate = end + (turn + rest - end) * gas; most = 3.6 + 3.4 * gas;
+  }
+  return cl(8 * (S.path + side * rate * s.nimble - R), -most * s.nimble, most * s.nimble);
+}
+// Is this still a drift? Yes while the car is sideways, and for a moment more when a key is held: that is a slide on its way to the other side.
+function linked(S, angle, dt) { S.still = angle > 0.14 ? 0 : S.still + dt; return S.still < (Math.abs(S.ask) > 0.5 ? 0.5 : 0.12); }
+
 // Turns the front wheels and returns the turning rate the driver is asking for (radians per second).
 function steerWheels(v, S, dt, U, V, R, mu, hb) {
   const s = S.s, slow = Math.abs(U), cmd = cl(S.inSteer, -1, 1);
@@ -211,7 +231,7 @@ function steerWheels(v, S, dt, U, V, R, mu, hb) {
   if (U > 1.2) {
     const front = Math.atan2(V + S.a * R, U), tail = Math.atan2(V - S.b * R, U), side = tail * sg; // direction in which the front axle and the tail are moving
     const slip = ss(s.slipR, 2.2 * s.slipR, Math.abs(tail)), counter = front * slip * (hb ? 0.5 : 0.92) * (1 - 0.6 * Math.min(1, S.upset)); // hands off in a slide: the wheels follow the road
-    const deep = side < 0 ? 1 - ss(0.5, 0.85, -side) * (hb ? 0.35 : 0.9) : 1; // holding the key in a long drift must not spin the car round
+    const deep = side < 0 && !(v.driver && !hb && S.loose > 0.05) ? 1 - ss(0.5, 0.85, -side) * (hb ? 0.35 : 0.9) : 1; // holding the key in a long drift must not spin the car round
     const base = counter + (front - counter) * ss(0, 0.3, n), best = base + sg * s.slipF * wish(n) * deep, lock = n * s.lock;
     d = sg > 0 ? Math.min(best, Math.max(lock, counter)) : Math.max(best, Math.min(-lock, counter));
     const grip = (s.grip * G + s.lift * U * U) * mu * (1 - 0.25 * S.brk) * 0.985 * n; want = sg * Math.min((U * Math.tan(Math.min(lock, 1.2))) / S.wb, grip / Math.max(U, 3));
@@ -223,6 +243,7 @@ function steerWheels(v, S, dt, U, V, R, mu, hb) {
 function gearbox(v, S, dt, U) {
   const s = S.s, slow = Math.abs(U), g = S.gear; S.shift = Math.max(0, S.shift - dt);
   if (g < 5 && slow > s.red[g] * 0.985 && S.shift <= 0) { S.gear++; S.shift = SHIFT; } else if (g > 0 && slow < s.red[g - 1] * (0.5 + 0.33 * S.gas)) S.gear--;
-  const x = slow / s.red[S.gear], idle = S.gear ? 0 : S.gas * 0.4 * Math.max(0, 1 - slow / 7); S.rpm = 850 + (v.T.fast ? 6550 : 5150) * Math.max(x, idle);
+  let x = slow / s.red[S.gear]; if (v.driver && S.loose > 0.05 && v.T.drive !== 'fwd') x += 0.7 * Math.min(1, S.loose * 1.6) * S.gas * Math.max(0, Math.min(1, (S.spin[2] + S.spin[3]) / 2 / s.red[S.gear]) - x); // in a drift the engine is heard at the speed of the spinning wheels
+  const idle = S.gear ? 0 : S.gas * 0.4 * Math.max(0, 1 - slow / 7); S.rpm = 850 + (v.T.fast ? 6550 : 5150) * Math.max(x, idle);
   v.gear = S.gear + 1; v.rpm = S.rpm; return S.gas > 0 && !S.back ? pull(s, slow, S.gear) * S.gas * (S.shift > 0.03 ? 0.35 : 1) : 0;
 }

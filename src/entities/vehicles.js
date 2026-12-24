@@ -12,6 +12,7 @@ import { angWrap } from '../core/utils.js';
 import { springRate } from './carspec.js';
 import { makeState, resetState, stepCar } from './carphysics.js';
 import { Turret } from './tankmodel.js';
+import { carHull, boxPlan, outside } from './carhull.js';
 
 // Cars with real rigid-body physics: Rapier moves the body and casts the suspension rays, carphysics.js does springs, tyres, steering,
 // engine and brakes, carspec.js holds the numbers of every car. Traffic cars glide kinematically on their lanes and become full physics
@@ -37,7 +38,6 @@ export const HERO = {
     paint: /^Paint/,
     steerNode: 'InteriorSteeringWheel01',
     belt: 0.78,
-    cab: [0.36, 0.64],
   },
 };
 export const VEHICLE_NAMES = Object.fromEntries([...Object.entries(CAR_TYPES).map(([k, t]) => [k, t.name]), ...Object.entries(HERO).map(([k, t]) => [k, t.name])]);
@@ -220,6 +220,8 @@ export class Vehicles {
         if (v.health > last) v.health = Math.max(last, v.health - hit); else if (dv > 27) v.health -= 35;
         let now = performance.now();
         if (!v.lastImpact || now - v.lastImpact.t > 150) {
+          // a blow far below the centre of mass may tip a tall car over, it must not throw it into the air
+          if (v.contactWith) { const w = v.body.angvel(), u = v.worldDir(0, 1, 0), k = w.x * u.x + w.y * u.y + w.z * u.z, x = w.x - u.x * k, y = w.y - u.y * k, z = w.z - u.z * k, q = Math.hypot(x, y, z), f = q > 2.4 ? 2.4 / q : 1; if (f < 1) v.body.setAngvel({ x: u.x * k + x * f, y: u.y * k + y * f, z: u.z * k + z * f }, true); }
           v.lastImpact = {
             f: dv,
             t: now,
@@ -238,7 +240,16 @@ export class Vehicles {
       v.contactT = Math.max(0, (v.contactT || 0) - 1);
     }
   }
-  step(dt) { for (const v of this.list) v.physicsStep(dt); }
+  step(dt) { this.guard(dt); for (const v of this.list) v.physicsStep(dt); }
+
+  // Rapier stops a fast body in time (CCD) at walls, poles and at bodies without CCD, but two bodies that both have it fly through each other. So only cars
+  // that move get it, and of two that are about to meet only the faster one.
+  guard(dt) {
+    const L = (this.fast ||= []); L.length = 0;
+    for (const v of this.list) { if (v.stowed) continue; const l = v.kinematic ? null : v.body.linvel(), s = l ? Math.hypot(l.x, l.y, l.z) : 0; v.ccd = s > 4; if (v.ccd) { v.ccdV = l; v.ccdS = s; v.ccdP = v.body.translation(); L.push(v); } }
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], dx = b.ccdP.x - a.ccdP.x, dz = b.ccdP.z - a.ccdP.z, r = (a.T.L + b.T.L) / 2 + 1 + Math.hypot(a.ccdV.x - b.ccdV.x, a.ccdV.z - b.ccdV.z) * dt * 3; if (dx * dx + dz * dz < r * r) (a.ccdS < b.ccdS ? a : b).ccd = false; }
+    for (const v of this.list) if (!v.stowed && v.ccd !== v.ccdOn) { v.ccdOn = v.ccd; v.body.enableCcd(v.ccd); }
+  }
 
   handleContacts(eventQueue) {
     eventQueue.drainContactForceEvents((e) => {
@@ -294,15 +305,16 @@ export class Vehicle {
         .setLinearDamping(0)
         .setAngularDamping(0.6)
         .setCanSleep(true)
-        .setCcdEnabled(true);
+        .setCcdEnabled(false); // see Vehicles.guard
     this.body = sys.world.createRigidBody(bd);
-    let hh = T.deck ? (T.deck - T.clear - 0.18) / 2 : (T.H - T.clear) * 0.42 - 0.05, // deck: low hull with a turret on top
-      cy = T.clear + 0.18 + hh,
-      cd = R.ColliderDesc.cuboid(T.W / 2 - 0.04, hh, T.L / 2 - 0.05)
-        .setTranslation(0, cy, 0)
-        .setFriction(0.45)
-        .setRestitution(0.1),
+    // the solid shape follows the drawn car (carhull.js); only without a drawn one (tests in Node) it is a box
+    let hull = carHull(type, T, model), hh = T.deck ? (T.deck - T.clear - 0.18) / 2 : (T.H - T.clear) * 0.42 - 0.05,
+      cd = hull && R.ColliderDesc.convexHull(hull.low),
+      cy = cd ? 0 : T.clear + 0.18 + hh,
       m = T.mass;
+    if (!cd) { hull = null; cd = R.ColliderDesc.cuboid(T.W / 2 - 0.04, hh, T.L / 2 - 0.05).setTranslation(0, cy, 0); }
+    cd.setFriction(0.45).setRestitution(0.1);
+    this.plan = hull ? hull.plan : boxPlan(T); // outline on the ground: what stands inside it is touched
     cd.setMassProperties(
       m,
       {
@@ -324,15 +336,24 @@ export class Vehicle {
     );
     cd.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS);
     cd.setContactForceEventThreshold(m * 6);
-    cd.setCollisionGroups(membership(GROUPS.CAR, GROUPS.STATIC | GROUPS.CAR | GROUPS.PROP | GROUPS.RAGDOLL | GROUPS.DEBRIS));
+    const bd3 = hull && R.ColliderDesc.convexHull(hull.belt); // see below
+    cd.setCollisionGroups(membership(GROUPS.CAR, GROUPS.STATIC | (bd3 ? 0 : GROUPS.CAR) | GROUPS.PROP | GROUPS.RAGDOLL | GROUPS.DEBRIS));
     this.collider = sys.world.createCollider(cd, this.body);
-    let cab = R.ColliderDesc.cuboid(T.W / 2 - (T.cab ? 0.42 : 0.2), T.cab || 0.18, T.L * 0.2)
-      .setTranslation(0, T.cab ? T.H - T.cab - 0.08 : T.H - 0.2, 0)
-      .setMass(1)
-      .setCollisionGroups(membership(GROUPS.CAR, GROUPS.STATIC | GROUPS.CAR | GROUPS.RAGDOLL));
+    let cab = hull && hull.cab && R.ColliderDesc.convexHull(hull.cab);
+    if (!cab) cab = (T.deck ? R.ColliderDesc.cylinder(T.cab, T.W / 2 - 0.42) : R.ColliderDesc.cuboid(T.W / 2 - 0.2, 0.18, T.L * 0.2)).setTranslation(0, T.tank ? 2.215 - T.cab : T.deck ? T.H - T.cab - 0.08 : T.H - 0.2, 0); // deck: the turret of a tank turns, so it is round, and as high as its roof is drawn
+    cab.setMass(1).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(m * 6)
+      .setCollisionGroups(membership(GROUPS.CAR | GROUPS.BUMPER, GROUPS.STATIC | GROUPS.CAR | GROUPS.RAGDOLL | GROUPS.BUMPER));
     this.collider2 = sys.world.createCollider(cab, this.body);
     sys.byCollider.set(this.collider.handle, this);
     sys.byCollider.set(this.collider2.handle, this);
+    // The drawn lower body is a wedge: a low car slid under a high one, lifted it and lost no speed. So vehicles meet each other with a belt: the outline
+    // of the car as an upright wall, as high for a sports car as for a bus. Belts only meet belts and cabins; the lower body meets everything else.
+    this.belt = null;
+    if (bd3) {
+      const meet = (d) => { const c = sys.world.createCollider(d.setDensity(0).setFriction(0.4).setRestitution(0.1).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(m * 6).setCollisionGroups(membership(GROUPS.BUMPER, GROUPS.BUMPER)), this.body); sys.byCollider.set(c.handle, this); return c; };
+      this.belt = meet(bd3);
+      if (hull.tall) this.collider.setCollisionGroups(membership(GROUPS.CAR | GROUPS.BUMPER, GROUPS.STATIC | GROUPS.PROP | GROUPS.RAGDOLL | GROUPS.DEBRIS | GROUPS.BUMPER)); // a flying car must not pass through the load of a lorry
+    }
     this.prevP = new THREE.Vector3(x, y, z);
     this.prevQ = q.clone();
     this.curP = new THREE.Vector3();
@@ -456,6 +477,9 @@ export class Vehicle {
     this.dyn = makeState(this);
   }
 
+  // how far a place on the ground is outside the drawn car (metres; negative: under it)
+  gapTo(x, z) { const p = this.group.position, f = this.forward(), l = Math.hypot(f.x, f.z) || 1, dx = x - p.x, dz = z - p.z, fx = f.x / l, fz = f.z / l; return outside(this.plan, dx * fz - dz * fx, dx * fx + dz * fz); }
+
   // opens a front door (1: the driver's, left); hold: seconds until it shuts by itself. false: this car has none that open
   door(side, hold = 0, how = 1) { return !this.dead && !this.stowed && !this.turret && (this.doors ||= new Doors(this)).open(side, hold, how); }
 
@@ -522,7 +546,7 @@ export class Vehicle {
   flatten(tank) {
     const R = this.sys.R, T = this.T, G = this.sys.game, p = this.body.translation(), y = this.yaw(), was = this.dead; this.flatT = 0; this.dead = true; this.health = 0; this.siren = false; if (this.kinematic) this.makeDynamic(); if (this.ai) this.ai.crashed = true; for (let i = 0; i < 4; i++) this.puncture(i);
     this.body.setBodyType(R.RigidBodyType.Fixed, true); const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), y), f = G.physics.groundY(p.x, p.z, p.y + 1.2); this.body.setTranslation({ x: p.x, y: Math.abs(f - p.y) < 1 ? f : p.y, z: p.z }, true); this.body.setRotation(q, true);
-    const w = T.W / 2, l = T.L / 2, P = []; for (const a of [-1, 1]) for (const b of [-1, 1]) P.push(a * w, 0.02, b * l, a * (w - 0.3), PRESSED * T.H * 0.82, b * (l - 1)); const hull = R.ColliderDesc.convexHull(new Float32Array(P)); this.collider2.setEnabled(false); if (hull) { this.collider.setShape(hull.shape); this.collider.setTranslationWrtParent({ x: 0, y: 0, z: 0 }); }
+    const P = [], O = this.plan; for (let i = 0; i < O.length; i += 2) P.push(O[i] * 1.04, 0.02, O[i + 1] * 1.02, O[i] * 0.7, PRESSED * T.H * 0.82, O[i + 1] * 0.6); const hull = R.ColliderDesc.convexHull(new Float32Array(P)); this.collider2.setEnabled(false); if (this.belt) this.belt.setEnabled(false); this.collider.setCollisionGroups(membership(GROUPS.CAR | GROUPS.STATIC, 0xffff)); if (hull) { this.collider.setShape(hull.shape); this.collider.setTranslationWrtParent({ x: 0, y: 0, z: 0 }); }
     if (HWX.chase && HWX.chase.crumple) HWX.chase.crumple(this); G.audio.play('crunch', { pos: this.group.position, vol: 1 }); if (tank.driver && !was) G.police.crime('explosion', this.group.position.clone());
   }
 
@@ -612,7 +636,9 @@ export class Vehicle {
   setKinematicPose(x, y, z, yaw, dt, pitch = 0) { // pitch: nose up, on a sloping road
     const q = _q.setFromAxisAngle(UP, yaw); if (pitch) q.multiply(_qp.set(-Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2)));
     const p = this.body.translation();
-    this.kinVel = { x: (x - p.x) / Math.max(dt, 1e-3), y: 0, z: (z - p.z) / Math.max(dt, 1e-3) };
+    // the speed it is driven at. A step to another place (traffic makes room, a car is used again somewhere else) is no speed: whoever got in just then was shot away at 170 m/s
+    const vx = (x - p.x) / Math.max(dt, 1e-3), vz = (z - p.z) / Math.max(dt, 1e-3), o = this.kinVel;
+    if (Math.hypot(vx, vz) > 75 || (o && !this.kinOdd && Math.hypot(vx - o.x, vz - o.z) > 9)) { this.kinOdd = true; this.kinVel ||= { x: 0, y: 0, z: 0 }; } else { this.kinOdd = false; this.kinVel = { x: vx, y: 0, z: vz }; }
     this.kinYawRate = angWrap(yaw - (this.kinYaw ?? yaw)) / Math.max(dt, 1e-3); this.kinYaw = yaw;
     this.body.setNextKinematicTranslation({ x, y, z });
     this.body.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
@@ -804,7 +830,7 @@ export class Vehicle {
       this.sys.world.removeVehicleController(this.vc);
     }
     this.sys.byCollider.delete(this.collider.handle);
-    this.sys.byCollider.delete(this.collider2.handle);
+    this.sys.byCollider.delete(this.collider2.handle); if (this.belt) this.sys.byCollider.delete(this.belt.handle);
     this.sys.world.removeRigidBody(this.body);
     let W = this.sys.game.world;
     if (this.model.paint) {

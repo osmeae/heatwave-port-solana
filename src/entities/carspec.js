@@ -5,10 +5,14 @@
 //   hz, damp   how the body moves on its springs: bounces per second, and how fast that dies (0.45 = one soft rebound)
 //   slipF, slipR   slip angle of the best grip in degrees (small = sharp, large = lazy)
 //   zero100, top   seconds from 0 to 100 km/h and top speed in km/h: engine power and air drag are worked out from these two
+//   deep, fade, hang   a drift with the gas down: deepest slide angle in degrees with the key held, degrees per second lost with the key up,
+//          and how loose the gas keeps the tail (0 = the front wheels pull the car straight again)
 //   circle   radius in metres of the tightest turn, measured at the outer front wheel (like in a car brochure)
 const NORMAL = { grip: 1.4, brake: 1.13, tail: 1.16, roll: 2.9, dive: 2.1, squat: 1.1, hz: 1.6, damp: 0.46, slipF: 7.6, slipR: 6.4, zero100: 7, top: 175, circle: 5.8, lift: 0.0004 };
 const SPORT = { ...NORMAL, grip: 1.8, brake: 1.36, tail: 1.14, roll: 2, dive: 1.6, squat: 1, hz: 2.05, damp: 0.52, slipF: 6.6, slipR: 5.8, circle: 5.9, lift: 0.0009 };
 const TRUCK = { ...NORMAL, grip: 1.07, brake: 0.86, tail: 1.2, roll: 3.4, dive: 2.3, squat: 1.3, hz: 1.5, damp: 0.5, slipF: 8.6, slipR: 7.2, circle: 6.4, lift: 0.0002 };
+
+const DRIFT = { rwd: { deep: 42, fade: 2, hang: 0.8, swing: 1.6, whip: 0, wide: 0, burn: 1.1 }, awd: { deep: 28, fade: 6, hang: 0.75, swing: 1.6, whip: 0, wide: 0.16, burn: 1.05 }, fwd: { deep: 12, fade: 20, hang: 0, swing: 2.1, whip: 26, wide: 0, burn: 0 } };
 
 const CARS = {
   sedan: { zero100: 6.8, top: 176 },
@@ -33,7 +37,7 @@ const G = 9.81, RAD = Math.PI / 180;
 const cache = new Map();
 export function carSpec(type, T) {
   let s = cache.get(type);
-  if (!s) cache.set(type, (s = build({ ...(T.fast ? SPORT : T.H > 1.7 ? TRUCK : NORMAL), ...(CARS[type] || {}) }, T)));
+  if (!s) cache.set(type, (s = build({ ...DRIFT[T.drive], ...(T.fast ? SPORT : T.H > 1.7 ? TRUCK : NORMAL), ...(CARS[type] || {}) }, T)));
   return s;
 }
 
@@ -45,7 +49,7 @@ function build(s, T) {
   s.m = m;
   s.k = (2 * Math.PI * s.hz) ** 2 / 4; s.sag = G / (4 * s.k);
   s.c = (2 * s.damp * 2 * Math.PI * s.hz) / 4;
-  s.slipF *= RAD; s.slipR *= RAD;
+  s.slipF *= RAD; s.slipR *= RAD; s.deep *= RAD; s.fade *= RAD; s.whip *= RAD; s.nimble = Math.min(1, 2.9 / T.wb) ** 1.5; // long cars swing more slowly
   // The leaning of the body comes from tyre forces acting `arm` metres below the centre of mass. We choose the arm that gives the wanted angle:
   // that shows the weight of the car but never lifts the inner wheels or tips a tall car over in normal driving.
   const kPitch = 4 * s.k * half * half; // per kg: turning force of the springs per radian

@@ -4,7 +4,8 @@ import { clamp, lerp, damp, angWrap, angDamp, smooth } from '../core/utils.js';
 import { HWX } from '../core/hooks.js';
 import { hwSprL, hwMove, hwJump, hwKcc } from './locomotion.js';
 import { MAP } from '../world/citygen.js';
-import { GetIn, ClimbIn, Glide, pullDoor } from '../entities/entering.js';
+import { GetIn, Glide, pullDoor } from '../entities/entering.js';
+import { TankClimb } from '../entities/tankclimb.js';
 
 // Without Shift people walk (the walking clips are made for about 1.5 m/s). A stick or a thumb pushed all the way jogs; Shift, A or the run button runs.
 const STROLL = 1.25, WALK = 1.8, JOG = 3.8, SPRINT = 6.7, AIMWALK = 1.9;
@@ -242,6 +243,12 @@ export class Player {
         this.vy = 0;
       }
     }
+    // held by something steep on both sides (a car and a wall): he does not fall, so he must not gather speed for a deadly fall, and he can walk and jump out of it
+    this.hang = !this.grounded && this.vy < -1.5 && mv.y > desired.y * 0.2 ? (this.hang || 0) + h : 0;
+    if (this.hang > 0.12) {
+      this.vy = -1.6;
+      this.grounded = true;
+    }
     this.realSpeed = Math.hypot(mv.x, mv.z) / h;
     let t = this.body.translation(),
       nx = t.x + mv.x,
@@ -299,12 +306,12 @@ export class Player {
         if (this.punchClock > 0.42) { this.punchClock = -1; c.punchT = 0; this.punchDone = false; }
       }
       if (this.invuln <= 0) {
-        let hit = g.vehicleHitting(this.renderPos, 0.35, null);
+        let hit = g.vehicleHitting(this.renderPos, 0.27, null);
         if (hit) {
           this.hitByCar(hit.v, hit.rel);
         }
       }
-    } else if (this.state === 'enter') {
+    } else if (this.state === 'enter' || (this.state === 'busted' && this.entry)) {
       this.updateEnter(dt);
     } else if (this.state === 'car') {
       let v = this.vehicle;
@@ -330,10 +337,9 @@ export class Player {
       }
     }
     c.update(dt, g.cam.cam.position);
-    if (this.state === 'enter' && this.entry) this.entry.post();
-    else if (this.leaving) { this.leaveT += dt; const k = (this.leaveT - this.leaveW) / this.leaveD; if (k >= 1 || c.ragdoll || this.state !== 'foot') this.leaving = null; else this.leaving.apply(Math.max(0, k), 1, -this.leaveS, this.leaveW ? 0.3 : 0); }
+    if (this.entry && (this.state === 'enter' || this.state === 'busted')) this.entry.post();
+    else if (this.leaving) { this.leaveT += dt; const k = (this.leaveT - this.leaveW) / this.leaveD; if (k >= 1 || c.ragdoll || (this.state !== 'foot' && this.state !== 'busted')) this.leaving = null; else this.leaving.apply(Math.max(0, k), this.leaveUp ? 0 : 1, -this.leaveS, this.leaveW ? 0.3 : 0); }
     else if (this.state === 'car' && this.vehicle && this.vehicle.doors && this.vehicle.doors.on) pullDoor(this, this.vehicle, this.doorS || 1);
-    if (this.popT > 0) { this.popT -= dt; const k = Math.max(0, this.popT) / 0.5; c.root.position.y -= 1.6 * k * k; c.root.updateMatrixWorld(true); if (this.state !== 'foot') this.popT = 0; }
     HWX.pPost.forEach(f => f(this, dt));
   }
 
@@ -346,7 +352,7 @@ export class Player {
     if (v.isPolice) g.police.crime('copcar', v.group.position);
     this.vehicle = v; v.driver = this;
     this.state = 'enter'; this.enterT = 0; this.leaving = null;
-    this.entry = v.turret ? new ClimbIn(this, v) : new GetIn(this, v); this.c.stopGesture(0.15);
+    this.entry = v.turret ? new TankClimb(this, v) : new GetIn(this, v); this.c.stopGesture(0.15);
     this.vel.set(0, 0, 0); this.aiming = false;
     this.collider.setEnabled(false);
   }
@@ -358,10 +364,29 @@ export class Player {
   }
 
   updateEnter(dt) {
-    this.enterT += dt; const v = this.vehicle, c = this.c;
+    this.enterT += dt; const v = this.vehicle, c = this.c; if (this.entry && this.entry.tank) return this.climb(dt);
     if (!v || v.stowed || v.dead) { if (this.victim) { this.g.traffic.unassignDriver(this.victim); this.victim = null; } this.entry = null; c.vel = null; c.want = undefined; this.collider.setEnabled(true); return this.forceOut(); }
     c.aimW = damp(c.aimW, 0, 14, dt); c.aim = null; c.punchT = 0; c.air = c.airborne = 0;
     if (this.entry.step(dt)) { if (this.victim) this.throwOut(this.entry.side); this.doorS = this.entry.side; this.entry = null; this.state = 'car'; this.g.onEnterVehicle(v); }
+  }
+
+  // -------- tank: up and in through the hatch, or out of it and down (entities/tankclimb.js) --------
+  climb(dt) {
+    const E = this.entry, v = E.v, c = this.c, me = v.driver === this; c.aimW = damp(c.aimW, 0, 14, dt); c.aim = null; c.punchT = 0;
+    if (v.stowed || v.dead || (!E.out && !me)) { const boom = v.dead && !v.stowed; this.endClimb(); if (boom && this.state !== 'dead' && E.on) this.knockDown(new THREE.Vector3((Math.random() - 0.5) * 4, 5, (Math.random() - 0.5) * 4)); return; }
+    if (!E.out) { v.throttle = v.steer = 0; v.brake = 1; } if (!E.step(dt)) return; c.poser = null; v.turret.busy = false; c.airborne = 0; c.want = undefined; c.vel = null; this.entry = null;
+    if (!E.out) { v.brake = 0; if (this.victim) this.throwOut(1); this.doorS = 1; this.seatIn(v); c.root.visible = false; this.state = 'car'; this.g.onEnterVehicle(v); return; }
+    // down on the ground: from here on the ordinary walk has him
+    const at = E.spot ? v.group.localToWorld(new THREE.Vector3(...E.spot)) : c.root.position.clone(), vel = v.velocity(), sp = Math.hypot(vel.x, vel.z); this.land(at, 0.3); if (this.state === 'busted') return; this.state = 'foot'; c.dip = E.spot ? 0.75 : 0; if (sp > 4) { if (sp > 12.5) this.knockDown(vel.multiplyScalar(0.9).setY(1.5), null, Math.max(0, sp - 10) * 2); else HWX.falls.exitRoll(this, vel, sp); }
+  }
+  // the body stands at p from now on and melts out of the pose it is in
+  land(p, time) {
+    const c = this.c; this.g.engine.scene.add(c.root); const G = new Glide(c, null); c.poser = null; c.airborne = 0; c.air = 0; c.want = undefined; c.vel = null; c.root.rotation.set(0, this.heading, 0); c.feet.reset(); this.collider.setEnabled(true); this.teleport(p, this.heading); this.grounded = true; this.airT = 0; this._apx = p.y; if (this._mv) this._mv.s = this._mv.a = 0; this.leaving = G; this.leaveT = this.leaveW = 0; this.leaveD = time; this.leaveS = 1; this.leaveUp = true; c.root.visible = true;
+  }
+  // he lets go of the tank, wherever he is on it. floor: he must stand at once (arrested), else he falls
+  endClimb(floor = false) {
+    const E = this.entry, v = E.v, on = E.on; if (v.driver === this) v.driver = null; v.brake = 0; this.vehicle = null; this.entry = null; if (this.victim) { this.g.traffic.unassignDriver(this.victim); this.victim = null; } const G = this.c.root.position.y, p = E.letGo(); if (floor) { const h = this.g.physics.ray(p.x, p.y + 0.4, p.z, 0, -1, 0, 6, GROUPS.STATIC | GROUPS.CAR); if (h) p.y += 0.42 - h.toi; }
+    this.land(p, on ? 0.35 : 0.15); if (!floor && on && Math.abs(G - p.y) < 0.1) { this.grounded = false; this.vy = 0; } if (this.state === 'enter') this.state = 'foot';
   }
 
   seatIn(v) {
@@ -386,6 +411,8 @@ export class Player {
   }
 
   exitCar(force = false) {
+    if (this.entry && this.entry.tank) { if (!this.entry.out) this.endClimb(this.g.deathT !== undefined); return; } // arrested on the way up
+    if (this.vehicle && this.vehicle.turret && !this.vehicle.dead) return this.leaveTank(this.vehicle, force);
     let v = this.vehicle,
       g = this.g,
       c = this.c;
@@ -394,8 +421,7 @@ export class Player {
     }
     let spd = Math.abs(v.speed),
       door = v.doorWorld(1);
-    if (v.turret && !v.dead) { spd = 0; force = false; v.turret.hatch(door, 0.05); this.popT = 0.5; } // out of the hatch: you stand on the turret
-    else {
+    {
       let P = v.group.position,
         B = (e, y = 1, room = 0) => {
           let D = v.doorWorld(e), x = D.x - P.x, z = D.z - P.z;
@@ -416,13 +442,13 @@ export class Player {
     v.steer = 0;
     v.handbrake = spd < 3;
     v.horn = false;
-    const slow = spd <= 4 && !force && !v.turret; if (v.turret) this.c.root.visible = true; this.leaving = slow ? new Glide(c, v.group) : null; this.leaveT = 0; this.leaveS = v.group.worldToLocal(door.clone()).x >= 0 ? 1 : -1; const real = slow && v.door(this.leaveS, 0.85); this.leaveW = real ? 0.14 : 0; this.leaveD = real ? 0.56 : 0.4; // the body follows out of the seat
+    const slow = spd <= 4 && !force; this.leaveUp = false; if (v.turret) this.c.root.visible = true; this.leaving = slow ? new Glide(c, v.group) : null; this.leaveT = 0; this.leaveS = v.group.worldToLocal(door.clone()).x >= 0 ? 1 : -1; const real = slow && v.door(this.leaveS, 0.85); this.leaveW = real ? 0.14 : 0; this.leaveD = real ? 0.56 : 0.4; // the body follows out of the seat
     g.engine.scene.add(c.root);
     c.stopGesture(slow ? 0 : 0.2); c.acts.length = 0; c.look = null;
     c.drive = null;
     this.vehicle = null;
     let vel = v.velocity();
-    if (!this.popT || this.popT <= 0) door.y = Math.max(door.y, g.physics.groundY(door.x, door.z, door.y + 2) + 0.02);
+    door.y = Math.max(door.y, g.physics.groundY(door.x, door.z, door.y + 2) + 0.02);
     this.collider.setEnabled(true);
     this.teleport(door, v.yaw());
     g.onExitVehicle(v);
@@ -437,7 +463,15 @@ export class Player {
     }
   }
 
-  forceOut() { this.vehicle = null; this.entry = null; this.g.engine.scene.add(this.c.root); this.collider.setEnabled(true); this.state = 'foot'; this.c.stopGesture(0); this.c.drive = null; }
+  // force: at once, without climbing (cheats, the tank under water)
+  leaveTank(v, force) {
+    const g = this.g, c = this.c, wet = v.hwW && v.hwW.s > 0.3; v.driver = null; v.throttle = v.steer = 0; v.horn = false; v.brake = 0; v.handbrake = true; this.vehicle = null; c.drive = null; c.look = null; c.acts.length = 0; c.stopGesture(0); g.engine.scene.add(c.root); c.root.visible = true; this.heading = v.yaw();
+    const E = force || wet ? null : new TankClimb(this, v, true); if (E && E.plan) { this.entry = E; this.state = 'enter'; this.enterT = 0; this.leaving = null; this.collider.setEnabled(false); } // out through the hatch
+    else { if (HWX.curtain && !wet) HWX.curtain.take(); const p = wet ? v.turret.hatch(new THREE.Vector3(), 0.05) : TankClimb.beside(this, v); this.state = 'foot'; this.land(p, 0.01); }
+    g.onExitVehicle(v);
+  }
+
+  forceOut() { if (this.entry && this.entry.tank) return this.endClimb(); this.vehicle = null; this.entry = null; this.g.engine.scene.add(this.c.root); this.collider.setEnabled(true); this.state = 'foot'; this.c.stopGesture(0); this.c.drive = null; }
 
   // -------- damage --------
   hitByCar(v, rel) {
@@ -469,20 +503,28 @@ export class Player {
     if (this.state === 'dead') return;
     if (extraDamage) this.damage(extraDamage, null, null, 'fall');
     if (this.state === 'dead') return;
+    if (this.entry && this.entry.tank) this.endClimb(); this.leaving = null;
     this.state = 'down'; this.downT = 0; this.aiming = false;
     this.collider.setEnabled(false);
     this.c.root.updateMatrixWorld(true);
     this.c.startRagdoll(this.g.physics, vel, impulse);
   }
 
+  // nearest place around (x, y, z) where a person fits; null = right here, or nowhere near
+  roomFor(x, y, z) {
+    const P = this.g.physics, S = GROUPS.STATIC | GROUPS.CAR | GROUPS.PROP, cap = (this._cap ||= new P.R.Capsule(0.45, 0.24)), Q = { x: 0, y: 0, z: 0, w: 1 }, full = (a, b, c) => P.world.intersectionWithShape({ x: a, y: b + 0.8, z: c }, Q, cap, undefined, membership(0xffff, S)); if (!full(x, y, z)) return null;
+    for (const r of [0.4, 0.8, 1.3, 1.9, 2.6]) for (let i = 0; i < 8; i++) { const a = x + Math.sin(i * 0.785) * r, c = z + Math.cos(i * 0.785) * r, h = P.ray(a, y + 1.6, c, 0, -1, 0, 3.4, S); if (h && h.toi > 0.02 && h.ny > 0.6 && !full(a, y + 1.6 - h.toi, c)) return [a, y + 1.6 - h.toi, c]; } return null;
+  }
+
   getUp() {
     const g = this.g, c = this.c;
     const p = c.ragdoll.pelvisPos(new THREE.Vector3());
-    let gy = g.physics.groundY(p.x, p.z, p.y + 1.5); const W = HWX.water;
+    let gy = g.physics.groundY(p.x, p.z, p.y + 1.5); const W = HWX.water; { const h = g.physics.ray(p.x, p.y + 0.35, p.z, 0, -1, 0, 2, GROUPS.STATIC | GROUPS.CAR); if (h && h.toi > 0.02) gy = Math.max(gy, p.y + 0.35 - h.toi); } // lying on a car or a tank: get up there, not on the road inside it
     if (W && gy < p.y - 1.2 && W.isWater(p.x, p.z)) gy = p.y - 0.95; // floating: not down to the sea bed
     c.endRagdoll(gy);
     this.heading = c.heading;
     this.collider.setEnabled(true);
+    { const q = this.roomFor(p.x, gy, p.z); if (q) { p.x = q[0]; gy = q[1]; p.z = q[2]; } }
     this.teleport(new THREE.Vector3(p.x, gy + 0.02, p.z), this.heading);
     this.state = 'foot'; this.invuln = 1.5;
   }
@@ -507,7 +549,7 @@ export class Player {
 
   die(impulse, kind) {
     if (this.state === 'dead') return;
-    const g = this.g, c = this.c;
+    const g = this.g, c = this.c; if (this.entry && this.entry.tank) this.endClimb(); this.leaving = null;
     if (this.vehicle) { const v = this.vehicle; v.driver = null; this.vehicle = null; g.engine.scene.add(c.root); const wp = v.group.localToWorld(new THREE.Vector3(0.38, 1, 0)); c.root.position.copy(wp); c.root.rotation.y = v.yaw(); c.heading = v.yaw(); c.stopGesture(0); c.drive = null; }
     this.state = 'dead'; this.downT = 0; this.health = 0; this.aiming = false;
     this.collider.setEnabled(false);
@@ -519,7 +561,7 @@ export class Player {
   respawn(p, heading) {
     const c = this.c;
     if (c.ragdoll) { c.ragdoll.dispose(); c.ragdoll = null; }
-    c.blend = null; c.feet.reset(); this.leaving = this.entry = null;
+    if (this.entry && this.entry.tank) this.endClimb(); c.poser = null; c.root.visible = true; c.blend = null; c.feet.reset(); this.leaving = this.entry = null;
     this.g.engine.scene.add(c.root); c.root.rotation.set(0, heading, 0); // (whoever died in a banked helicopter or on the roller coaster stood up crooked)
     this.health = 100; this.armor = 0; this.state = 'foot'; this.vehicle = null; this.invuln = 3;
     this.collider.setEnabled(true);

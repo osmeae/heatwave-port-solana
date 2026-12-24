@@ -295,7 +295,7 @@ export class Character {
     this.speed = 0; this.heading = 0; this.turnRate = 0; this.want = undefined; this.vel = null; this.look = null; this.aim = null; this.aimW = 0; this.punchT = 0; this.air = 0; this.dip = 0; this.drive = null;
     // what we keep
     this.vx = this.vz = this.moveSpeed = this.ax = this.az = 0; this.at = new THREE.Vector3(NaN, 0, 0); this.phase = Math.random(); this.dph = 1; this.gait = this.gw = 0; this.going = false; this.startT = 9; this.w = [1, 0, 0]; this.duty = 0.6; this.period = 1; this.kStride = 1; this.legYaw = this.goYaw = this.twist = 0;
-    this.idleT = Math.random() * 2; this.clock = Math.random() * 9; this.fidgetT = 5 + Math.random() * 9; this.bp = Math.random() * 6.28; this.fat = 0; this.lx = this.lz = 0; this.dipS = 0; this.lookW = this.ly = this.lp = 0; this.jp = this.jpv = this.jr = this.jrv = this.jy = this.jyv = 0; this.kick = 0; this.airborne = 0; this.landed = 0;
+    this.idleT = Math.random() * 2; this.clock = Math.random() * 9; this.fidgetT = 5 + Math.random() * 9; this.bp = Math.random() * 6.28; this.fat = 0; this.lx = this.lz = 0; this.dipS = 0; this.lookW = this.ly = this.lp = 0; this.jp = this.jpv = this.jr = this.jrv = this.jy = this.jyv = 0; this.kick = 0; this.airborne = 0; this.landed = 0; this.poser = null;
     this.alive = true; this.ragdoll = null; this.blend = null; this.hwD = 0; this.skipT = 0; this.runW = 0; this.revT = 0;
     this.idle = this.clips.idle; this.idleB = null; this.idleBT = 0; this.idlePick = Math.random();
   }
@@ -365,7 +365,7 @@ export class Character {
     dt = Math.min(dt, 0.5); this.idleClock(dt); this.advance(dt);
     // nobody sees this person: the clock runs on, the pose waits (somebody behind the camera may still throw a shadow, so a few times a second it is refreshed)
     const R = this.root; if (!this.isPlayer && !this.blend && (!R.visible || (R.hwHide && (this.skipT += dt) < (this.hwD < 30 ? 0.12 : 9)))) return; this.skipT = 0;
-    if (this.drive && this.drive.F) this.poseSeat(dt); else this.poseBody(dt);
+    if (this.poser) this.poser.pose(this, dt); else if (this.drive && this.drive.F) this.poseSeat(dt); else this.poseBody(dt); // poser: somebody else holds the strings (tankclimb.js)
     if (this.after) this.after(dt); // something in the hands (game/army.js)
     R.hwOld = true; // core/view.js brings the bones up to date before drawing
     if (this.blend) { this.root.updateMatrixWorld(true); this.applyBlend(dt); }

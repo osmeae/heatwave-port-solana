@@ -31,7 +31,7 @@ HWX.tyreRay = (o, d, max, not) => {
 // ---------------------------------------------------------------- marks
 // the nearest bit of bodywork on the ray, in the car's own space (the physics only knows boxes, a hole has to sit on the sheet metal)
 function skin(v) {
-  const m = v.model, geo = m.hitGeo || (m.fleet && !m.hero ? carKit(v.type).lods[1] : null); if (!geo) return null;
+  const m = v.model; if (!m) return null; const geo = m.hitGeo || (m.fleet && !m.hero ? carKit(v.type).lods[1] : null); if (!geo) return null;
   const p = geo.attributes.position.array, ix = geo.index.array, cut = geo.groups[1] ? geo.groups[1].start : 1e9, ox = O.x, oy = O.y, oz = O.z, dx = D.x, dy = D.y, dz = D.z; let bt = 1e9, bi = -1;
   for (let k = 0; k < ix.length; k += 3) {
     const a = ix[k] * 3, b = ix[k + 1] * 3, c = ix[k + 2] * 3, ax = p[a], ay = p[a + 1], az = p[a + 2], e1x = p[b] - ax, e1y = p[b + 1] - ay, e1z = p[b + 2] - az, e2x = p[c] - ax, e2y = p[c + 1] - ay, e2z = p[c + 2] - az;

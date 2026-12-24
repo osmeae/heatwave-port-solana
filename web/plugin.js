@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, '..');
 const SITE = process.env.SITE_URL || JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).homepage;
-const ABOUT = 'Drive, fly, race and run from the police in a sunny beach city. A free open-world game that runs in the browser, in full screen and offline.';
+const ABOUT = 'Drive, fly, race and run from the police in a sunny beach city. A free open-world game that runs in the browser, in full screen and offline. By Syed Usman Ahmed.';
 const LICENCES = { rapier: 'node_modules/@dimforge/rapier3d-compat/LICENSE', anton: 'node_modules/@fontsource/anton/LICENSE', inter: 'node_modules/@fontsource/inter/LICENSE' };
 const files = (d) => readdirSync(d).sort().flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : [p]; });
 

@@ -44,6 +44,7 @@ import './features/curtain.js';
 import './features/window.js';
 import './features/cheats.js';
 import './features/app.js';
+import './features/unstick.js';
 
 const game = new Game();
 game.boot().catch((e) => {

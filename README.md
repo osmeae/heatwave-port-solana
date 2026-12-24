@@ -1,5 +1,7 @@
 # HEATWAVE — Port Solana
 
+**A game by Syed Usman Ahmed**
+
 An open-world driving, flying and crime game that runs in your browser. No download page, no account, no ads.
 
 ### ▶ [Play it now](https://osmeae.github.io/heatwave-port-solana/)
@@ -57,5 +59,7 @@ npm run build:web    # the installable web version, in dist-web/
 `main` holds the source, `gh-pages` the built game. [AGENTS.md](AGENTS.md) explains the code and the tests.
 
 ## Credits
+
+Game by Syed Usman Ahmed.
 
 People and their motion: Microsoft Rocketbox (MIT). Skies, textures, street furniture: Poly Haven (CC0). "Car Concept" by Eric Chadwick, Darmstadt Graphics Group GmbH (CC BY 4.0), adapted. Sounds: CC0 recordings by several authors. Built with three.js, Rapier, postprocessing and N8AO. Full list with licences: [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt). Those licences cover only the parts named there.

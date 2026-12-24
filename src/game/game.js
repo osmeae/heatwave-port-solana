@@ -648,7 +648,7 @@ export class Game {
       let dir = p.renderPos.clone().sub(pos).setY(0).normalize(),
         k = 1 - pd / R;
       p.damage(130 * k, null, null, 'explosion');
-      if (p.state === 'foot') {
+      if (p.state === 'foot' || (p.state === 'enter' && p.entry && p.entry.on)) { // (also off the tank he is climbing)
         p.knockDown(dir.multiplyScalar(9 * k).add(new THREE.Vector3(0, 6 * k, 0)));
       }
     }
@@ -732,12 +732,12 @@ export class Game {
       if (v === exclude || v.stowed) continue;
       const vp = v.group.position;
       const dx = pos.x - vp.x, dz = pos.z - vp.z;
-      if (dx * dx + dz * dz > 16) continue;
+      if (dx * dx + dz * dz > (v.T.L / 2 + 1) ** 2) continue; // (a fixed 4 m let people walk through the front of a bus)
       const vel = v.velocity(); const sp = Math.hypot(vel.x, vel.z);
       if (sp < 2.5) continue;
       if (pos.y - vp.y > v.T.H + 0.3 || pos.y + 1.5 < vp.y) continue;
-      const f = v.forward(); const lx = -(dx * f.z - dz * f.x), lz = dx * f.x + dz * f.z;
-      if (Math.abs(lx) < v.T.W / 2 + r && Math.abs(lz) < v.T.L / 2 + r) {
+      const f = v.forward(), lz = dx * f.x + dz * f.z;
+      if (v.gapTo(pos.x, pos.z) < r) { // the drawn outline of the car, not a box around it
         // only if the car is moving toward the point
         if (dx * vel.x + dz * vel.z < -0.5 && Math.abs(lz) < v.T.L / 2 - 0.3) continue;
         return { v, rel: vel };

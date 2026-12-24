@@ -48,6 +48,8 @@ export class Props {
           return;
         }
         let geo = o.geometry.clone();
+        // packed places are whole numbers for -1 to 1: moved or enlarged beyond that they are cut off (the concrete barriers stood in the ground, squashed)
+        const pk = geo.attributes.position; if (pk.normalized) { const F = new Float32Array(pk.count * 3); for (let i = 0; i < pk.count; i++) { F[i * 3] = pk.getX(i); F[i * 3 + 1] = pk.getY(i); F[i * 3 + 2] = pk.getZ(i); } geo.setAttribute('position', new THREE.BufferAttribute(F, 3)); }
         geo.applyMatrix4(o.matrixWorld);
         for (let a of Object.keys(geo.attributes)) {
           if (!['position', 'normal', 'uv'].includes(a)) {
@@ -514,9 +516,9 @@ export class Props {
         x: l.x,
         y: l.h / 2,
         z: l.z,
-        hx: 0.12,
+        hx: l.promenade ? 0.09 : 0.12,
         hy: l.h / 2,
-        hz: 0.12,
+        hz: l.promenade ? 0.09 : 0.12,
         kind: 'pole',
         cyl: true,
       });

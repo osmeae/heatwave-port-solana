@@ -1,6 +1,7 @@
 import { HWX } from '../core/hooks.js';
 import { membership, GROUPS } from '../world/physics.js';
 import { beachY } from '../world/ocean.js';
+import { touches } from '../entities/carhull.js';
 
 /*HWX:move*/ /*HWX:carlook*/ (() => {
   const SOFT = 1024;
@@ -19,16 +20,16 @@ import { beachY } from '../world/ocean.js';
   const SPEC = {
     cafe: {
       sh: 0,
-      fx: 0.42,
-      fz: 0.42,
+      fx: 0.47,
+      fz: 0.48,
       fy: 1,
       light: 1,
       mass: 28,
     },
     chair: {
       sh: 0,
-      fx: 0.4,
-      fz: 0.4,
+      fx: 0.46,
+      fz: 0.46,
       fy: 1,
       light: 1,
       mass: 5,
@@ -52,8 +53,8 @@ import { beachY } from '../world/ocean.js';
     drum: { sh: 1, fr: 0.47, fy: 1, light: 1, mass: 16 },
     bench: {
       sh: 0,
-      fx: 0.46,
-      fz: 0.4,
+      fx: 0.49,
+      fz: 0.47,
       fy: 1,
       light: 1,
       mass: 75,
@@ -108,8 +109,8 @@ import { beachY } from '../world/ocean.js';
     },
     covered: {
       sh: 0,
-      fx: 0.42,
-      fz: 0.42,
+      fx: 0.46,
+      fz: 0.47,
       fy: 1,
     },
     shrub: {
@@ -1037,83 +1038,28 @@ import { beachY } from '../world/ocean.js';
     lastPX = pp.x;
     lastPZ = pp.z;
   }
+  // Cars drive through light things: a bin, a chair or a parking meter is only pushed away in the step in which the drawn car touches it. (There used to
+  // be a margin of 0.3 m plus 2.5 steps of way all around the car: at 100 km/h things flew off that were 1.5 m beside it, and the car was braked.)
   function sub(g, dt) {
-    if (!P.ready || !P.light.length) {
-      return;
-    }
-    let pp = g.player.pos;
-    for (let v of g.vehicles.list) {
-      if (v.stowed || !v.body || !v.T) {
-        continue;
-      }
-      let lv = v.kinematic
-          ? v.kinVel || {
-              x: 0,
-              y: 0,
-              z: 0,
-            }
-          : v.body.linvel(),
-        sp = Math.hypot(lv.x, lv.z);
-      if (sp < 0.8) {
-        continue;
-      }
-      let t = v.body.translation();
-      if ((t.x - pp.x) ** 2 + (t.z - pp.z) ** 2 > 4e4) {
-        continue;
-      }
-      let q = v.body.rotation(),
-        fx = 2 * (q.x * q.z + q.w * q.y),
-        fz = 1 - 2 * (q.x * q.x + q.y * q.y),
-        rx = 1 - 2 * (q.y * q.y + q.z * q.z),
-        rz = 2 * (q.x * q.z - q.w * q.y),
-        hw = v.T.W / 2,
-        hl = v.T.L / 2,
-        mg = 0.3 + sp * dt * 2.5,
-        M = v.T.mass || 1400;
-      near(t.x, t.z, Math.hypot(hw, hl) + mg + 1, i => {
-        let p = REF[i];
-        if (!p || p.st !== 1) {
-          return;
-        }
-        let dx = p.x - t.x,
-          dz = p.z - t.z,
-          lx = dx * rx + dz * rz,
-          lz = dx * fx + dz * fz,
-          pr = Math.max(p.hx, p.hz, p.r);
-        if (Math.abs(lx) > hw + mg + pr * 0.8 || Math.abs(lz) > hl + mg + pr * 0.8 || p.y > t.y + 1.6 || p.y + p.hy * 2 < t.y - 1.2) {
-          return;
-        }
-        let k = sp > 3.5 ? 1.12 : 0.6,
-          sd = Math.sign(lx) || 1,
-          up = Math.min(5, 1 + sp * 0.12) * Math.min(1, 40 / p.mass + 0.3);
-        knock(
-          p,
-          lv.x * k + rx * sd * sp * 0.18,
-          up,
-          lv.z * k + rz * sd * sp * 0.18,
-          (Math.random() - 0.5) * sp * 0.6,
-          (Math.random() - 0.5) * sp * 0.4,
-          (Math.random() - 0.5) * sp * 0.6,
-        );
-        if (!v.kinematic) {
-          let f = Math.min(0.5, (p.mass * 1.1) / (M + p.mass));
-          v.body.setLinvel(
-            {
-              x: lv.x * (1 - f),
-              y: lv.y,
-              z: lv.z * (1 - f),
-            },
-            true,
-          );
-        }
-        if (sp > 4 && g.audio) {
-          try {
-            g.audio.play(p.mass > 40 ? 'crash' : 'bodyhit', {
-              pos: new V3(p.x, p.y + 0.5, p.z),
-              vol: Math.min(0.8, sp / 25) * (p.mass > 40 ? 0.5 : 1),
-            });
-          } catch (x) {}
-        }
+    if (!P.ready || !P.light.length) return;
+    const pp = g.player.pos;
+    for (const v of g.vehicles.list) {
+      if (v.stowed || !v.body || !v.T) continue;
+      const lv = v.kinematic ? v.kinVel || { x: 0, y: 0, z: 0 } : v.body.linvel(), sp = Math.hypot(lv.x, lv.z);
+      if (sp < 0.3) continue;
+      const t = v.body.translation();
+      if ((t.x - pp.x) ** 2 + (t.z - pp.z) ** 2 > 4e4) continue;
+      const q = v.body.rotation(), fx = 2 * (q.x * q.z + q.w * q.y), fz = 1 - 2 * (q.x * q.x + q.y * q.y), rx = 1 - 2 * (q.y * q.y + q.z * q.z), rz = 2 * (q.x * q.z - q.w * q.y);
+      const nx = t.x + lv.x * dt, nz = t.z + lv.z * dt, M = v.T.mass || 1400; // where the car stands after this step
+      near(nx, nz, Math.hypot(v.T.W, v.T.L) / 2 + 0.4, i => {
+        const p = REF[i];
+        if (!p || p.st !== 1 || p.y > t.y + v.T.H || p.y + p.hy * 2 < t.y + v.T.clear) return;
+        const dx = p.x - nx, dz = p.z - nz, lx = dx * rx + dz * rz, lz = dx * fx + dz * fz, c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+        if (!touches(v.plan, lx, lz, p.r, p.hx, p.hz, c * rx - s * rz, c * fx - s * fz, s * rx + c * rz, s * fx + c * fz)) return;
+        const k = sp > 3.5 ? 1.12 : 0.6, sd = Math.sign(lx) || 1, up = Math.min(5, 1 + sp * 0.12) * Math.min(1, 40 / p.mass + 0.3);
+        knock(p, lv.x * k + rx * sd * sp * 0.18, up, lv.z * k + rz * sd * sp * 0.18, (Math.random() - 0.5) * sp * 0.6, (Math.random() - 0.5) * sp * 0.4, (Math.random() - 0.5) * sp * 0.6);
+        if (!v.kinematic) { const f = Math.min(0.5, (p.mass * 1.1) / (M + p.mass)); v.body.setLinvel({ x: lv.x * (1 - f), y: lv.y, z: lv.z * (1 - f) }, true); }
+        if (sp > 4 && g.audio) { try { g.audio.play(p.mass > 40 ? 'crash' : 'bodyhit', { pos: new V3(p.x, p.y + 0.5, p.z), vol: Math.min(0.8, sp / 25) * (p.mass > 40 ? 0.5 : 1) }); } catch (x) {} }
       });
     }
   }
