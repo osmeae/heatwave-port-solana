@@ -1,0 +1,12 @@
+// Do packed pictures (core/squeeze.js) look like the ordinary ones? The same frozen moments before and after packing (needs ?pack, which the
+// game starts by itself; here it is held back until the first pictures are taken):
+//   python3 tests/perf.py js @tests/packed.js --q high --draw --size 960x540 --query pack=1 --out DIR
+const E = g.engine, C = E.canvas, gl = E.renderer.getContext(), W = C.width, H = C.height, P = g.assets.packer, out = [], first = new Map();
+if (!P) return 'no packer: start with --query pack=1'; const hold = P.list; P.list = []; await new Promise((r) => setTimeout(r, 1500)); const early = P.count;
+const shoot = async (name) => { for (let i = 0; i < 5; i++) step(1, 0, true); const b = new Uint8Array(W * H * 4); step(1, 0, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, b); await window.__save(name + '.png', C.toDataURL('image/png')); return b; };
+const p = g.player.renderPos, spots = [['face', () => { hour(10); cam(p.x - 0.75, 1.72, p.z - 0.25, p.x, 1.62, p.z); }], ['street', () => { hour(12); cam(409.5, 2.4, 24.5, 392, 3.2, 33); }], ['shop', () => { hour(21.5); cam(396, 1.8, 31, 388, 2.6, 36); }]];
+g.engine.grade.uniforms.get('grain').value = 0; await run(2); g.view.finish();
+for (const [n, go] of spots) { go(); await run(0.4); first.set(n, [g.sky.hour, await shoot(n + '-a')]); }
+const m0 = window.__gpuMem().textures; P.list = hold; const t0 = performance.now(); while (P.list.some((q) => { const s = q.t.source; return (s.hwFamily || [q.t]).some((x) => E.renderer.properties.get(x).__webglInit); }) && performance.now() - t0 < 400000 && P.ok !== false) await new Promise((r) => setTimeout(r, 300));
+for (const [n, go] of spots) { go(); step(2, 0, true); const a = first.get(n)[1], b = await shoot(n + '-b'); let s = 0, d8 = 0, d20 = 0; for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); s += d; if (d > 8) d8++; if (d > 20) d20++; } const q = W * H; out.push(`${n}: mean difference ${(s / q).toFixed(2)} of 255, over 8: ${((d8 / q) * 100).toFixed(2)}%, over 20: ${((d20 / q) * 100).toFixed(2)}%`); }
+return `test ok ${P.ok} (bad pixels ${P.bad}), colours ${P.colour}, normals ${P.normal}, packed ${P.count} (${early} early) in ${((performance.now() - t0) / 1000).toFixed(0)} s, textures ${m0 | 0} -> ${window.__gpuMem().textures | 0} MB, gl error ${gl.getError()}\n` + out.join('\n');

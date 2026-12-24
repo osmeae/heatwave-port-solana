@@ -1,0 +1,91 @@
+// Building blocks for the places on the new land west of town (Isla Brava): boxes, walls, pipes, signs, lamps, and the solid bodies that
+// belong to them. Everything of one kind of material ends up in a few big meshes. Metres; y = 0.05 is the ground there.
+import * as THREE from 'three';
+import { ChunkedBuilder } from '../../world/geom.js';
+import { membership, GROUPS } from '../../world/physics.js';
+import { hwPh } from '../../core/vendor-hooks.js';
+import { PAINT_UV, ROAD_ATTR, groundRect } from '../../world/ground.js';
+
+export const Y = 0.05, PY = Y + 0.016, TAU = Math.PI * 2;
+export const WH = [0.88, 0.88, 0.86], YE = [0.95, 0.74, 0.12], RD = [0.78, 0.13, 0.1], BK = [0.07, 0.07, 0.075];
+const SG = membership(GROUPS.STATIC, 65535);
+export const dice = (e) => { let s = e | 0; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+
+// one picture for all signs; every sign gets its own corner of it
+export class Sheet {
+  constructor(w = 2048, h = 2048, k = 1) { const c = (this.canvas = document.createElement('canvas')); c.width = w * k; c.height = h * k; this.q = c.getContext('2d'); this.q.scale(k, k); this.w = w; this.h = h; this.x = 0; this.y = 0; this.row = 0; this.cells = {}; }
+  add(name, w, h, draw) { if (this.x + w > this.w) { this.x = 0; this.y += this.row + 4; this.row = 0; } const x = this.x, y = this.y, q = this.q; this.x += w + 4; this.row = Math.max(this.row, h); q.save(); q.beginPath(); q.rect(x, y, w, h); q.clip(); q.translate(x, y); draw(q, w, h); q.restore(); if (y + h > this.h) console.warn('[west] the sign sheet is full:', name); return (this.cells[name] = [x / this.w, 1 - (y + h) / this.h, (x + w) / this.w, 1 - y / this.h]); }
+  // a line of text on a coloured plate
+  text(name, t, w, h, { bg = '#14202f', fg = '#fff', size = h * 0.62, font = '800', face = 'Inter, Arial, sans-serif', skew = 0, rim } = {}) { return this.add(name, w, h, (q) => { if (bg) { q.fillStyle = bg; q.fillRect(0, 0, w, h); } if (rim) { q.strokeStyle = rim; q.lineWidth = h * 0.05; q.strokeRect(h * 0.06, h * 0.06, w - h * 0.12, h - h * 0.12); } q.fillStyle = fg; q.font = `${font} ${size}px ${face}`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.translate(w / 2, h / 2 + size * 0.05); if (skew) q.transform(1, 0, -skew, 1, 0, 0); q.fillText(t, 0, 0, w * 0.94); }); }
+  texture() { const t = new THREE.CanvasTexture(this.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+}
+
+// materials: those of the town, and a few of our own that change with the hour
+export function westMats(g, sheet) {
+  const W = g.world, M = W.mats.m, set = (m) => (W.setupMaterial(m), m), tex = sheet.texture();
+  const glassT = set(new THREE.MeshStandardMaterial({ color: 0xa9c3cf, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.24, depthWrite: false, side: 2, envMapIntensity: 1.2 })), fence = set(new THREE.MeshStandardMaterial({ color: 0x80868b, roughness: 0.55, metalness: 0.4, transparent: true, opacity: 0.32, depthWrite: false, side: 2 }));
+  // asphalt that lies on grass: the same material, drawn a little nearer (a clone loses its shader changes, so they are handed over)
+  const track = M.asphalt.clone(); track.userData = { ...M.asphalt.userData }; track.customProgramCacheKey = M.asphalt.customProgramCacheKey; track.polygonOffset = true; track.polygonOffsetFactor = -1; track.polygonOffsetUnits = -2; set(track);
+  const flat = set(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); // coloured ground on top of the lawn
+  const light = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), neon = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), sign = set(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.6, alphaTest: 0.4 })), board = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, alphaTest: 0.4 });
+  return { list: { grass: M.grass, road: M.asphalt, track, flat, concrete: M.concrete, walk: M.sidewalk, curb: M.curb, paint: M.paint, white: M.white, vcolor: M.vcolor, corrugated: M.corrugated, metal: M.metal, darkmetal: M.darkmetal, glass: M.glass, terrazzo: M.terrazzo, planks: M.planks, pavers: M.pavers, glassT, fence, light, neon, sign, board },
+    night(n) { const k = 0.5 + n * 2.9; light.color.setRGB(k, k, k); const q = 0.85 + n * 1.9; neon.color.setRGB(q, q, q); sign.emissiveIntensity = 0.08 + n * 0.6; } };
+}
+
+export class Kit {
+  constructor(g, name, mats, cell = 300) { this.g = g; this.mats = mats; this.root = new THREE.Group(); this.root.name = name; this.det = new THREE.Group(); this.det.name = name + '-detail'; this.root.add(this.det); this.U = new ChunkedBuilder(cell); this.D = new ChunkedBuilder(cell); this.t = this.U; this.CL = []; this.rich = !hwPh() && g.engine.q.drawDist > 0.6; }
+  // small things go into a group of their own, which is not drawn from far away
+  small(on = true) { this.t = on ? this.D : this.U; return this; }
+  at(x, z, k) { return k === 'road' || k === 'track' ? this.t.get(x, z, k, ROAD_ATTR).set('aRoad', [0, 0, 0, 0]) : this.t.get(x, z, k); }
+  // a stretch of street with the wear of the town's streets: axis 'x' or 'z', middle, from, to; j0/j1: a junction with a stop line at that end
+  street(axis, pos, a0, a1, half = 6, j0 = 1, j1 = 1) {
+    const z = axis === 'z', m = Math.min(16, (a1 - a0) / 2), S = [a0, a0 + m, a1 - m, a1]; for (let q = 0; q < 3; q++) for (let a = S[q]; a < S[q + 1] - 0.05; a += 150) { const b = Math.min(S[q + 1], a + 150), f = (x, w) => { const al = z ? w : x; return [z ? x - pos : w - pos, half, 1 + (z ? 0 : 8), Math.max(0, 1 - Math.min(j0 ? al - a0 : 1e3, j1 ? a1 - al : 1e3) / m)]; }, g = this.t.get(z ? pos : (a + b) / 2, z ? (a + b) / 2 : pos, 'road', ROAD_ATTR); z ? groundRect(g, pos - half, a, pos + half, b, Y, f) : groundRect(g, a, pos - half, b, pos + half, Y, f); }
+  }
+  rect(k, x0, z0, x1, z1, y = Y, c) { if (k === 'paint') return this.quad(k, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], c); this.at((x0 + x1) / 2, (z0 + z1) / 2, k).hrect(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), y, c); }
+  box(k, x, y, z, w, h, d, c, bottom) { this.at(x, z, k).box(x, y, z, w, h, d, c, !bottom); }
+  // turned box: middle, size, yaw; the length lies along x before turning
+  obox(k, x, y, z, w, h, d, yaw, c) { this.at(x, z, k).obox(x, y, z, w / 2, h / 2, d / 2, yaw, c); }
+  // four corners, facing `out`
+  quad(k, a, b, c, d, out, col, uv) {
+    let n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])];
+    if (out && n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) { const t = b; b = d; d = t; if (uv) uv = [uv[0], uv[1], uv[6], uv[7], uv[4], uv[5], uv[2], uv[3]]; }
+    const ay = Math.abs(n[1]) > Math.max(Math.abs(n[0]), Math.abs(n[2])), ax = Math.abs(n[0]) > Math.abs(n[2]), u = (p) => (ay ? [p[0], -p[2]] : ax ? [p[2], p[1]] : [p[0], p[1]]);
+    this.at((a[0] + c[0]) / 2, (a[2] + c[2]) / 2, k).quad(a, b, c, d, uv || (k === 'paint' ? PAINT_UV : [...u(a), ...u(b), ...u(c), ...u(d)]), col);
+  }
+  prism(k, x, z, r, y0, y1, n, c, cap = true, r1 = r, rot = 0) {
+    const b = this.at(x, z, k), P = (a, q, y) => [x + Math.cos(a) * q, y, z + Math.sin(a) * q]; for (let i = 0; i < n; i++) { const a0 = rot + (i / n) * TAU, a1 = rot + ((i + 1) / n) * TAU; b.quad(P(a1, r, y0), P(a0, r, y0), P(a0, r1, y1), P(a1, r1, y1), [i * r, y0, (i + 1) * r, y0, (i + 1) * r, y1, i * r, y1], c); }
+    if (cap) { const o = b.vc; b.vert(x, y1, z, 0, 1, 0, x, -z, c); for (let i = 0; i <= n; i++) { const p = P(rot + (i / n) * TAU, r1, y1); b.vert(p[0], y1, p[2], 0, 1, 0, p[0], -p[2], c); } for (let i = 0; i < n; i++) b.tri(o, o + i + 2, o + i + 1); }
+  }
+  cone(k, x, z, r, y0, y1, n, c) { this.prism(k, x, z, r, y0, y1, n, c, false, 0.02); }
+  // a pipe along points; round enough with 6 sides
+  pipe(k, pts, r, n = 6, c, closed = false) {
+    const T = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(), B = new THREE.Vector3(), L = pts.length, R = []; let v = 0;
+    for (let i = 0; i < L; i++) { const a = pts[closed ? (i + L - 1) % L : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % L : Math.min(L - 1, i + 1)], p = pts[i]; T.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); if (Math.abs(T.y) > 0.97) up.set(1, 0, 0); else up.set(0, 1, 0); A.crossVectors(T, up).normalize(); B.crossVectors(A, T); const q = []; for (let j = 0; j <= n; j++) { const w = (j / n) * TAU, cs = Math.cos(w), sn = Math.sin(w); q.push([p[0] + (A.x * cs + B.x * sn) * r, p[1] + (A.y * cs + B.y * sn) * r, p[2] + (A.z * cs + B.z * sn) * r]); } R.push(q); }
+    for (let i = 0; i < (closed ? L : L - 1); i++) { const a = R[i], b = R[(i + 1) % L], p = pts[i], g = this.at(p[0], p[2], k), l = Math.hypot(...pts[(i + 1) % L].map((x, q) => x - p[q])); for (let j = 0; j < n; j++) { const M = [(a[j][0] + a[j + 1][0]) / 2 - p[0], (a[j][1] + a[j + 1][1]) / 2 - p[1], (a[j][2] + a[j + 1][2]) / 2 - p[2]], s = [a[j], a[j + 1], b[j + 1], b[j]], e1 = s[1].map((x, q) => x - s[0][q]), e2 = s[3].map((x, q) => x - s[0][q]), d = (e1[1] * e2[2] - e1[2] * e2[1]) * M[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * M[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * M[2]; if (d < 0) g.quad(s[1], s[0], s[3], s[2], [0, v, 1, v, 1, v + l, 0, v + l], c); else g.quad(s[0], s[1], s[2], s[3], [0, v, 1, v, 1, v + l, 0, v + l], c); } v += l; }
+  }
+  // flat area with holes, seen from above
+  area(k, shape, holes = [], y = Y, c) {
+    const V = (l) => l.map(([x, z]) => new THREE.Vector2(x, z)), S = V(shape), H = holes.map(V), all = [...shape, ...holes.flat()], [cx, cz] = shape[0], b = this.at(cx, cz, k), o = b.vc; for (const [x, z] of all) b.vert(x, y, z, 0, 1, 0, x, -z, c);
+    for (const [i, j, m] of THREE.ShapeUtils.triangulateShape(S, H)) { const A = all[i], B = all[j], D = all[m], up = (B[1] - A[1]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[1] - A[1]) > 0; if (up) b.tri(o + i, o + j, o + m); else b.tri(o + i, o + m, o + j); }
+  }
+  // painted line on the ground
+  line(x0, z0, x1, z1, w, c = WH, dash = 0, gap = 0, y = PY) { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = (-uz * w) / 2, nz = (ux * w) / 2, st = dash ? dash + gap : L; for (let s = 0; s < L - 0.01; s += st) { const e = Math.min(L, s + (dash || L)), a = [x0 + ux * s, z0 + uz * s], b = [x0 + ux * e, z0 + uz * e]; this.quad('paint', [a[0] - nx, y, a[1] - nz], [b[0] - nx, y, b[1] - nz], [b[0] + nx, y, b[1] + nz], [a[0] + nx, y, a[1] + nz], [0, 1, 0], c); } } // (plain paint is marked in the uvs)
+  // a sign from the sheet: middle, size, yaw (0 looks towards +z)
+  sign(cell, x, y, z, w, h, yaw, k = 'sign', tilt = 0) { if (!cell) return; const s = Math.sin(yaw), c = Math.cos(yaw), ct = Math.cos(tilt), st = Math.sin(tilt), P = (u, v) => [x + c * u + s * (0.006 - v * st), y + v * ct, z - s * u + c * (0.006 - v * st)], [u0, v0, u1, v1] = cell; this.at(x, z, k).quad(P(-w / 2, -h / 2), P(w / 2, -h / 2), P(w / 2, h / 2), P(-w / 2, h / 2), [u0, v0, u1, v0, u1, v1, u0, v1]); }
+  // ---------- solid bodies ----------
+  solid(x, y, z, hx, hy, hz, kind = 'building', yaw = 0, q) { this.CL.push({ x, y, z, hx, hy, hz, kind, yaw, q }); }
+  body(x0, y0, z0, x1, y1, z1, kind) { this.solid((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, Math.abs(z1 - z0) / 2, kind); }
+  post(x, y, z, r, hy, kind = 'pole') { this.CL.push({ x, y, z, r, hy, kind }); }
+  tris(v, i, kind = 'ground') { this.CL.push({ v, i, kind }); }
+  wallBody(x0, z0, x1, z1, y0, y1, th, kind) { this.solid((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2, (y1 - y0) / 2, th / 2, kind, Math.atan2(-(z1 - z0), x1 - x0)); }
+  // box you can see and bump into
+  block(k, x, y, z, w, h, d, c, kind) { this.box(k, x, y, z, w, h, d, c); this.solid(x, y, z, w / 2, h / 2, d / 2, kind); }
+  *bodies() {
+    const P = this.g.physics, R = P.R, W = P.world, b = W.createRigidBody(R.RigidBodyDesc.fixed()); let n = 0;
+    for (const e of this.CL) { let d; if (e.v) d = R.ColliderDesc.trimesh(new Float32Array(e.v), new Uint32Array(e.i)); else { d = e.r ? R.ColliderDesc.cylinder(e.hy, e.r) : R.ColliderDesc.cuboid(e.hx, e.hy, e.hz); d.setTranslation(e.x, e.y, e.z); if (e.q) d.setRotation(e.q); else if (e.yaw) d.setRotation({ x: 0, y: Math.sin(e.yaw / 2), z: 0, w: Math.cos(e.yaw / 2) }); } d.setFriction(e.kind === 'ground' || e.kind === 'curb' ? 1 : 0.6); d.setCollisionGroups(SG); const c = W.createCollider(d, b); P.handles.set(c.handle, { kind: e.kind, static: true }); if (++n % 60 === 0) yield; }
+    this.CL.length = 0;
+  }
+  *meshes() { const L = this.mats.list, onMesh = (m, o) => { if (/glassT|fence|light|neon|sign|board|paint|track|flat/.test(o.key)) m.castShadow = false; if (o.key === 'paint') m.userData.treatAsOpaque = true; m.userData.hwAir = 1; }; this.U.emit(this.root, L, { onMesh }); yield; this.D.emit(this.det, L, { onMesh }); yield; }
+}
+// one lamp post of the new roads; its light goes into the baked town light
+export function streetLamp(k, x, z, yaw) { const s = Math.sin(yaw), c = Math.cos(yaw); k.prism('darkmetal', x, z, 0.09, Y, 8, 6, null, false, 0.06); k.obox('darkmetal', x + s * 1.1, 8.02, z + c * 1.1, 0.1, 0.09, 2.3, yaw); k.obox('darkmetal', x + s * 2.3, 7.98, z + c * 2.3, 0.3, 0.12, 0.75, yaw); k.obox('light', x + s * 2.3, 7.9, z + c * 2.3, 0.24, 0.05, 0.62, yaw, [1, 0.8, 0.56]); k.post(x, 4, z, 0.11, 4); }

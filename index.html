@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>HEATWAVE — Port Solana</title>
+<link rel="icon" href="data:,">
+<link rel="artifact-thumbnail" href="./cover.jpg">
+<meta name="claude:search" content="An open-world crime and driving game in a sunny coastal beach city, built with a real 3D engine. Walk, run and drive real-physics cars through art deco streets, palm-lined beaches and downtown towers with real motion-captured people, a day-night cycle with real photographed skies, traffic, police chases and a car radio.">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui"></div>
+<div id="loading">
+  <div class="sun"></div>
+  <div class="ltitle">HEATWAVE</div>
+  <div class="lsub">PORT SOLANA</div>
+  <div class="lbar"><div id="lfill"></div></div>
+  <div id="lstat" role="status">Starting…</div>
+  <div id="lnote"></div>
+  <div id="lhelp" hidden>
+    <p id="lmsg"></p>
+    <div><button id="lagain" type="button">Try again</button><button id="llight" type="button">Start with lighter graphics</button></div>
+  </div>
+</div>
+<script>
+// The loading screen. It runs before the game code and also without it, so the player always sees what is going on and always has a way on.
+(() => {
+  const $ = (id) => document.getElementById(id), now = () => performance.now(), SLOW = 40000;
+  const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  // the lighter start is remembered in storage; when storage is blocked, in the window's name (it survives a reload)
+  const tag = String(window.name || ''), lighter = get('hwSafe') === '1' || /heatwave-lighter/.test(tag);
+  let full = 0, text = '', stopped = false, ready = false, awake = 0, last = now(), moved = 0, asked = false, resets = +(/resets(\d+)/.exec(tag) || [0, 0])[1];
+  if (/heatwave-lighter/.test(tag)) window.__hwLighter = 1;
+  const help = (msg, again, light) => { $('lmsg').textContent = msg; $('lagain').hidden = !again; $('llight').hidden = !light || lighter; $('lhelp').hidden = false; };
+  const L = window.__load = {
+    lighter, get awake() { return awake; }, get ready() { return ready; },
+    bar(f) { if (f > full) { full = Math.min(1, f); moved = awake; const e = $('lfill'); if (e) e.style.transform = 'scaleX(' + full.toFixed(4) + ')'; } },
+    say(t) { if (t !== text) { text = t; moved = awake; const e = $('lstat'); if (e && !stopped) e.textContent = t; } },
+    note(t) { const e = $('lnote'); if (e) e.textContent = t; },
+    // the start cannot go on: say why in plain words and offer what may help
+    stop(title, msg, { again = true, light = true } = {}) { if (ready) return; stopped = true; const e = $('lstat'); if (e) { e.textContent = title; help(msg, again, light); } },
+    done() { ready = true; window.name = tag.replace(/heatwave-\S*/g, '').trim(); },
+    restart(light) { if (light) { put('hwSafe', '1'); } window.name = 'heatwave-' + (light ? 'lighter ' : '') + 'resets' + resets; location.reload(); },
+    // the graphics driver gave up while loading: start again by itself with less, at most twice, then ask
+    driverReset() {
+      if (ready) return; if (resets >= 2) return L.stop('The graphics driver keeps stopping', 'Close other tabs and programs that use 3D graphics, restart the browser, then try again.', { light: true });
+      stopped = true; resets++; $('lstat').textContent = 'The graphics driver restarted. Starting again with lighter graphics…'; setTimeout(() => L.restart(true), 1800);
+    },
+    broken() { L.stop(navigator.onLine === false ? 'No internet connection' : 'The game could not be downloaded', navigator.onLine === false ? 'The game starts again by itself when the connection is back.' : 'Check your internet connection, then try again.', { light: false }); addEventListener('online', () => location.reload(), { once: true }); },
+  };
+  $('lagain').onclick = () => L.restart(lighter); $('llight').onclick = () => L.restart(true);
+  setInterval(() => {
+    const t = now(), dt = t - last; last = t; if (ready || stopped || document.hidden) return; awake += dt;
+    if (awake > SLOW && !asked) { asked = true; help(lighter ? 'This is taking longer than usual, but the game is still loading. You can keep waiting or try again.' : 'This is taking longer than usual, but the game is still loading. You can keep waiting, or start with lighter graphics.', lighter, true); }
+    if (asked && awake - moved > 25000) $('lmsg').textContent = lighter ? 'Nothing has moved for a while. Try again.' : 'Nothing has moved for a while. Try again, or start with lighter graphics.', $('lagain').hidden = false;
+  }, 500);
+  addEventListener('error', (e) => { if (!ready && e.message && /SyntaxError/.test(e.message)) L.stop('This browser is too old for the game', 'Update it, or open the game in a current Chrome, Edge, Firefox or Safari.', { light: false }); });
+  // downloads that every start needs begin right here, while the game code is still on its way
+  const E = window.__hwEarly = {}, F = /*early*/{ all: [], full: [], men: {}, ids: {} }/*early*/;
+  let lean = lighter; try { lean = lean || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || matchMedia('(pointer: coarse)').matches; } catch {}
+  let who; try { who = JSON.parse(get('heatwave2')).settings.avatar; } catch {}
+  for (const k of ['heatwave3.a', 'heatwave3.b']) { const m = /"look":"(\w+)"/.exec(get(k) || ''); if (m) who = m[1]; } // the save says who is played
+  for (const p of [...F.all, ...(lean ? [] : F.full), F.men[who] || F.men.first]) if (p) { const c = new AbortController(), r = fetch('./assets/' + p + (F.ids[p] || ''), { signal: c.signal, priority: 'low' }); r.catch(() => {}); E[p] = { c, r }; }
+})();
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

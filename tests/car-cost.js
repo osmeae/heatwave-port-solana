@@ -1,0 +1,10 @@
+// HEATWAVE: what the car physics costs. 32 cars drive in circles, then stand still; prints the median time per physics step (the machine is shared, so averages lie).
+//   node tests/handling-node.mjs tests/car-cost.js      or      python3 tests/kit.py js @tests/car-cost.js
+const Y = 300, PH = g.physics, W = PH.world, R = PH.R, c0 = W.createCollider(R.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, Y - 1, 0).setFriction(1).setCollisionGroups((1 << 16) | 0xffff)); PH.handles.set(c0.handle, { kind: 'ground', static: true, surf: 'road' });
+if (!g.node) { g.traffic.step = g.traffic.update = g.peds.update = g.missions.update = g.audio.update = () => {}; for (const v of [...g.vehicles.list]) g.vehicles.remove(v); HWX.tick.length = 0; }
+const T = ['sedan', 'suv', 'hatch', 'van', 'pickup', 'muscle', 'coupe', 'taxi'], cars = []; for (let i = 0; i < 32; i++) { const v = g.vehicles.spawn(T[i % 8], (i % 8) * 45 - 160, Y + 0.02, Math.floor(i / 8) * 45 - 70, 0, { paint: '#888888' }); v.mission = true; cars.push(v); }
+let a = [], b = []; const vs = g.vehicles.step.bind(g.vehicles), ws = W.step.bind(W), med = (x) => x.sort((p, q) => p - q)[x.length >> 1].toFixed(3);
+g.vehicles.step = (h) => { const t = performance.now(); vs(h); a.push(performance.now() - t); }; W.step = (q) => { const t = performance.now(); ws(q); b.push(performance.now() - t); };
+const go = async (sec, drive) => { for (let i = 0; i < sec * 60; i++) { if (drive) cars.forEach((v, j) => { v.ai = {}; v.throttle = v.speed < 14 ? 0.8 : 0; v.steer = j % 2 ? 0.6 : -0.6; }); step(1, 1 / 60); if (i % 120 === 0) await new Promise((r) => setTimeout(r, 0)); } };
+await go(15, true); a = []; b = []; await go(10, true); let out = `32 cars driving: car physics ${med(a)} ms, Rapier ${med(b)} ms per step`;
+cars.forEach((v) => { v.ai = null; v.throttle = v.steer = 0; }); await go(9, false); a = []; b = []; await go(4, false); return out + `\n32 cars standing: car physics ${med(a)} ms, Rapier ${med(b)} ms per step, ${cars.filter((v) => v.body.isSleeping()).length} asleep`;

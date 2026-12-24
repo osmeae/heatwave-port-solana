@@ -1,0 +1,102 @@
+# HEATWAVE — Port Solana: guide to the code
+
+A browser open-world crime game (three.js + Rapier, Vite). There are two builds of the same source: the plain one (`npx vite build` -> `dist/`), which is
+the Claude artifact, and the web version (`npm run build:web` -> `dist-web/`), which is the public page on GitHub Pages: installable and playable offline.
+
+## Rules
+1. **Every existing feature stays**, unless its removal is asked for.
+2. New code: put it in a new module when it is more than ~150 lines, with readable names and short comments that say WHY. Older code has terse names
+   (`hw…`, one-letter variables); leave it as it is unless you are rewriting that part anyway.
+3. Everything must run in one web page: no network at run time, no new npm dependency without a strong reason, no build step besides
+   `npx vite build`. Files the page may load: .js .wasm .json .webp .jpg .png .css .woff2 .txt (`.glb` is not served by the artifact: models are
+   `.gltf.json` with a base64 buffer). Total public/ stays under 60 MB.
+4. All names, brands, signs and characters are invented. No real car makes, shop chains, logos, songs, or characters from other games or films.
+5. Text the player reads: plain short English, no jargon, no developer talk.
+6. Numbers beat opinions: measure before a change, state targets, measure after.
+
+## Hardware targets (the tests run without a graphics card: their frame rates mean nothing, so count work instead)
+- MacBook Pro 2019 (Radeon Pro 5300M/5500M, or Intel UHD 630 when macOS switches): 60 fps at High. Ordinary laptops with built-in graphics:
+  30-60 at Medium. Old machines and phones: playable at Low / phone mode (`hwPh()`, `hwLean()` in core/vendor-hooks.js).
+- Budget at High for a street view: at most ~1,000 draw calls, ~3 M triangles (now 1,250 and 5.8 M: go down, never up), ~90 shader programs.
+  Every new shader variant costs start-up time (the game froze at loading because of too many): share materials, use vertex colours, atlases and
+  uniforms instead of new materials or `onBeforeCompile` variants. Instancing or merging for anything repeated. No new full-screen pass
+  without a quality switch (`engine.q`). No garbage per frame (reuse vectors), no per-frame DOM writes unless the value changed.
+- Everything heavy needs a cheap path for Low and phones.
+
+## Map of the code
+- `src/main.js` imports `Game`, then the feature modules. **Import order = hook order = matters.** Append new features at the end unless you need otherwise.
+- `src/core/` engine (renderer, passes, QUALITY table), assets (manifest + loading), device (GPU tiers, dynamic resolution, crash breadcrumbs),
+  shaders (non-blocking shader compile at start, night variants), input, hooks (`HWX`), save (save registry), vendor-hooks (phone/lean flags), utils.
+- `src/world/` citygen (road graph, lots, `MAP`), world (build order, `setupMaterial`), citymesh (roads, pavements, beach), buildings + buildingkit + facade
+  (facade shader) + materials, props (street furniture, palms, lamps, signals), vegetation, ocean, sky (HDR skies, sun, CSM shadows), fog, geom
+  (`ChunkedBuilder` merges geometry per 400 m chunk and material), physics (Rapier wrapper, collision groups).
+- Light (`src/world/`): daylight (sun, moon, sky pictures, exposure over the day as plain numbers), sky (dome, light map, shadows), citylight-bake
+  (town light worked out once from above: sky visibility, all fixed lamps, shop windows and neon, roof heights; plus shadow heights and bounce for the
+  moving sun), citylight-town (what stands and shines), citylight (puts it into every lit material through `World.applySetup`). **No lamp in the town
+  is a real light.** A new fixed light: `game.world.light.extra.push([x, y, z, r, g, b, reach, kind, nx, nz])` in a boot hook. Real lights are only
+  the four effect lights of game/fx.js (the last one also serves as siren light) and one spot (headlights, landing light): their number never changes,
+  because it is compiled into every shader. `sky.lamps` 0..1 = the town's lamps are on; `sky.weather` 0..1 = rain sky; `HWX.rain.now(sec)` starts a shower.
+  Tools without a browser: `node tests/light-card.mjs OUT.jpg` (the whole day on one sheet), `node tests/citylight-node.mjs OUT.jpg` (the light maps).
+  Pictures: `python3 tests/light_views.py OUTDIR "start@17.6 side@night+rain …"`.
+- Sound (`src/audio/`, front door `game/audio.js`): almost everything is calculated, by plain number code that runs in a worker, in the page and in Node:
+  dsp + kit (tools), engines, sounds-car / -city / -action, voices, instruments (recipes, listed in recipes.js) → bank (stock of buffers, worker, CC0
+  recordings in assets/audio/real.json) → mixer (groups, distance, walls, echo, ducking, limiter, `shot()` and `loop()`). Voices that go on: carvoice (your car,
+  driven by `v.dyn`), traffic (other cars, sirens), boatvoice, city (place, hour, weather, sea), radio + composer (music). cues.js = the names for
+  `game.audio.play(name, { pos, vol, mine })`. A new sound: add a recipe and a `c_name` cue. Listen by measuring: `python3 tests/sound/capture.py OUT @tests/sound/scenes.json`
+  records real game scenes to WAV; recipes can be rendered in Node (`render(name, variant)` in recipes.js).
+- `src/entities/` vehicles (spawn, car physics on Rapier's ray-cast vehicle), carmodels (procedural cars + paint), characters, gait, ragdoll.
+- `src/game/` game (boot, frame, settings, saving), player, locomotion (on-foot controller), camera, traffic, peds, police, chase (PIT, roadblocks,
+  spikes, police helicopter, tyre/scrape fx, crumple, stunts), weapons, fx (particles, skids), missions, missions2, audio, hud, touch.
+- `src/features/` swim, boats, heli, plane, arsenal, combat, crosshair, falls, movement, props-physics, look (art direction per hour), guards, life
+  (street events, reputation, phone), crowd, airport, interiors, interiors2, menus.
+- **Isla Brava** (new land west of the docks, x -1610..-872, z 120..590, bridge at z = 160): the plan with every number is `src/world/isle.js` (roads,
+  lamps, trees, bridge height `deckY`, race line `trackPath()`, what a wheel rolls on `surfaceWest`); town systems read it (props, planting, traffic, police,
+  route on the map, sea bed in shore.js, beach strips in beach.js). `joinIsle(city)` adds its roads to the road net after the town is built. The places are in
+  `src/features/west/`: kit (building blocks: `Kit`, `Sheet` = one picture for all signs, solid bodies), land, terminal, speedway, grandprix (six cars, three
+  laps), funland, rides (player state `ride`), airtraffic (airliner that lands and leaves, luggage trains), hq (police headquarters on Heron Way). The coaster's line and
+  speeds: `src/world/coaster.js`. `HWX.west` holds all of it. New sign: one line in signs.js. Plain paint on the ground needs `PAINT_UV` (Kit does it), and a cloned
+  material loses its shader changes: use the town's material itself.
+- Taking off: `features/taxi-help.js` rolls a small aircraft from its stand to the runway while the pilot only gives power, and gives way to the airliner
+  (`features/west/airtraffic.js`, which in turn goes around or waits: `rolling()`, `busy()`). Test: `tests/taxi.js`. Story and side jobs: `tests/missions.js`, `tests/sidejobs.js`.
+- Maps: `src/game/mappic.js` paints the country from above in square pieces (cached), `src/game/map.js` draws routes, signs, the small map and the big one.
+- Shop doors: shopfronts.js notes every door in `world.P.doors`, interiors2.js (`doorAt`, `wares`) opens a counter there. `menu` on a door = its own goods.
+- Hooks (`HWX` in core/hooks.js, also a global): `boot(game)` once after everything exists · `sub(game,h)` every physics sub-step (1/60 s) ·
+  `tick(game,dt)` every frame after all systems · `pIn(player,dt,input,cam)`, `pPhys(player,h)`, `pUpd(player,dt,alpha)`: return true to take over the
+  player's input / physics / update (boats, planes and swimming do) · `pPost(player,dt)` · `cam(camera,dt,player,input)`: return true to take over the
+  camera · `enter`, `exit`: what the E key can do. Also `HWX.airport, water, swim, heli, planes, boat, weapon, arsenal, chase, mis, life, crowd, interiors, look`.
+- Base modules (core, world, entities, game) must not import feature modules (circular imports break start-up). Use `HWX.<name>` there.
+- Frame: player.handleInput → physics.step(sub-steps: vehicles.snapshot, player.snapshot, traffic.step, police.step, player.physicsStep, vehicles.step,
+  HWX.sub) → vehicles.update, player.update, cam.update, traffic, peds, police, weapons, fx, missions, sky, world, audio, updateArea, HWX.tick →
+  hud.update → sky.frame, fog, exposure, gradeFor → render (render pass, N8AO, fog+bloom+exposure+AgX, grade+vignette+SMAA, sharpen).
+- Units: metres, seconds, radians. y up. Player start (405.5, .17, 26). Beach and sea are at large x, docks at small x, airport: see features/airport.js.
+- Lit materials must go through `world.setupMaterial(m)` (cascaded shadows). Extra shader edits: push functions into `m.userData.hooks` before that call.
+- Crimes: `game.police.crime(kind, pos, victimOrMinStars)`. Keep this call working. Saving: `registerSave(key, {save, load, reset})` in core/save.js.
+- Sound: `game.audio.play(name, {pos, vol})`. Messages: `game.hud.notify(text)`, `game.hud.big(title, sub)`.
+- **Web version, app, offline** (`web/`, `src/features/app.js`, `src/features/window.js`): `web/plugin.js` adds the manifest, icons, link preview, licences and
+  `offline.json` (all files with content ids) to `vite build --mode web`; `window.__hwWeb` tells the code that it is this version. `web/sw.js` only answers requests;
+  app.js decides what is stored and swaps versions only when the new one is complete. A new file that is fetched at run time must go through `address()` in
+  core/assets.js, or it is missing offline. window.js: full screen (L key, title, settings) in both builds. Test: `python3 tests/app.py` after `npm run build:web`.
+
+## Build and test
+```
+npx vite build                      # 2 s, writes dist/
+python3 tests/kit.py js  '…'        # logic: ~12 s, nothing drawn
+python3 tests/kit.py shot A.jpg '…' # pictures: ~25 s + ~6 s each
+python3 tests/kit.py boot           # start like a player, list loading steps and errors
+```
+Read the header of `tests/kit.py` first (helpers `run`, `step`, `key`, `cam`, `hour`, …). If you need two page loads or a mocked `window.claude`, import `Slot`, `serve`, `HELPERS` and `wrap` from it in your own script and take the right `Slot`. The machine has 2 cores and 8 GB shared by a dozen agents: the kit has
+a machine-wide queue (one drawing run or two logic runs at a time), so waiting is normal. Never start Chrome yourself. Put several pictures or checks in
+one run, use `--size 960x540`, use `--crop x,z,radius` for close-ups, and prefer logic runs or plain Node scripts whenever a picture is not needed.
+At most 8 pictures per run (memory). Look at every picture yourself with the Read tool and judge it against real photographs, not
+against the previous version. Long Bash calls: set the timeout to 600000.
+Before you finish: `npx vite build` clean, `kit.py boot` reaches READY with no console errors, and a 60 s `js` run of normal play has no errors.
+
+## Test round of 24 December 2026 (on top of build 880f839): what changed and why, so that nobody undoes it by accident
+- Cars: gliding traffic that gets hit shares the push by weight (`shareHit` in entities/vehicles.js); an empty car on a junction is shoved aside after 14 s (`pv`/`pt` in game/traffic.js); a car that is reused starts dry and unmarked; a car switched off before its first physics step is not kept (`lived`).
+- On foot: falls stretch out (`unfold`, `tip` in entities/ragdoll.js), knees stop at 145 degrees, car doors respect low walls and shoulder room, hospitals stand in the middle of their district, a body in the sea starts swimming where it floats.
+- Air: `ditch` keeps mode 'water'; water probes skip moving bodies (aircraft); an arrest lets go of the plane (`letGo` in features/plane.js); the take-off help survives a tap of A/D (features/taxi-help.js).
+- Police: officers do not shoot into their own cars and are not called back for being far from you (Funland, south of the island); automatic guns fire equally fast at every frame rate.
+- Jobs: a job you leave before it begins ends 180 m further away; the jobs board has a first row "Give up this job" / "Try again" (`data-do`, `S.quit`, `S.retry` in game/missions2.js; `job()` in features/lists.js knows about it).
+- Saves: `trimSeen(vv, ...keep)` and `covers(a, b)` in core/save.js work on whole documents now; settings changed on the title win over the save (`turned`); a failed start of the online store is tried three more times; `wish` in game.js keeps a lighter start light.
+- Speed: nothing is drawn or judged behind the big map; without a card clock the tuner tries 60 again after 15 calm seconds (core/tuner.js); a shader made for more shadow lights never stands in for one with fewer (core/shader-gate.js).
+- New tests: `on-foot.js`, `air-traps.js`, `jobs-break.js`, `again.js`, `rude.js` (random real page events for desk, phone, tablet, pad; usage in its header). They were run in Node (jsdom + software WebGL2), never on a real Mac or iPhone.
