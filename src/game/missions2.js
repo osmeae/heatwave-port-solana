@@ -2701,8 +2701,12 @@ function hwMis(M) {
     if (ok) {
       g.hud.big(msg, sub || ``, true);
     } else {
-      g.hud.big(msg, sub || ``, false);
+      const t = String(msg || '').replace(/[.!]+$/, ''), why = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+      g.hud.big('MISSION FAILED', /^job (over|failed)$/i.test(t) && sub ? sub : why + '.' + (sub ? ' ' + sub : ``), false);
       g.hud.timers.big = setTimeout(() => g.hud.big(null), 4200);
+      if (g.deathT === undefined) {
+        g.audio.play('wasted', { vol: 0.35 });
+      }
     }
     if (ok) {
       g.audio.play('mission_pass', {});

@@ -48,14 +48,14 @@ const WALK = `#include <map_fragment>
   vec4 a3 = a2;
 #endif
   if (uKind > 3.5) { vec3 c = diffuseColor.rgb; c = mix(vec3(gl1(c)) * vec3(1.06, 0.99, 0.9), c, 0.62); diffuseColor.rgb = c * (0.78 + 0.42 * a1.r) * (0.88 + 0.24 * a2.r) * 1.15; }
-  else if (uKind > 2.5) { float j = max(gp(P.x, 4.0, 0.0, 0.02, px), gp(P.y, 4.0, 0.0, 0.02, px)), h = gh(floor(P / 4.0)); vec3 c = vec3(0.4, 0.39, 0.365) * (l / 0.092) * (0.75 + 0.45 * a1.r) * (0.86 + 0.28 * a2.r) * (1.0 + (h - 0.5) * 0.14 * near); c *= 1.0 - 0.5 * j; c *= 1.0 - 0.5 * smoothstep(0.58, 0.8, a2.r * 0.6 + a3.r * 0.4); diffuseColor.rgb = c; }
+  else if (uKind > 2.5) { float j = max(gp(P.x, 4.0, 0.0, 0.02, px), gp(P.y, 4.0, 0.0, 0.02, px)), h = gh(floor(P / 4.0)); vec3 c = vec3(0.4, 0.39, 0.365) * (l / 0.092) * (0.75 + 0.45 * a1.r) * (0.86 + 0.28 * a2.r) * (1.0 + (h - 0.5) * 0.14 * near); c *= 1.0 - 0.5 * j; c *= 1.0 - 0.17 * smoothstep(0.5, 0.86, a2.r * 0.6 + a3.r * 0.4); c *= 1.0 - 0.13 * smoothstep(0.52, 0.8, texture2D(uGrime, vec2(P.x * 0.017, P.y * 0.17)).r); diffuseColor.rgb = c; }
   else if (uKind > 1.5) { // kerb, seen from the road
     float y = vGP.y / 0.15; vec3 c = vec3(0.42, 0.41, 0.385) * (l / 0.117) * (0.7 + 0.5 * a3.r); int t = int(vRd.z + 0.5); if (t > 0) c = mix(c, (t == 1 ? vec3(0.62, 0.42, 0.06) : vec3(0.5, 0.05, 0.04)) * (0.8 + 0.4 * a3.r), smoothstep(0.36, 0.5, a3.r * 0.5 + a2.r * 0.6));
     c *= mix(0.42, 1.0, smoothstep(0.0, 0.75, y + (a3.r - 0.5) * 0.7)); float sc = smoothstep(0.62, 0.78, texture2D(uGrime, vec2((P.x + P.y) * 0.21, y * 0.12)).r); c *= 1.0 - 0.6 * sc * smoothstep(1.0, 0.4, y); diffuseColor.rgb = c; }
   else { // pavement: poured slabs with joints
     float s = 1.52; vec2 id = floor(P / s); float h = gh(id), h3 = gh(id + 31.0); vec3 b = vRd.z > 1.5 ? vec3(0.5, 0.485, 0.45) : vRd.z > 0.5 ? vec3(0.53, 0.425, 0.385) : vec3(0.43, 0.42, 0.392); float j = max(gp(P.x, s, 0.0, 0.014, px), gp(P.y, s, 0.0, 0.014, px));
     float tone = 1.0 + ((h - 0.5) * 0.15 + step(0.94, h) * 0.13 - step(h, 0.04) * 0.14) * near; vec3 c = b * (0.55 + 0.45 * l / 0.117) * tone * mix(vec3(1.0), vec3(1.03, 1.0, 0.95), (h3 - 0.5) * near);
-    c *= (0.84 + 0.3 * a1.r) * (0.9 + 0.2 * a2.r); c *= 1.0 - 0.42 * smoothstep(0.54, 0.74, a2.r * 0.55 + a3.r * 0.45); // stains
+    c *= (0.84 + 0.3 * a1.r) * (0.9 + 0.2 * a2.r); c *= 1.0 - 0.2 * smoothstep(0.5, 0.8, a2.r * 0.55 + a3.r * 0.45); // stains
     vec2 f = abs(fract(P / s) - 0.5); c *= 1.0 - 0.12 * smoothstep(0.44, 0.5, max(f.x, f.y)) * near; c *= 1.0 - 0.6 * j; c = mix(c, vec3(0.1, 0.13, 0.05), j * smoothstep(0.5, 0.66, a2.r) * 0.6);
 #ifndef GROUND_LOW
     if (px < 0.03) { vec2 q = P / 0.4, i = floor(q), o = vec2(gh(i), gh(i + 7.0)) * 0.7 + 0.15; float r = 0.01 + 0.014 * gh(i + 3.0), d = length(fract(q) - o) * 0.4; c *= 1.0 - 0.62 * step(0.7, gh(i + 11.0) + 0.25 * (a1.r - 0.5)) * smoothstep(r + px, r, d) * smoothstep(0.03, 0.012, px); } // chewing gum

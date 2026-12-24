@@ -2219,7 +2219,7 @@ import { padLine } from '../game/prompts.js';
           return;
         }
         if (rr < 15) {
-          g.hud.big('BEATEN', 'The racer got to the flag first', false);
+          g.hud.big('MISSION FAILED', 'The racer got to the flag first.', false);
           setTimeout(() => {
             try {
               g.hud.big(null);

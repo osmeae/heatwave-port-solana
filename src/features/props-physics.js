@@ -957,6 +957,7 @@ import { beachY } from '../world/ocean.js';
         'roofbox',
       );
     }
+    HWX.roofObst = HWX.ph.filter((b) => b[1] - b[4] > 3).map((b) => [b[0] - b[3], b[2] - b[5], b[0] + b[3], b[2] + b[5], b[1] - b[4]]); // for features/west/topside.js
     HWX.ph.length = 0;
     SF = SF.slice(0, nSF * 12);
     SG = SG.slice(0, nSF);

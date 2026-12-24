@@ -157,7 +157,14 @@ export class Engine {
     if (this.onQuality) this.onQuality(q); return other;
   }
 
+  // A canvas that gets another size is blank until something is drawn again. So once the game runs a new size is only noted here, and settle() makes it
+  // right before the next picture; until then the browser stretches the old one. (Before, every change of size showed a black frame or two.)
   resize(force) {
+    if (!this.live) return this.fit(force); this.pending = Math.max(this.pending || 0, force ? 2 : 1); this.dirty = true;
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight); this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
+  }
+  settle() { if (this.pending) { const f = this.pending > 1; this.pending = 0; this.fit(f); } }
+  fit(force) {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight), dpr = window.devicePixelRatio || 1, P = this.picture, out = Math.min(dpr, Math.max(P.out, P.pr)), R = this.renderer, key = w + ' ' + h + ' ' + out;
     if (key !== this.canvasSize || force) { // a canvas of another size is a new one: only when it really changes
       const moved = !this.canvasSize.startsWith(w + ' ' + h + ' '); this.canvasSize = key; if (R.getPixelRatio() !== out) R.setPixelRatio(out); R.setSize(w, h, false); this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
@@ -169,6 +176,7 @@ export class Engine {
   }
 
   render(dt) {
+    this.settle();
     gate.px = 2 / (this.camera.projectionMatrix.elements[5] * this.renderH); this.renderer.info.reset(); this.grade.uniforms.get('time').value += dt;
     if (this.ao && this.aoNow !== this.aoWant) { const d = this.aoWant - this.aoNow; this.aoNow += Math.sign(d) * Math.min(Math.abs(d), Math.max(dt, 0.004) * 2.4); this.ao.configuration.intensity = Math.max(this.aoNow, 0.001); this.composer.setAO(this.aoNow > 0.01); }
     if (this.clock) this.clock.begin(this.clockId); this.composer.render(dt); if (this.clock) this.clock.end(); this.dirty = false;

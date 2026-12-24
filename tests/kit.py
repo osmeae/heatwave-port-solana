@@ -117,7 +117,7 @@ async def main():
                         for i in range(0, len(a.args), 2):
                             out, js = a.args[i], a.args[i + 1]; r = await pg.evaluate(wrap(js)); await pg.evaluate('() => run(0.3)')
                             for k in range(a.steps): await pg.evaluate('() => step(1, 1/30, true)')
-                            await pg.screenshot(path=out, timeout=a.timeout * 1000); inf = await pg.evaluate("() => { const i = window.__game.engine.renderer.info; return i.render.calls + ' calls, ' + (i.render.triangles/1e6).toFixed(2) + 'M tris, ' + i.programs.length + ' programs' }")
+                            await pg.screenshot(path=out, timeout=a.timeout * 1000); inf = await pg.evaluate("() => { const i = window.__game.engine.renderer.info; return i.render.calls + ' calls, ' + (i.render.triangles/1e6).toFixed(2) + 'M tris, ' + i.programs.length + ' programs' + ((b) => b.length ? '  BROKEN SHADERS: ' + b.join(' | ') : '')(i.programs.filter((p) => p.program && !window.__game.engine.renderer.getContext().getProgramParameter(p.program, 35714)).map((p) => p.name + ' ' + (window.__game.engine.renderer.getContext().getProgramInfoLog(p.program) || '').slice(0, 160))) }")
                             print(out, inf, '' if r is None else r)
             except Exception as e: print('TEST ERROR:', str(e)[:1500])
             seen = []

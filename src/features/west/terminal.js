@@ -20,7 +20,7 @@ function tube(k, key, a, b, w, y0, y1, c) {
 
 export function* terminal(k, W) {
   const g = k.g, C = W.cells, { x0, x1, z0, z1, gates, gz } = T2, mid = (x0 + x1) / 2, lean = g.engine.q.hwPh || g.engine.qualityName === 'low';
-  slab(k, x0, z0, x1, z1, 'terrazzo', F);
+  slab(k, x0, z0, x1, z1, 'gloss', F);
   // ---------- roof: one long wave, white from below, with bands of light ----------
   const nz = 16, Z = (i) => 98 + (62 * i) / nz, bay = 40;
   for (let i = 0; i < nz; i++) {

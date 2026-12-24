@@ -343,4 +343,4 @@ function buildKestrel(o) {
 // lean = fewer triangles (phones), tex = size of the painted picture (1 = 2048 x 1024)
 export function buildAircraft(id, o = {}) { const big = BIG[id]; return big ? big(o) : id === 'kestrel' ? buildKestrel(o) : buildGull(o); }
 export const BIG = {}; // filled by aircraft-big.js (it needs the tools of this file)
-export { Geo, lin, fuselage, Atlas, R as REGION, sw, px, uvp, seat, foil, clamp, lerp, sst, skin, endCap, flapGeo, wheel, blades, spinner, board, wingMap };
+export { Geo, lin, fuselage, Atlas, R as REGION, sw, px, uvp, seat, foil, clamp, lerp, sst, skin, endCap, flapGeo, wheel, blades, spinner, board, wingMap, tub, bubble };

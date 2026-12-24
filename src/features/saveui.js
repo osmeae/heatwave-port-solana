@@ -22,7 +22,7 @@ claude-share{--claude-color:#fff;--claude-background:rgba(10,0,25,.5);--claude-r
 .sv-ok{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(4px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:5px;font:700 11px/13px Inter,sans-serif;letter-spacing:.04em;text-shadow:0 1px 2px #000;opacity:0;transition:opacity .35s}
 .sv-ok:before{content:"";width:7px;height:7px;border-radius:50%;background:#7fdc8a;box-shadow:0 0 3px #000}
 .touch .sv-ok{bottom:auto;top:max(8px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left))}
-.sv-fade{position:fixed;inset:0;z-index:38;background:#07030d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:opacity .9s;pointer-events:none}
+.sv-fade{position:fixed;inset:0;z-index:38;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:opacity 1s;pointer-events:none;text-shadow:0 2px 18px #000a}
 .sv-fade div{font:italic 400 clamp(30px,6vw,54px)/1.1 Anton,Impact,sans-serif;letter-spacing:.02em}.sv-fade small{font:700 14px Inter,sans-serif;letter-spacing:.12em;opacity:.75}
 .sv-win{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(5,0,14,.66);font:500 14.5px/1.5 Inter,sans-serif;color:#fff}
 .sv-win .in{width:min(520px,100%);max-height:100%;overflow:auto;background:linear-gradient(160deg,#2a1140,#150a26);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:20px 22px;box-shadow:0 18px 60px rgba(0,0,0,.6);box-sizing:border-box}
@@ -144,9 +144,9 @@ HWX.boot.push((g) => {
   S.on('notice', say);
   S.on('offer', (o) => { say(`Your game from ${where(o.doc).replace(/^on /, '')} is here. Open the pause menu to load it.`); if (g.paused) drawPause(); });
   S.on('passive', () => { if (g.paused) drawPause(); });
-  S.on('loaded', ({ doc, note }) => { // a short black moment while the new place is built around the player
+  S.on('loaded', ({ doc, note }) => { // where and when, while the picture fades over (features/curtain.js)
     const s = doc.sum || {}, f = el('div', 'sv-fade', null, el('div', '', S.place(g.player.renderPos.toArray())), el('small', '', `${String(Math.floor(g.sky.hour)).padStart(2, '0')}:${String(Math.floor((g.sky.hour % 1) * 60)).padStart(2, '0')}`));
-    document.body.appendChild(f); setTimeout(() => { f.style.opacity = 0; }, 650); setTimeout(() => f.remove(), 1600);
+    document.body.appendChild(f); setTimeout(() => { f.style.opacity = 0; }, 1300); setTimeout(() => f.remove(), 2400);
     setTimeout(() => { if (note) g.hud.notify(note); }, 1200);
   });
   S.ui = { title: null, pause, sign, codes, older, fresh, close, drawTitle, drawPause };

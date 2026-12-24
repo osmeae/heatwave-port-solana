@@ -143,10 +143,10 @@ export class CityLight {
   update(dt, sky) {
     const play = HWX.g && HWX.g.state === 'play', K = this.u.clK.value; this.work(play ? 3 : 9); this.followSun(sky.sunUp ? sky.sunDir : sky.moonDir, K.z ? 0.7 : 5);
     if (this.bake.ready) this.seen = Math.min(1, this.seen + dt / 1.5); const inside = (HWX.interiors && HWX.interiors.k) || 0; K.x = this.seen * (1 - inside); K.y = this.bake.ready === 2 ? sky.lamps : 0;
-    const s = sky.sunColor, i = sky.sunUp ? sky.sunIntensity / Math.PI / 1.6 : 0, m = sky.mean, n = sky.lamps, U = this.u;
-    { const q = inside * (0.7 + 1.1 * sky.night); U.clIn.value.setRGB(1.1 * q, q, 0.84 * q); } // rooms have lamps of their own
+    const s = sky.sunColor, i = sky.sunUp ? sky.sunIntensity / Math.PI / 1.3 : 0, m = sky.mean, n = sky.lamps, U = this.u;
+    { const q = inside * (0.7 + 1.1 * sky.night); U.clIn.value.setRGB(1.1 * q, q, 0.84 * q); if (HWX.hall > 0.01) { const h = HWX.hall * (0.62 + 0.5 * sky.night); U.clIn.value.r += 1.12 * h; U.clIn.value.g += h; U.clIn.value.b += 0.82 * h; } } // rooms have lamps of their own
     U.clBou.value.setRGB(s.r * i * 0.88, s.g * i * 0.83, s.b * i * 0.75); U.clEnv.value.copy(sky.envBelow);
-    U.clGrd.value.setRGB(m.r * 0.2, m.g * 0.19, m.b * 0.17); U.clWal.value.setRGB(m.r * 0.22 + 0.021 * n, m.g * 0.21 + 0.0155 * n, m.b * 0.2 + 0.0112 * n); // houses in the shade; at night their lit windows
+    { const d = 1 + 0.85 * (1 - n); U.clGrd.value.setRGB(m.r * 0.2 * d, m.g * 0.19 * d, m.b * 0.17 * d); U.clWal.value.setRGB(m.r * 0.22 * d + 0.021 * n, m.g * 0.21 * d + 0.0155 * n, m.b * 0.2 * d + 0.0112 * n); } // houses in the shade; at night their lit windows
   }
   // for the camera's exposure: 1 under the open sky, near 0 in a narrow alley or under a roof
   shade(p) { return p.y > 60 || !this.u.clK.value.z ? 0 : this.bake.shadeAt(p.x, p.y, p.z); }

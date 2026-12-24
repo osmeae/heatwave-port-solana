@@ -39,7 +39,8 @@ export class Kit {
   hits(r, y) { return HWX.ph.slice(this.ph).some((p) => Math.abs(p[1] - p[4] - y) < 0.8 && p[0] + p[3] > r.x0 - 0.3 && p[0] - p[3] < r.x1 + 0.3 && p[2] + p[5] > r.z0 - 0.3 && p[2] - p[5] < r.z1 + 0.3); }
   clear(r, y) { const I = (i, m) => Math.abs(i.y - y) < 0.6 && i.x > r.x0 - m && i.x < r.x1 + m && i.z > r.z0 - m && i.z < r.z1 + m, { items, tanks } = this.P; for (let k = items.length - 1; k >= this.it; k--) if (items[k].type === 'ac' && items[k].roof && I(items[k], 1.2)) items.splice(k, 1); for (let k = tanks.length - 1; k >= this.tk; k--) if (I(tanks[k], 2.2)) tanks.splice(k, 1); }
   // sheet covering: white membrane, grey felt or gravel
-  deck(b, y, R) { const v = R(), k = v < 0.42 ? 'white' : v < 0.7 ? 'concrete' : null; if (k) this.cb.get((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, k).hrect(b.x0 + 0.3, b.z0 + 0.3, b.x1 - 0.3, b.z1 - 0.3, y + 0.06); }
+  deck(b, y, R, hole, tower) { (this.P.decks ||= []).push([b.x0, b.z0, b.x1, b.z1, y, hole || null, tower || '']); const v = R(), // (features/west/topside.js furnishes these roofs later)
+    k = v < 0.42 ? 'white' : v < 0.7 ? 'concrete' : null; if (k) this.cb.get((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, k).hrect(b.x0 + 0.3, b.z0 + 0.3, b.x1 - 0.3, b.z1 - 0.3, y + 0.06); }
   // ducts, pipes, skylights, hatches
   clutter(b, y, n, R) {
     const w = b.x1 - b.x0, d = b.z1 - b.z0; if (w < 8 || d < 8) return;

@@ -24,4 +24,6 @@ export function signs(S) {
   [['HOT DOGS', '#7a1410', '#ffe08a'], ['ICE CREAM', '#f7a6c4', '#6a1238'], ['RING TOSS', '#123a7a', '#fff'], ['LEMONADE', '#ffd23e', '#5a3a00'], ['CHURROS', '#5a2c10', '#ffd9a0'], ['BALLOON DARTS', '#0f6a4a', '#fff'], ['POPCORN', '#c4161c', '#fff'], ['LUCKY DUCKS', '#0e8aa8', '#ffe45a']].forEach(([t, bg, fg], i) => S.text('st' + i, t, 240, 58, { bg, fg, ...AN, size: 42 }));
   for (let i = 1; i <= 10; i++) S.text('pit' + i, String(i), 48, 48, { bg: '#c81f1a', size: 34 });
   [['HEATWAVE ENERGY', '#0c0c10', '#ff4fa0'], ['TORO TYRES', '#f2b90c', '#17130a'], ['PALMETTO OIL', '#0f5a3a', '#fff'], ['COSTA COLA', '#b01218', '#fff'], ['BAHIA AIR', '#0e7f8c', '#fff'], ['VIPER TOOLS', '#e7e5df', '#c81f1a'], ['RADIO SOL 98.5', '#3a1a66', '#ffcf4a'], ['SOLANA EXOTICS', '#0d0e12', '#ffcf4a']].forEach(([t, bg, fg], i) => S.text('ad' + i, t, 400, 58, { bg, fg, ...AN, size: 44, skew: 0.12 }));
+  S.text('STORE', 'MERCADO  FRESCO', 700, 80, { bg: '#b8231a', fg: '#fff', ...AN, size: 62 });
+  S.text('ship', 'EL  CORSARIO', 420, 88, { bg: '#2a0d06', fg: '#ffcf4a', ...AN, size: 66 }); S.text('swing', 'WAVE  SWINGER', 420, 88, { bg: '#0a2a4a', fg: '#ffe9b0', ...AN, size: 62 });
 }

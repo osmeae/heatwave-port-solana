@@ -156,7 +156,7 @@ export class Sky {
     const mi = 0.13 * moon * smooth(0.55, 0.95, night); for (const l of this.csm.lights) if (this.sunUp) { l.color.copy(this.sunColor); l.intensity = Math.max(I, 1e-4); } else { l.color.setRGB(0.6, 0.74, 1); l.intensity = Math.max(mi, 1e-4); }
 
     // eye: more open in narrow streets and in the shade of buildings, as every camera does; quick to close, slow to open, never nervous
-    const open = this.openAt ? this.openAt(cam) : 1, shade = this.shadeAt ? this.shadeAt(cam) : 0, want = 1 + (0.3 * (1 - smooth(0.08, 0.6, open)) + 0.36 * shade * smooth(1, 5, I)) * (1 - night); this.adapt = force ? want : this.adapt + (want - this.adapt) * (1 - Math.exp(-dt / (want < this.adapt ? 0.7 : 2.4)));
+    const open = this.openAt ? this.openAt(cam) : 1, shade = this.shadeAt ? this.shadeAt(cam) : 0, want = 1 + (0.42 * (1 - smooth(0.08, 0.6, open)) + 0.52 * shade * smooth(1, 5, I)) * (1 - night); this.adapt = force ? want : this.adapt + (want - this.adapt) * (1 - Math.exp(-dt / (want < this.adapt ? 0.7 : 1.7)));
     this.exposure = exposure(elev, wet) * this.adapt; const L = this.engine.bloom && this.engine.bloom.luminanceMaterial; if (L) { L.threshold = 0.9 / this.exposure; L.smoothing = 0.27 / this.exposure; }
 
     this.envTimer -= dt; const key = Math.round(h * 20) + Math.round(wet * 8) * 1000;

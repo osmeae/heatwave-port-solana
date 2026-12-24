@@ -10,6 +10,7 @@ import { carKit, wheelKit, steeringKit, WHEEL } from './carkit.js';
 import { makeCarMaterials } from './carpaint.js';
 import { CarFx } from './carfx.js';
 import { CarMirror } from './carmirror.js';
+import { cutDented } from './cardoors.js';
 
 const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _r = new THREE.Matrix4(), _s = new THREE.Matrix4(), FADE_MS = 260, TILT = 0.347;
 const INST = [['iA', 4], ['iB', 4], ['iC', 4], ['iD', 4], ['iE', 4]];
@@ -37,6 +38,7 @@ export class CarFleet extends FarCars {
 
   // shadow shape of a kind of car: the far model, drawn in a little so that a car never throws specks of shadow on its own skin
   of(v) { if (!v.model.fleet) return super.of(v); const K = v.model.kit; let r = this.recs.get(K); if (r) return r.ready ? r : null; this.recs.set(K, (r = { ready: false, kit: K, far: [], sh: [], ball: Math.hypot(K.T.L, K.T.W) / 2 })); this.shape(r); return r; }
+  part(o) { let r = this.recs.get(o); if (!r) { this.recs.set(o, (r = { ready: false, kit: o, far: [], sh: [], ball: 4 })); this.shape(r); } return r; } // shadow of a part that turns by itself (turret, gun)
   shape(r) {
     const S = r.kit.far, n = S.n, P = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) P[i] = S.P[i] - S.N[i] * 0.028;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(S.I), 1)); try { r.shad = lodChain(g, [0.09, 0.22], { minTris: 60 }); } catch { r.shad = [{ geo: g, error: 0 }]; } r.shad[0].error = 0.03; r.ready = true;
@@ -54,16 +56,29 @@ export class CarFleet extends FarCars {
     G.hwSkip = v.hwGone = !see || lod === 2; const body = M.dentMesh; if (body) body.visible = false; if (!see) { F.lod = lod; F.old = -1; F.tick = -9; return true; }
     if (lod !== F.lod) { F.old = F.tick === this.tick - 1 && d < 90 ? F.lod : -1; F.lod = lod; F.t = this.now; } F.tick = this.tick; let k = F.old < 0 ? 1 : (this.now - F.t) / FADE_MS; if (k >= 1) { k = 1; F.old = -1; }
     this.st[lod === 0 ? 'near' : lod === 1 ? 'mid' : 'far']++; const p = M.paint.refresh();
-    if (lod === 0 && dent && body) { this.crinkle(v, dent, body); this.own(body, p); this.wheels(v, K, 0, 1, p); } else { this.body(v, K, lod, k, p); if (F.old >= 0) this.body(v, K, F.old, -k, p); }
+    const open = lod === 0 && v.doors && v.doors.on && v.doors.cut; if (v.doors && v.doors.own && !open) this.forgetDoors(v);
+    if (open) { if (dent && body) this.crinkle(v, dent, body); this.opened(v, K, p, dent && body ? dent : null, body); if (F.old >= 0) this.body(v, K, F.old, -k, p); }
+    else if (lod === 0 && dent && body) { this.crinkle(v, dent, body); this.own(body, p); this.wheels(v, K, 0, 1, p); } else { this.body(v, K, lod, k, p); if (F.old >= 0) this.body(v, K, F.old, -k, p); }
     if (d < 150) this.fx.shade(v, (v.grounded === false && !v.kinematic ? 0.25 : 1) * (0.9 - 0.16 * this.sun) * Math.min(1, (150 - d) / 40), d); return true;
   }
-  body(v, K, lod, k, p) { this.set(K.type + lod, K.lods[lod], [26, 44, 90][lod], ['near', 'middle', 'far'][lod]).put(v.group.matrixWorld.elements, p.a, p.b, this.C, this.D, k, p.plate, p.wear, this.lit); if (lod < 2) this.wheels(v, K, lod, k, p); }
+  // a car with an open door: the body without its front doors, and the two doors where they are now (cardoors.js)
+  opened(v, K, p, dent, body) {
+    const O = v.doors; let C = O.cut, key = K.type; if (dent) { if (!O.own || O.sum !== dent.sum) { this.forgetDoors(v); O.own = cutDented(K, body.geometry); O.sum = dent.sum; O.key = 'dent' + (this.uid = (this.uid || 0) + 1); } if (O.own) { C = O.own; key = O.key; } }
+    const put = (n, geo, e) => this.set(key + n, geo, dent ? 1 : 8, 'near').put(e, p.a, p.b, this.C, this.D, 1, p.plate, p.wear, this.lit), W = v.group.matrixWorld; put('open', C.rest, W.elements); for (const s of [1, -1]) put(s > 0 ? 'doorL' : 'doorR', C[s], _w.multiplyMatrices(W, O.matrix(s, _m)).elements); this.wheels(v, K, 0, 1, p);
+  }
+  forgetDoors(v) { const O = v.doors; if (!O.own) return; for (const n of ['open', 'doorL', 'doorR']) { const b = this.sets.get(O.key + n); if (b) { b.mesh.removeFromParent(); b.geo.dispose(); b.mesh.dispose(); this.sets.delete(O.key + n); } } O.own = null; }
+  body(v, K, lod, k, p) { if (K.tank) return this.tank(v, K, lod, k, p); this.set(K.type + lod, K.lods[lod], [26, 44, 90][lod], ['near', 'middle', 'far'][lod]).put(v.group.matrixWorld.elements, p.a, p.b, this.C, this.D, k, p.plate, p.wear, this.lit); if (lod < 2) this.wheels(v, K, lod, k, p); }
 
+  // hull, turret and gun; close up also every wheel and every link of the tracks (tankmodel.js)
+  tank(v, K, lod, k, p) {
+    const t = K.tank, put = (key, geo, cap, M) => this.set(key, geo, cap, 'tanks').put(M.elements, p.a, p.b, this.C, this.D, k, 0, p.wear, this.lit), S = v.turret.place(); put('tank' + lod, K.lods[lod], 16, v.group.matrixWorld); put('turret' + lod, t.turret[lod], 16, S.T); put('gun' + lod, t.gun[lod], 16, S.G);
+    if (lod === 0 && !t.lean) S.gear((n, M) => put('t' + n, t[n], n === 'link' ? 1500 : 160, M));
+  }
   wheels(v, K, lod, k, p) {
     const R = wheelKit(K.rim), A = this.rimA, c = K.rimColor, e = v.group.matrixWorld; A[0] = c.r; A[1] = c.g; A[2] = c.b; A[3] = 0.95; this.rimB[3] = p.b[3] * 0.7; const slow = 9, fast = 13;
     for (let i = 0; i < v.wheels.length; i++) {
       const w = v.wheels[i], g = w.pivot; g.updateMatrix(); _m.multiplyMatrices(e, g.matrix); const s = w.flip ? -1 : 1, q = w.r / WHEEL.r, x = K.inset - 0.14; _r.makeRotationX(w.spin.rotation.x); _s.makeScale(K.tyre / WHEEL.w, q, q); if (s < 0) { _w.makeRotationY(Math.PI); _r.makeRotationX(-w.spin.rotation.x); _w.multiply(_r); } else _w.copy(_r); _w.multiply(_s); _w.elements[12] = -s * x; _m.multiply(_w);
-      const turn = lod ? 0 : Math.abs(v.kinematic ? v.kinSpeed || 0 : v.dyn ? v.dyn.spin[i] : v.speed) , f = lod || k !== 1 ? 0 : Math.min(1, Math.max(0, (turn - slow) / (fast - slow))), E = _m.elements, put = (n, fade) => this.set('w' + K.rim + n, R[n], n === 1 ? 170 : 90, 'wheels').put(E, A, this.rimB, this.rimC, this.zero, fade, 0, p.wear, 0);
+      const turn = lod ? 0 : Math.abs(v.kinematic ? v.kinSpeed || 0 : v.dyn ? v.dyn.spin[w.of ?? i] : v.speed) , f = lod || k !== 1 ? 0 : Math.min(1, Math.max(0, (turn - slow) / (fast - slow))), E = _m.elements, put = (n, fade) => this.set('w' + K.rim + n, R[n], n === 1 ? 170 : 90, 'wheels').put(E, A, this.rimB, this.rimC, this.zero, fade, 0, p.wear, 0);
       if (lod) put(1, k); else if (f <= 0) put(0, k); else if (f >= 1) put(2, 1); else { put(2, f); put(0, -f); }
     }
     if (lod === 0 && K.wheelPos) { const t = (v.steerS || v.kinSteer || 0) * 1.8; _m.makeRotationX(TILT); _r.makeRotationZ(t); _m.multiply(_r); _m.setPosition(K.wheelPos[0], K.wheelPos[1], K.wheelPos[2]); _w.multiplyMatrices(e, _m); this.set('steer', steeringKit(), 26, 'steering wheels').put(_w.elements, A, this.rimC, this.rimC, this.zero, k, 0, p.wear, 0); }

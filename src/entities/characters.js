@@ -366,6 +366,7 @@ export class Character {
     // nobody sees this person: the clock runs on, the pose waits (somebody behind the camera may still throw a shadow, so a few times a second it is refreshed)
     const R = this.root; if (!this.isPlayer && !this.blend && (!R.visible || (R.hwHide && (this.skipT += dt) < (this.hwD < 30 ? 0.12 : 9)))) return; this.skipT = 0;
     if (this.drive && this.drive.F) this.poseSeat(dt); else this.poseBody(dt);
+    if (this.after) this.after(dt); // something in the hands (game/army.js)
     R.hwOld = true; // core/view.js brings the bones up to date before drawing
     if (this.blend) { this.root.updateMatrixWorld(true); this.applyBlend(dt); }
   }
@@ -454,8 +455,8 @@ export class Character {
 
   // eyes first, then the head, a little of the chest
   applyLook(dt, near) {
-    let w = 0; if (this.look) { const P = this.root.position, x = this.look.x - P.x, z = this.look.z - P.z, y = this.look.y - (P.y + 1.62 * this.size), a = angWrap(Math.atan2(x, z) - this.heading), far = Math.hypot(x, z); if (Math.abs(a) < 2.0) { w = 1; this.wantY = clamp(a, -1.35, 1.35); this.wantP = clamp(Math.atan2(y, Math.max(far, 0.3)), -0.45, 0.4); } }
-    this.lookW = damp(this.lookW, w, 5, dt); if (this.lookW < 0.01) return; const k = this.lookW; this.ly = damp(this.ly, this.wantY || 0, 9, dt); this.lp = damp(this.lp, this.wantP || 0, 9, dt); const y = this.ly * k * (1 - 0.35 * this.runW) * (1 - this.aimW), p = -this.lp * k; if (Math.abs(y) > 0.003) { turn(J.spine2, 0, 1, 0, y * 0.16); turn(J.neck, 0, 1, 0, y * 0.3); turn(J.head, 0, 1, 0, y * 0.38); } if (Math.abs(p) > 0.003) { const a = this.ly * 0.7, c = Math.cos(a), s = Math.sin(a); turn(J.neck, c, 0, -s, p * 0.35); turn(J.head, c, 0, -s, p * 0.5); } void near;
+    const calm = 1 - Math.min(1, this.moveSpeed / 0.9), lim = 0.72 + 0.5 * calm, drop = 1.15 + 0.6 * calm; /* standing: over the shoulder; walking: hardly more than the eyes can reach, and whatever lies behind is let go */ let w = 0; if (this.look) { const P = this.root.position, x = this.look.x - P.x, z = this.look.z - P.z, y = this.look.y - (P.y + 1.62 * this.size), a = angWrap(Math.atan2(x, z) - this.heading), far = Math.hypot(x, z); if (Math.abs(a) < drop) { w = 1 - 0.8 * Math.max(0, (Math.abs(a) - lim) / (drop - lim)) * (1 - calm); this.wantY = clamp(a, -lim, lim); this.wantP = clamp(Math.atan2(y, Math.max(far, 0.3)), -0.45, 0.4); } }
+    this.lookW = damp(this.lookW, w, w > this.lookW ? 4 : 6, dt); if (this.lookW < 0.01) return; const k = this.lookW; this.ly = damp(this.ly, clamp(this.wantY || 0, -lim, lim), 8, dt); this.lp = damp(this.lp, this.wantP || 0, 9, dt); const y = this.ly * k * (1 - 0.35 * this.runW) * (1 - this.aimW), p = -this.lp * k; if (Math.abs(y) > 0.003) { turn(J.spine2, 0, 1, 0, y * 0.16); turn(J.neck, 0, 1, 0, y * 0.3); turn(J.head, 0, 1, 0, y * 0.38); } if (Math.abs(p) > 0.003) { const a = this.ly * 0.7, c = Math.cos(a), s = Math.sin(a); turn(J.neck, c, 0, -s, p * 0.35); turn(J.head, c, 0, -s, p * 0.5); } void near;
   }
 
   // a world point in this person's space

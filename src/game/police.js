@@ -28,7 +28,7 @@ const RESPONSE = [
   { cars: 3, wait: [3, 11], guns: 2, near: 6, foot: 6, hurt: 8 },
   { cars: 4, wait: [2.5, 9], guns: 3, near: 9, foot: 7, hurt: 11, heli: 1, block: 1 },
   { cars: 5, wait: [2, 7], guns: 4, near: 11, foot: 8, hurt: 14, heli: 1, block: 1, truck: 1 },
-  { cars: 6, wait: [1.5, 5], guns: 5, near: 13, foot: 9, hurt: 17, heli: 1, block: 2, truck: 1 },
+  { cars: 8, wait: [1.2, 3.4], guns: 7, near: 14, foot: 13, hurt: 27, heli: 1, block: 2, truck: 1 }, // the army is there as well, see army.js
 ];
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const _p = new THREE.Vector3(), _q = new THREE.Vector3();
@@ -161,10 +161,10 @@ export class Police {
     for (const c of C) {
       const at = _p.set(c.x, 0, c.z);
       if (T.hwSeen(c.x, c.z, 1.3) || g.vehicles.list.some((v) => !v.stowed && v.group.position.distanceToSquared(at) < 90) || this.units.some((u) => u.v.group.position.distanceToSquared(at) < 1600) || this.turnsBack(c, ref)) continue;
-      const truck = R.truck && this.swatOk && this.units.filter((u) => u.swat && !u.v.dead).length < (this.wanted > 4 ? 3 : 2) && Math.random() < 0.6;
-      const v = g.vehicles.spawn(truck ? 'swat' : 'police', c.x, 0.05, c.z, c.yaw, truck ? { paint: '#16191e' } : {});
+      const army = HWX.army && HWX.army.pick(), truck = !army && R.truck && this.swatOk && this.units.filter((u) => u.swat && !u.v.dead).length < (this.wanted > 4 ? 3 : 2) && Math.random() < 0.6;
+      const v = g.vehicles.spawn(army || (truck ? 'swat' : 'police'), c.x, army ? 0.3 : 0.05, c.z, c.yaw, truck ? { paint: '#16191e' } : {});
       v.isPolice = true; v.police = true; v.siren = true;
-      const u = this.makeUnit(v); u.d0 = Math.hypot(c.x - ref.x, c.z - ref.z); u.swat = truck ? 1 : 0; if (truck) v.health = 1800;
+      const u = this.makeUnit(v); u.d0 = Math.hypot(c.x - ref.x, c.z - ref.z); u.swat = truck ? 1 : 0; if (truck) v.health = 1800; if (army) HWX.army.unit(u, army);
       v.body.setLinvel({ x: Math.sin(c.yaw) * 9, y: 0, z: Math.cos(c.yaw) * 9 }, true); // already rolling
       return u;
     }
@@ -190,7 +190,7 @@ export class Police {
     cop.brain = (dt) => this.copBrain(cop, dt);
     cop.onDeath = (from) => { if (from === g.player) this.crime('killcop', cop.pos, cop); g.weapons.dropGun(cop); };
     cop.onHurt = (from) => { if (from === g.player) this.crime('assaultcop', cop.pos, cop); };
-    cop.onRemove = () => { g.weapons.dropGun(cop); const j = this.cops.indexOf(cop); if (j >= 0) this.cops.splice(j, 1); };
+    cop.onRemove = () => { if (cop.duty) HWX.army.fell(cop); g.weapons.dropGun(cop); const j = this.cops.indexOf(cop); if (j >= 0) this.cops.splice(j, 1); };
     return cop;
   }
   copBrain(cop, dt) { this.officers.brain(cop, dt); }
@@ -199,14 +199,14 @@ export class Police {
   async deployCops(u) {
     if (u.deployed) return;
     u.deployed = true; u.outN = 0; u.aboard = 0;
-    const g = this.g, names = u.swat || (this.wanted >= 4 && this.swatOk) ? SWAT : this.lean ? COPS.slice(1) : COPS, n = u.crew;
+    const g = this.g, names = u.army && this.swatOk ? HWX.army.NAMES : u.swat || (this.wanted >= 4 && this.swatOk) ? SWAT : this.lean ? COPS.slice(1) : COPS, n = u.crew;
     for (let i = 0; i < n; i++) {
       const c = await g.lib.spawn(names[Math.floor(this.r() * names.length)]);
       if (!this.units.includes(u) || this.wanted === 0) { c.dispose2(); if (!u.outN && !this.exits.some((q) => q.o.unit === u)) u.deployed = false; return; }
       this.patrol.unseat(u.v);
-      const cop = this.officer(c, u), k = i ? -1 : 1; cop.door = k; cop.heading = u.v.yaw();
+      const cop = this.officer(c, u), k = i % 2 ? -1 : 1; if (u.army) { cop.soldier = 1; cop.health = 170; HWX.army.uniform(c); } cop.door = k; cop.heading = u.v.yaw();
       seat(c, u.v, k);
-      this.exits.push({ o: cop, v: u.v, s: k, t: 0.45 + i * 0.3 });
+      this.exits.push({ o: cop, v: u.v, s: k, t: 0.45 + i * (n > 2 ? 0.55 : 0.3) });
     }
   }
 
@@ -225,14 +225,14 @@ export class Police {
     return me;
   }
   keepDistance(u, pos, dist, want) {
-    const p = this.g.player;
+    const p = this.g.player; if (u.tank && !u.leave) return u.los && dist < 46 ? 0 : Math.min(want, 15); // stays back and shoots
     if (u.leave || !this.seen || p.state !== 'car' || dist > 28) return want;
     const v = this.pace(_p), me = this.body(), dx = me.x - pos.x, dz = me.z - pos.z, d = Math.hypot(dx, dz) || 1, along = Math.max(0, (v.x * dx + v.z * dz) / d);
     return Math.min(want, this.wanted === 1 ? Math.max(0, along + (d - 9) * 0.6) : along + this.response.near);
   }
   // time to get out of the car?
   mayGetOut(u, dist, spd, want) {
-    if (u.leave || Math.abs(spd) > 2.5 || this.cops.filter((c) => c.alive).length + this.exits.length + u.crew > this.response.foot) return false;
+    if (u.leave || u.tank || Math.abs(spd) > 2.5 || this.cops.filter((c) => c.alive && !c.duty).length + this.exits.length + u.crew > this.response.foot) return false;
     const p = this.g.player;
     if (!this.seen) { // look around on foot where somebody on foot was last seen, or a car left the road
       const k = this.search.key; if (u.footK === k || !u.first || !u.walk || this.searchT > 80 || !(u.parked || dist < 26 || (dist < (this.ways.beach(this.lastKnown) ? 240 : 90) && u.stucks >= 2))) return false;
@@ -449,7 +449,7 @@ export class Police {
       let d = c.pos.distanceTo(me); if (c.state !== 'down') this.closest = Math.min(this.closest, d);
       if (this.wanted && !this.seen) d = Math.min(d, flat(c.pos, this.lastKnown)); // they search where they think you are
       // whoever is sent on foot because no road leads closer is not called back for being far away
-      const far = c.beat ? 145 : this.wanted ? (c.first || (d > 130 && c.unit && this.nearest(c.unit)) ? 400 : 130) : 48; if (d > far && !this.inView(c.pos)) { if (c.unit && !c.beat) this.officers.aboard(c, true); else this.g.peds.removePed(c); }
+      const far = c.duty ? 560 : c.beat ? 145 : this.wanted ? (c.first || (d > 130 && c.unit && this.nearest(c.unit)) ? 400 : 130) : 48; if (d > far && !this.inView(c.pos)) { if (c.unit && !c.beat) this.officers.aboard(c, true); else this.g.peds.removePed(c); }
     }
   }
   // pointing a gun at an officer who can see it
@@ -526,7 +526,8 @@ export class Police {
       const u = was.unit; if (!u.deployed && u.crew > 0 && !u.v.dead) for (const s of [1, -1].slice(0, u.crew)) { const D = v.doorWorld(s); this.spawnOfficer(D.x + (s > 0 ? 0.4 : 0), D.z, v.yaw()).catch(() => {}); }
       u.crew = 0; v.siren = false;
     }
-    if (!v.isPolice && !v.mission && !v.hwMine && !v.hwL) { const r = this.crime(was.driver ? 'carjack' : 'cartheft', v.group.position, v); if (r && was.driver && !r.done) this.law.victimCalls(r); }
+    if (v.army && !v.hwMine) HWX.army.theft(v.T.tank ? 'tank' : v.type === 'mtruck' ? 'lorry' : 'vehicle');
+    else if (!v.isPolice && !v.mission && !v.hwMine && !v.hwL) { const r = this.crime(was.driver ? 'carjack' : 'cartheft', v.group.position, v); if (r && was.driver && !r.done) this.law.victimCalls(r); }
     v.hwMine = true;
   }
 
@@ -544,6 +545,7 @@ export class Police {
         this.units.includes(o.unit)
       ) {
         let g = n.gripPoints();
+        if (r.t < 0.34 && !r.door) r.door = n.door(r.s < 0 ? -1 : 1, 1.4) || 1; // the doors swing open, then they step out
         if (r.s < 0) {
           let Y = (n.model.seatY ?? 0.5) + 0.11,
             Z = (n.model.seatZ ?? 0) + 0.22,

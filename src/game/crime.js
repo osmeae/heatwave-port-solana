@@ -38,6 +38,8 @@ export const CRIMES = {
   ramcop: { label: 'Ramming a police car', heat: 12, see: 90, cop: 1, min: 1, gap: 5, more: 4, moreMax: 8, fine: 400 },
   aimcop: { label: 'Pointing a gun at an officer', heat: 14, see: 60, cop: 1, min: 1, gap: 9, violent: 1, fine: 400 },
   assaultcop: { label: 'Attacking an officer', heat: 32, see: 90, cop: 1, min: 2, violent: 1, fine: 900 },
+  armytheft: { label: 'Stealing from the army', heat: 90, see: 200, cop: 1, min: 5, fine: 9000 },
+  trespass: { label: 'Breaking into an army base', heat: 40, see: 200, cop: 1, min: 3, fine: 2500 },
   killcop: { label: 'Killing an officer', heat: 80, see: 120, hear: 30, cop: 1, min: 3, violent: 1, kill: 1, fine: 3000 },
 };
 const HOW = {
@@ -128,9 +130,9 @@ export class Law {
   warm(h) { this.heat = Math.min(HEAT_MAX, this.heat + h); if (starsFor(this.heat) > this.P.wanted && this.P.wanted) this.P.raise(starsFor(this.heat)); }
 
   // a job makes you wanted, whatever anyone saw
-  force(n) {
+  force(n, why = 'mission') {
     n = clamp(Math.round(n), 1, 5); const P = this.P;
-    this.heat = Math.max(this.heat, STARS_AT[n]); this.charges.push({ kind: 'mission', fine: 150 * n });
+    this.heat = Math.max(this.heat, STARS_AT[n]); this.charges.push({ kind: why, fine: CRIMES[why] ? CRIMES[why].fine : 150 * n });
     P.search.told(P.body(), this.suspect(), P.pace(_a)); P.raise(n); P.search.sight();
   }
 

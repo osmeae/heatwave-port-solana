@@ -330,15 +330,22 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       return;
     }
     if (on && !uwPlane) {
-      let g = new THREE.PlaneGeometry(700, 700, 1, 1);
-      g.rotateX(Math.PI / 2);
+      // the surface from below, and a dark wall all round far outside the view: the bright sky under the horizon would shine through the glow otherwise
+      let g = new THREE.BufferGeometry();
+      const q = [], R = 340, n = 24;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, x = Math.cos(a) * R, z = Math.sin(a) * R, X = Math.cos(b) * R, Z = Math.sin(b) * R;
+        q.push(0, 0, 0, x, 0, z, X, 0, Z, x, 0, z, x, -60, z, X, 0, Z, X, 0, Z, x, -60, z, X, -60, Z);
+      }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3));
       uwPlane = new THREE.Mesh(
         g,
         new THREE.MeshBasicMaterial({
           color: 2054758,
           transparent: true,
-          opacity: 0.9,
+          opacity: 1,
           depthWrite: false,
+          side: THREE.DoubleSide,
           fog: false,
         }),
       );
@@ -347,8 +354,18 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       G.engine.scene.add(uwPlane);
       uwDiv = document.createElement('div');
       uwDiv.style.cssText =
-        'position:fixed;inset:0;pointer-events:none;z-index:5;display:none;background:radial-gradient(ellipse at 50% 30%,rgba(40,150,150,.38),rgba(4,46,60,.78));';
+        'position:fixed;inset:0;pointer-events:none;z-index:5;display:none;background:radial-gradient(ellipse at 50% 30%,rgba(40,150,150,0),rgba(2,26,36,.5));';
       document.body.appendChild(uwDiv);
+    }
+    const F = G.engine.fog && G.engine.fog.uniforms; // the water itself is drawn by world/fog.js
+    if (F) {
+      const L = clamp(G.sky.lum ?? 1, 0.03, 1);
+      F.get('uWater').value = on ? 1 : 0;
+      if (on) {
+        F.get('uWaterY').value = surfaceY(cam.x, cam.z);
+        F.get('uWaterT').value = S.clock || performance.now() / 1000;
+        F.get('uWaterCol').value.setRGB(0.05 * L, 0.5 * L, 0.6 * L);
+      }
     }
     if (uwPlane) {
       uwPlane.visible = on;
@@ -599,17 +616,17 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     }
     let under = S.dep > 0.45;
     S.sprint = S.sprintKey && S.mag > 0.3 && S.stam > 0.03;
-    let vmax = under ? (S.sprint ? 2.1 : 1.35) : S.sprint ? 2.75 : 1.55,
+    let vmax = under ? (S.sprint ? 3.7 : 2.3) : S.sprint ? 3.9 : 2.1,
       tx = S.ix * vmax,
       tz = S.iz * vmax,
       cur = Math.hypot(S.vel.x, S.vel.z),
-      k = Math.hypot(tx, tz) > cur ? (S.sprint ? 2.3 : 1.8) : 1.1;
+      k = Math.hypot(tx, tz) > cur ? (S.sprint ? 3 : 2.6) : 1.3;
     S.vel.x = damp(S.vel.x, tx, k, dt);
     S.vel.z = damp(S.vel.z, tz, k, dt);
     let sp = Math.hypot(S.vel.x, S.vel.z);
     let y0 = p.heading;
     if (sp > 0.25) {
-      p.heading = angDamp(p.heading, Math.atan2(S.vel.x, S.vel.z), sp > 1.8 ? 2.4 : 3.4, dt);
+      p.heading = angDamp(p.heading, Math.atan2(S.vel.x, S.vel.z), sp > 1.8 ? 3.6 : 4.4, dt);
     } else {
       if (S.mag < 0.05 && S.dep < 0.3) {
         p.heading = angDamp(p.heading, S.camYaw ?? p.heading, 0.6, dt);
@@ -622,11 +639,14 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       snd('splash', _c.set(b.x, sy, b.z), 0.5);
       ring(b.x, b.z, 0.3, 1.6, 1.1, 0.4);
     }
-    if (S.downKey) {
-      S.dive += 1.5 * dt;
+    const steer = under && S.mag > 0.3 && S.fwd > 0.3 && !S.downKey && !S.upKey && S.air > 0; // under water you swim where you look
+    if (steer) {
+      S.dive -= S.look * vmax * 1.05 * dt;
+    } else if (S.downKey) {
+      S.dive += 2.2 * dt;
     } else {
       if (S.upKey) {
-        S.dive -= 2.6 * dt;
+        S.dive -= 3 * dt;
       } else {
         if (S.dive > 0) {
           S.dive -= (S.dive > 2 ? 0.45 : 0.75) * dt;
@@ -636,7 +656,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     if (S.air <= 0 && !S.downKey) {
       S.dive -= 1.4 * dt;
     }
-    S.dive = clamp(S.dive, 0, Math.max(0, Math.min(7, sy - bed - 1.05)));
+    S.dive = clamp(S.dive, 0, Math.max(0, Math.min(14, sy - bed - 0.95)));
     let sw = smooth(0.25, 1.1, sp),
       tcy = sy - 0.04 - 0.1 * (1 - sw) * (1 - smooth(0.1, 0.6, S.dive)) - S.dive,
       a = 8 * (tcy - S.cy) - 4.5 * S.vy - 0.4 * S.vy * Math.abs(S.vy);
@@ -667,9 +687,9 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       S.push = Math.max(0, S.push - dt * 2);
     }
     p.realSpeed = rs;
-    let nx = Math.min(b.x + m.x, Math.max(b.x, 1400)),
+    let nx = clamp(b.x + m.x, Math.min(b.x, -3200), Math.max(b.x, 2400)),
       ny = b.y + m.y,
-      nz = clamp(b.z + m.z, Math.min(b.z, -1400), Math.max(b.z, 1400));
+      nz = clamp(b.z + m.z, Math.min(b.z, -2400), Math.max(b.z, 2400));
     p.body.setNextKinematicTranslation({
       x: nx,
       y: ny,
@@ -1255,6 +1275,9 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     S.ix = u * f;
     S.iz = d * f;
     S.mag = f;
+    S.fwd = ax.y;
+    const lk = cam.forwardVec(_c).y + 0.17; // the camera looks down a little by itself
+    S.look = Math.abs(lk) < 0.09 ? 0 : clamp(lk - 0.09 * Math.sign(lk), -0.85, 0.85);
     S.camYaw = a;
     S.sprintKey = inp.down('shift') || inp.down('sprint');
     S.downKey = inp.down('c') || inp.down('dive');

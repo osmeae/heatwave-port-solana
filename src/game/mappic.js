@@ -1,7 +1,8 @@
 // The picture under the maps: the whole country seen from above, painted once in square pieces and kept while it is needed.
 // Two sizes: 0.6 pixels per metre for the overview, 2.4 for the small map and for looking closely. Everything comes from the layout of the world
 // (streets, footprints and heights of buildings, trees, pools, sea bed), nothing is loaded. One piece costs a few milliseconds.
-import { MAP, WEST, districtOf } from '../world/citygen.js';
+import { MAP, WEST, BASE, LANE, districtOf } from '../world/citygen.js';
+import * as FT from '../world/fort.js';
 import { bed } from '../world/shore.js';
 import { BRIDGE } from '../world/farmap.js';
 import { T2, TRACK, FUN, LOT2, EXOTIC, PADDOCK, STALLS, trackPath } from '../world/isle.js';
@@ -50,15 +51,26 @@ export class MapPicture {
     { const h = HWX.west && HWX.west.hq; if (h) { R(-124, 206, -30, 264, '#7f8492'); R(h.x0 + 2, h.z0 + 2, h.x1 + 2.5, h.z1 + 2.5, 'rgba(16,18,34,.3)'); R(h.x0, h.z0, h.x1, h.z1, '#3f66b8'); disc(h.x1 - 13, (h.z0 + h.z1) / 2, 7, '#f0c23c'); disc(h.x1 - 13, (h.z0 + h.z1) / 2, 5.6, '#4a4e59'); } }
     this.above({ R, disc, line, vis, fine }); return c;
   }
+  // Fort Brava
+  fort({ R, disc, line, fine }) {
+    const F = FT.FORT, S = FT.STRIP, A = FT.APRON, con = '#a5a8ae', road = '#626774', box = (x0, z0, x1, z1, c) => { R(x0 + 2, z0 + 2, x1 + 2.5, z1 + 2.5, 'rgba(16,18,34,.3)'); R(x0, z0, x1, z1, c); }; R(BASE.x0, BASE.z0, BASE.x1, BASE.z1, '#7d8f5c'); R(LANE.x0, LANE.z0, LANE.x1, LANE.z1, '#74a060');
+    R(A.x0, A.z0, A.x1, A.z1, con); R(S.x0, S.z - S.w / 2, S.x1, S.z + S.w / 2, '#4a4e59'); for (const x of FT.LINKS) R(x - 10, S.z + S.w / 2, x + 10, A.z0, '#4a4e59'); for (let x = S.x0 + 34; x < S.x1 - 34; x += 44) R(x, S.z - 0.8, x + 26, S.z + 0.8, '#f2f2ee');
+    R(FT.ROADS.x[2], FT.ROADS.main - 5, -813, FT.ROADS.main + 5, road); R(-823, FT.ROADS.main, -813, -86, road); R(FT.ROADS.x[2], FT.ROADS.mid - 5, FT.ROADS.x[0], FT.ROADS.mid + 5, road); for (const x of FT.ROADS.x) R(x - 5, A.z1, x + 5, FT.ROADS.main, road);
+    const P = FT.PARADE; R(P.x0, P.z0, P.x1, P.z1, road); R(FT.POOL.x0, FT.POOL.z0, FT.POOL.x1, FT.POOL.z1, con); R(FT.PARK.x0, FT.PARK.z0, FT.PARK.x1, FT.PARK.z1, con); R(FT.FUEL.x0, FT.FUEL.z0, FT.FUEL.x1, FT.FUEL.z1, con);
+    const H = FT.HQ; box(H.x0, H.z0, H.x1, H.z1, '#b9ab83'); for (const x of FT.BARRACKS) box(x - 7, FT.BAR.z0, x + 7, FT.BAR.z1, '#8a8f6c'); const M = FT.MESS; box(M.x0, M.z0, M.x1, M.z1, '#8a8f6c'); for (const s of FT.SHEDS) { box(-1386, s.z - 5, -1290, s.z + 6, '#8a8f6c'); box(-1494, s.z - 5, -1412, s.z + 6, '#8a8f6c'); } for (const x of FT.SHELTERS) box(x - 14, FT.SHELTER.z0, x + 14, FT.SHELTER.z1, '#8d8f80');
+    for (const [x, z] of FT.PADS) { disc(x, z, 10, '#f0c23c'); disc(x, z, 8.4, con); } for (let i = 0; i < 4; i++) disc(FT.FUEL.x0 + 14 + i * 21, -441, 7.4, '#f2f2ee'); for (const [x, z] of FT.BUNKERS) box(x - 9, z - 8, x + 9, z + 8, '#5f7d45'); disc(FT.DOME.x, FT.DOME.z, 6.6, '#fafbfd'); if (fine) for (const [t, x, z] of FT.STAND) t === 'tank' ? box(x - 4.8, z - 6, x + 4.8, z + 6, '#5b6440') : R(x - 1.2, z - 2.6, x + 1.2, z + 2.6, '#4f573a');
+    line([[F.x1, FT.GATE.z - 8], [F.x1, F.z0], [F.x0, F.z0], [F.x0, F.z1], [F.x1, F.z1], [F.x1, FT.GATE.z + 8]], 1.6, '#3d4230'); for (const [x, z] of FT.TOWERS) box(x - 2, z - 2, x + 2, z + 2, '#3d4230');
+  }
   // airfield and Isla Brava
   west({ q, R, disc, line, vis, fine }) {
+    if (vis(-1640, -640, -800, -200)) this.fort({ R, disc, line, fine });
     if (!vis(-1640, -260, -800, 640)) return; const A = HWX.airport, W = WEST; R(-1610, -230, -800, 120, K.field); R(W.x0, W.z0, W.x1, W.z1, '#74a060');
     if (A && A.runway) { const r = A.runway, t = A.taxiway, P = A.apron; R(r.x0 - 40, -142.5, r.x1 + 30, -97.5, '#4a4e59'); R(t.x0, t.z - 9, t.x1, t.z + 9, '#626774'); for (const c of A.connectors) R(c.x - 9, c.z0, c.x + 9, c.z1, '#626774'); R(P.x0, P.z0, P.x1, P.z1, '#a5a8ae'); R(-922, 52, -824, 112, K.tar); for (let x = r.x0 + 60; x < r.x1 - 60; x += 40) R(x, r.z - 0.9, x + 24, r.z + 0.9, '#f2f2ee'); for (const [x, s] of [[r.x0 + 6, 1], [r.x1 - 6, -1]]) for (let z = -18; z < 19; z += 5) R(Math.min(x, x + s * 26), r.z + z - 1.1, Math.max(x, x + s * 26), r.z + z + 1.1, '#f2f2ee'); for (const p of A.helipads) { disc(p.x, p.z, 7, '#f0c23c'); disc(p.x, p.z, 5.6, '#a5a8ae'); } line([[t.x0 + 8, t.z], [t.x1, t.z]], 0.7, '#f0c23c'); }
     R(T2.ax0, T2.az0, T2.ax1, T2.z0, '#a5a8ae'); if (fine) for (const x of T2.gates) line([[x, -66], [x, 96]], 0.6, '#f0c23c'); R(-1424, 108, -1412, 154, K.street); R(LOT2.x0, 169, LOT2.x1, 219, K.tar); if (fine) for (const [z, h] of [[172.5, 5], [184, 5], [191.4, 5], [203, 5]]) for (let x = LOT2.x0 + 6; x < LOT2.x1 - 6; x += 2.8) R(x, z, x + 0.25, z + h, '#e3e5ea'); R(-1176, 166, -1164, 219, K.street); R(EXOTIC.x0, 166, EXOTIC.x1, 217, '#b7a08a'); disc(-1096, 193, 19, '#d9c3a2'); disc(-1096, 193, 9, K.pool); R(-1160, 191, -1030, 195, '#d9c3a2');
     // circuit
     R(PADDOCK.x0, PADDOCK.z0, PADDOCK.x1, 294, K.tar); R(-1296, 262, -1112, 294, '#9a9da5'); const T = trackPath(), L = T.x.map((x, i) => [x, T.z[i]]).filter((_, i) => i % 2 === 0); line(L, 17, '#e9e9e4', 1); line(L, 13.5, '#454955', 1); if (fine) line(L.map(([x, z], i) => [x + (T.ox[i * 2] - x), z + (T.oz[i * 2] - z)]), 1.6, '#333742', 1); R(TRACK.start - 1.2, 293.5, TRACK.start + 1.2, 306.5, '#fff'); if (fine) { for (const [x0, z0, x1, z1] of [[-1467, 389, -1457, 405], [-1526, 392, -1486, 412], [-1508, 447, -1497, 457]]) R(x0, z0, x1, z1, '#c9a36a'); }
     // funfair
-    const p0 = FUN.px0, p1 = FUN.px1; R(p0, 231, p1, FUN.z1 - 8, '#d9c3a2'); for (const [a, b, c, d] of [[FUN.x0 + 6, 240, p0, 262], [p1, 240, FUN.x1 - 8, 262], [-990, 262, p0, 304], [-1000, 322, p0, 356], [-1000, 398, p0, 462], [p1, 318, -915, 336], [-1000, 492, p0, 540], [p1, 500, -890, 560]]) R(a, b, c, d, '#d9c3a2'); void q;
+    const p0 = FUN.px0, p1 = FUN.px1; R(p0, 231, p1, FUN.z1 - 8, '#d9c3a2'); for (const [a, b, c, d] of [[FUN.x0 + 6, 240, p0, 262], [p1, 240, FUN.x1 - 8, 262], [-990, 262, p0, 304], [-1000, 322, p0, 356], [-1000, 398, p0, 462], [p1, 318, -915, 336], [-1000, 492, p0, 540], [p1, 500, -890, 560], [-992, 362, p0, 394], [-990, 466, p0, 489]]) R(a, b, c, d, '#d9c3a2'); void q;
   }
   // things that stand over the ground there
   above({ R, disc, line, vis, fine }) {

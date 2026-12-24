@@ -17,6 +17,10 @@ export const TYPES = {
   van: { name: 'Pelican Van', L: 5.3, W: 2, H: 2.15, wb: 3.3, r: 0.36, clear: 0.2, belt: 1.2, van: true, mass: 2300, power: 0.62, top: 45, steer: 0.5, drive: 'rwd' },
   truck: { name: 'Mule Box Truck', L: 7, W: 2.2, H: 3.1, wb: 4.2, r: 0.42, clear: 0.3, belt: 1.42, van: true, heavy: true, mass: 4800, power: 0.6, top: 36, steer: 0.52, drive: 'rwd' },
   bus: { name: 'Sunliner Bus', L: 9.2, W: 2.5, H: 3.05, wb: 4.9, r: 0.48, clear: 0.32, belt: 1.4, van: true, heavy: true, mass: 9000, power: 0.5, top: 32, steer: 0.55, drive: 'rwd' },
+  // the army of Fort Brava. army: stealing one brings five stars; axles: 3 = a second rear axle that only turns along; the tank is in tankmodel.js
+  jeep: { name: 'Rampart 4x4', L: 4.8, W: 2.16, H: 1.96, wb: 3.15, r: 0.46, clear: 0.42, belt: 1.3, mass: 3200, power: 1.2, top: 50, steer: 0.55, drive: 'awd', army: 1 },
+  mtruck: { name: 'Ox Transporter', L: 7.7, W: 2.4, H: 3.15, wb: 4.3, r: 0.52, clear: 0.5, belt: 1.72, van: true, heavy: true, mass: 8500, power: 0.9, top: 34, steer: 0.5, drive: 'awd', army: 1, axles: 3 },
+  tank: { name: 'Bulwark Tank', L: 7.0, W: 3.56, H: 2.36, deck: 1.45, cab: 0.4, wb: 4.5, r: 0.42, clear: 0.42, belt: 1.45, heavy: true, mass: 18000, power: 1, top: 18, steer: 0.5, drive: 'awd', army: 1, tank: 1, solid: 1, armour: 1 },
   muscle: { name: 'Brawler', L: 4.95, W: 1.92, H: 1.355, wb: 2.85, r: 0.355, clear: 0.14, belt: 0.94, mass: 1650, power: 1.45, top: 68, steer: 0.52, drive: 'rwd' },
   classic: { name: 'Miramar', L: 5.25, W: 1.96, H: 1.36, wb: 3, r: 0.35, clear: 0.19, belt: 0.91, open: true, mass: 1850, power: 0.8, top: 50, steer: 0.52, drive: 'rwd' },
   ferrari: { name: 'Flamenco GT', L: 4.5, W: 1.96, H: 1.17, wb: 2.65, r: 0.35, clear: 0.12, belt: 0.75, fast: true, gt: true, mass: 1450, power: 2.1, top: 88, steer: 0.52, drive: 'rwd' },
@@ -65,6 +69,9 @@ const NOSE_LOW = [[0.35, -0.02], [0.05, 0], [0.012, 0.05], [0, 0.15], [0.012, 0.
 const TAIL_SPORT = [[0.3, 0], [0.16, 0], [0.1, 0.07], [0.05, 0.17], [0.015, 0.3], [0.004, 0.43], [0.02, 0.55], [0.05, 0.66], [0.06, 0.77], [0.04, 0.88], [0.03, 0.96], [0.1, 1]];
 const FLAT = [[0.12, -0.01], [0.04, 0], [0.02, 0.05], [0.008, 0.14], [0.002, 0.28], [0, 0.42], [0, 0.56], [0, 0.7], [0.002, 0.82], [0.006, 0.92], [0.014, 0.98], [0.03, 1]];
 const lineOf = (z0, z1, x) => [[z0, -0.1], [z0, x], [z1, x], [z1, -0.1]];
+
+// something round about the y or z axis: profile = [[along the axis, radius], …]
+const turned = (K, axis, prof, n, mat, c = [0, 0, 0], flip = false) => K.grid(n, prof.length, (i, j) => { const a = (i / n) * 2 * Math.PI, [l, r] = prof[j], s = Math.sin(a) * r, q = Math.cos(a) * r; return axis === 'y' ? [c[0] + s, c[1] + l, c[2] + q] : [c[0] + q, c[1] + s, c[2] + l]; }, mat, { wi: true, flip });
 
 const estate = {
   ...sedan, badges: [[0.79, 0.024, 1], [0.93, 0.022, -1]], lip: [0.5, 0.07, 0.004], show: '#24364a', wheels: 'multi', tail: TAIL_GATE, deckStart: -2.2, cuts: sedan.cuts.slice(0, 3),
@@ -185,6 +192,58 @@ const truck = { // box lorry: short cab, frame, big light box behind it
   },
 };
 
+const jeep = { // army off-roader: flat steel, upright windows, a gun ring on the roof
+  ...suv, badges: [], lip: null, shift: 0, show: '#4a5034', second: '#54442b', wheels: 'truck', tyre: 0.32, rim: '#3b3f2b', trim: 'dark', side: FLAT, nose: FLAT, tail: FLAT, plan: { cf: 0.3, cr: 0.12, nf: 4.5, nr: 7, bf: 0.03, br: 0.01, tf: 0.02, tr: 0.01 }, clad: 0, hoodEnd: 0.78, deckStart: -2.36, flare: [0.05, 0.05, 0.16], gap: 0.07, crease: [[7.6, 1.2, 0.01, -2.3, 2.2]], hump: [[0.5, 0.1, 0.03, 0.8, 2.2]], sill: 0,
+  belt: [[-2.4, 1.3], [0.4, 1.3], [1.0, 1.28], [1.7, 1.24], [2.4, 1.18]], low: [[-2.4, 0.66], [-2.0, 0.56], [2.0, 0.56], [2.4, 0.64]], top: [[-2.36, 1.32], [0.5, 1.33], [1.0, 1.345], [1.7, 1.31], [2.3, 1.23]],
+  cabin: { base: { zf: 0.96, zr: -2.34, w: 0.985, cf: 0.16, cr: 0.12, nf: 5, nr: 7 }, roof: { zf: 0.62, zr: -2.3, w: 0.9, cf: 0.14, cr: 0.12, nf: 5, nr: 7 }, foot: [[-2.34, 1.31], [0.5, 1.31], [0.96, 1.34]], line: [[-2.3, 1.9], [-1.4, 1.945], [0, 1.95], [0.62, 1.91]], crown: 0.03, bulge: [0.08, 0.02, 0.02] },
+  glass: { front: [[0.05, 1.4], [0.86, 1.4], [0.82, 1.84], [0.05, 1.85]], back: [[0, 1.42], [0.5, 1.42], [0.48, 1.8], [0, 1.8]], side: [{ pts: [[0.62, 1.36], [-1.2, 1.36], [-1.2, 1.82], [0.44, 1.82]] }], posts: [[-0.3, 0.18]], dark: 1 },
+  mirror: [0.72, 1.52, 0.1, 0.14], mirrorMat: 'black', handles: [[-0.12, 1.14], [-1.1, 1.14]], handleMat: 'black', fin: null, brakeLight: null, rails: null, pipes: null, cowl: null, wipers: [[[0.7, 1.41, 0.98], [0.4, 1.46, 0.97], [0.2, 1.7, 0.87]], [[-0.2, 1.41, 0.98], [-0.45, 1.46, 0.97], [-0.65, 1.7, 0.87]]],
+  seats: { z: -0.02, y: 0.94, rows: [[-1.0, 0.98]], wheelY: 1.32 }, plates: [],
+  cuts: [
+    { pts: [[0.66, 0.84], [0.92, 0.84], [0.95, 0.88], [0.95, 1.08], [0.66, 1.08]], tile: 'front', lamp: 1, deep: 0.04, r: 0.03, frame: ['black', 0.016], paint: { what: 'front', bowl: 1, beams: [[0.8, 0.96, 0.085]], amber: [[[0.68, 0.86], [0.72, 0.86], [0.72, 0.9], [0.68, 0.9]]] } },
+    { pts: [[0, 0.84], [0.56, 0.84], [0.56, 1.1], [0, 1.1]], half: 1, tile: 'grille', deep: 0.06, r: 0.012, paint: { what: 'grille', kind: 'bars', s: 0.075, c: '#15170f', hi: '#2b2e1f' } },
+    { pts: [[0, 0.62], [0.98, 0.62], [0.98, 0.76], [0, 0.76]], half: 1, r: 0.02, mat: { c: [0.03, 0.032, 0.026], r: 0.8 } },
+    { pts: [[0.8, 0.84], [0.96, 0.84], [0.96, 1.12], [0.8, 1.12]], tail: 1, tile: 'rear', lamp: 2, deep: 0.02, r: 0.015, paint: { what: 'tail', strips: [{ p: [[0.83, 1.08], [0.93, 1.08]], w: 0.03 }], brake: [[[0.82, 0.98], [0.94, 0.98], [0.94, 1.04], [0.82, 1.04]]], white: [[[0.82, 0.86], [0.94, 0.86], [0.94, 0.9], [0.82, 0.9]]], amber: [[[0.82, 0.92], [0.94, 0.92], [0.94, 0.96], [0.82, 0.96]]] } },
+  ],
+  lines: { side: [[[[0.66, 0.6], [0.86, 0.78], [0.86, 1.3], [0.62, 1.86], [-0.28, 1.86], [-0.28, 0.6]]], [[[-0.3, 0.6], [-0.3, 1.86], [-1.24, 1.86], [-1.24, 1.02], [-1.06, 0.76], [-1.06, 0.6]]]], top: [[[[1.12, -0.1], [1.08, 0.8], [2.2, 0.76], [2.26, -0.1]]]], tail: [[], [[[-0.1, 0.7], [0.74, 0.7], [0.74, 1.86], [-0.1, 1.86]]]] },
+  extra: ({ K, T, lod, near }, { MAT }) => {
+    const M = { c: [1, 1, 1], r: 0.7, k: 1 }, B = { c: [0.035, 0.037, 0.03], r: 0.75 }, G = { c: [0.028, 0.029, 0.03], r: 0.42, m: 0.7 };
+    K.box([0, 0.69, 2.5], [1.0, 0.09, 0.1], B, { bevel: 0.02 }); K.box([0, 0.69, -2.47], [1.0, 0.09, 0.07], B, { bevel: 0.02 }); // bumpers
+    turned(K, 'y', [[2.0, 0.5], [2.06, 0.5], [2.06, 0.42], [1.96, 0.42]], lod ? 10 : 22, M, [0, 0, -0.4]); K.box([0, 1.98, -0.5], [0.5, 0.02, 0.5], M, { bevel: 0.01 });
+    // machine gun behind a shield
+    K.box([0, 2.16, -0.42], [0.05, 0.17, 0.05], G); K.box([0, 2.34, -0.3], [0.05, 0.065, 0.34], G, { bevel: 0.01 }); K.tube([[0, 2.35, 0], [0, 2.35, 0.72]], 0.021, G, { n: lod ? 5 : 8 }); K.box([0.13, 2.3, -0.26], [0.09, 0.075, 0.12], M); K.face([0.5, 2.06, -0.02], [0.08, 2.06, 0.06], [0.08, 2.6, 0.02], [0.44, 2.56, -0.08], M, { both: true }); K.face([-0.08, 2.06, 0.06], [-0.5, 2.06, -0.02], [-0.44, 2.56, -0.08], [-0.08, 2.6, 0.02], M, { both: true });
+    if (lod < 2) {
+      turned(K, 'z', [[-2.42, 0.2], [-2.5, 0.42], [-2.62, 0.46], [-2.72, 0.42], [-2.74, 0.24], [-2.7, 0.22], [-2.72, 0.001]], near ? 22 : 12, MAT.tyre, [0.32, 1.2, 0], true); // spare wheel
+      for (const [x, z] of [[-0.62, -2.52], [-0.3, -2.52]]) { K.box([x, 1.12, z], [0.13, 0.22, 0.08], { c: [0.16, 0.18, 0.09], r: 0.6 }, { bevel: 0.02 }); } for (const s of [1, -1]) { K.box([s * 1.05, 0.62, -0.1], [0.07, 0.03, 0.9], B, { bevel: 0.01 }); K.tube([[s * 0.86, 1.9, -2.2], [s * 0.88, 3.2, -2.35]], 0.008, B, { n: 4 }); K.box([s * 0.5, 0.8, 2.6], [0.04, 0.07, 0.05], B); }
+      K.box([0, 0.72, 2.62], [0.22, 0.07, 0.06], G, { bevel: 0.01 }); K.box([-0.8, 1.4, 1.3], [0.05, 0.16, 0.05], B); K.box([-0.8, 1.66, 1.1], [0.05, 0.1, 0.04], B); // winch, snorkel
+    }
+  },
+};
+
+const mtruck = { // army lorry: the cab of the big lorry, a load bed with benches under canvas, three axles
+  ...truck, badges: [], show: '#4a5034', second: '#54442b', rim: '#3b3f2b', trim: 'dark', tyre: 0.34, deep: 0.5, ends: [1.15, 3.55], plan: { cf: 0.14, cr: 0.08, nf: 8, nr: 9, bf: 0.03, br: 0, tf: 0.01, tr: 0.01 }, side: FLAT, nose: FLAT,
+  belt: [[1.15, 1.72], [2.8, 1.72], [3.55, 1.66]], low: [[1.15, 0.86], [1.5, 0.74], [2.9, 0.68], [3.55, 0.66]], top: [[1.15, 1.73], [3.5, 1.7]], hoodEnd: 3.0, deckStart: 1.25,
+  cabin: { base: { zf: 3.52, zr: 1.2, w: 1.12, cf: 0.12, cr: 0.08, nf: 8, nr: 9 }, roof: { zf: 3.38, zr: 1.22, w: 1.06, cf: 0.12, cr: 0.1, nf: 8, nr: 8 }, foot: [[1.18, 1.73], [3.5, 1.72]], line: [[1.24, 2.64], [2.0, 2.68], [2.8, 2.67], [3.38, 2.64]], crown: 0.03, bulge: [0.03, 0.02, 0.02], round: 3 },
+  glass: { front: [[0.05, 1.84], [1.02, 1.84], [0.99, 2.46], [0.05, 2.47]], side: [{ pts: [[3.26, 1.78], [1.86, 1.78], [1.86, 2.46], [3.16, 2.46]] }] },
+  mirror: [3.08, 2.1, 0.1, 0.22], handles: [[1.88, 1.56]], handleMat: 'black', wipers: [[[0.8, 1.84, 3.52], [0.45, 1.9, 3.53], [0.2, 2.3, 3.4]], [[-0.15, 1.84, 3.54], [-0.5, 1.9, 3.53], [-0.75, 2.3, 3.4]]], plates: [],
+  seats: { z: 2.2, y: 1.42, rows: [], back: 1.35, noShelf: 1, wheelY: 1.8, dashIn: 0.12 },
+  cuts: [
+    { pts: [[0.7, 0.98], [1.0, 0.98], [1.04, 1.02], [1.04, 1.24], [0.7, 1.24]], tile: 'front', lamp: 1, deep: 0.05, r: 0.03, frame: ['black', 0.018], paint: { what: 'front', bowl: 1, beams: [[0.86, 1.11, 0.09]], amber: [[[0.72, 1.0], [0.77, 1.0], [0.77, 1.05], [0.72, 1.05]]] } },
+    { pts: [[0, 1.02], [0.6, 1.02], [0.6, 1.5], [0, 1.5]], half: 1, tile: 'grille', deep: 0.06, r: 0.015, paint: { what: 'grille', kind: 'bars', s: 0.09, c: '#15170f', hi: '#2b2e1f' } },
+    { pts: [[0, 0.7], [1.5, 0.7], [1.5, 0.92], [0, 0.92]], half: 1, r: 0.02, mat: { c: [0.03, 0.032, 0.026], r: 0.8 } },
+  ],
+  lines: { side: [[[[2.74, 0.8], [3.06, 1.2], [3.16, 1.7], [2.94, 2.54], [1.7, 2.54], [1.7, 0.86]]]] },
+  extra: ({ K, T, lod, near, wheels }, { MAT, mix }) => {
+    const M = { c: [1, 1, 1], r: 0.75, k: 1 }, B = { c: [0.032, 0.034, 0.028], r: 0.8 }, can = { c: [0.105, 0.115, 0.062], r: 0.95 }, x = 1.18, z0 = -3.95, z1 = 1.02, y0 = 1.14, yw = 1.86, yt = 3.1, n = lod === 2 ? 2 : 5;
+    K.box([0, y0 - 0.06, (z0 + z1) / 2], [x, 0.07, (z1 - z0) / 2], B, {}); for (const s of [1, -1]) { K.box([s * x, (y0 + yw) / 2, (z0 + z1) / 2], [0.035, (yw - y0) / 2, (z1 - z0) / 2], M, { bevel: 0.01 }); if (lod < 2) for (let i = 0; i <= 5; i++) K.box([s * (x + 0.05), (y0 + yw) / 2, mix(z0 + 0.1, z1 - 0.1, i / 5)], [0.03, (yw - y0) / 2, 0.05], M); K.box([s * 0.4, 0.92, -1.5], [0.07, 0.14, 2.5], MAT.dark, { skip: 'y+' }); } K.box([0, (y0 + yw) / 2, z1], [x, (yw - y0) / 2, 0.035], M, {}); K.box([0, (y0 + yw) / 2 - 0.05, z0], [x, (yw - y0) / 2 - 0.05, 0.035], M, {});
+    // canvas over hoops: it sags a little between them; open at the back, with benches inside
+    const arc = (a, r) => { const c = Math.cos(a), s = Math.sin(a), q = Math.pow(Math.abs(c), 0.42) * Math.sign(c), w = Math.pow(Math.abs(s), 0.55); return [q * (x + 0.02) * r, yw - 0.12 + w * (yt - yw + 0.12) * r]; }, m = near ? 15 : lod ? 7 : 11, L = n * (near ? 4 : 1);
+    for (const f of [false, true]) K.grid(L + 1, m, (i, j) => { const a = (j / (m - 1)) * Math.PI, sag = near ? 1 - 0.018 * Math.abs(Math.sin((i / 4) * Math.PI)) : 1, [X, Yy] = arc(a, sag * (f ? 0.985 : 1)); return [X, Yy, mix(z0 + 0.02, z1 - 0.02, i / L)]; }, f ? { ...can, ao: 0.35 } : can, { flip: f });
+    K.grid(2, m, (i, j) => { const [X, Yy] = arc((j / (m - 1)) * Math.PI, 1); return i ? [X, Yy, z1 - 0.02] : [0, yw, z1 - 0.02]; }, can, { flat: [0, 0, 1], both: false }); if (lod < 2) for (const s of [1, -1]) { K.box([s * 0.86, y0 + 0.42, -1.45], [0.22, 0.03, 2.4], { c: [0.13, 0.09, 0.05], r: 0.8 }); K.box([s * 0.95, 0.72, -2.95], [0.14, 0.24, 0.01], MAT.rubber, {}); K.box([s * 1.0, 0.86, 0.5], [0.16, 0.24, 0.42], B, { bevel: 0.03 }); K.box([s * 0.98, 0.95, z0 - 0.05], [0.12, 0.05, 0.012], { c: [0.32, 0.012, 0.012], r: 0.15, k: 2, l: 12 }, { skip: 'z+' }); }
+    K.box([0, 0.86, 3.62], [1.16, 0.13, 0.11], B, { bevel: 0.02 }); K.box([0, 2.16, 3.49], [0.028, 0.35, 0.03], M); for (const s of [1, -1]) { K.box([s * 0.5, 0.86, 3.75], [0.05, 0.09, 0.05], B, { bevel: 0.01 }); if (lod < 2) for (const q of [-0.13, 0, 0.13]) K.box([s * 0.87 + q, 1.11, 3.66], [0.009, 0.15, 0.012], B); } K.box([0, 0.9, z0 - 0.03], [1.0, 0.08, 0.05], B, {}); if (lod < 2) { turned(K, 'y', [[2.7, 0.44], [2.78, 0.44], [2.78, 0.36], [2.68, 0.36]], 16, M, [0.35, 0, 2.2]); for (const zz of [wheels[1], wheels[1] - 1.22]) for (const s of [1, -1]) K.box([s * 0.98, 1.1, zz], [0.2, 0.012, 0.5], MAT.dark, { both: true }); }
+  },
+};
+
 const bus = {
   ...truck, badges: [[1.12, 0.05, 1]], shift: -0.1, ends: null, show: '#f4f4f2', second: '#1f7d8c', wheels: 'truck', tyre: 0.28, deep: 0.45, tuck: 0.05, plan: { cf: 0.55, cr: 0.3, nf: 4.2, nr: 5, bf: 0.12, br: 0.03, tf: 0.03, tr: 0.02 }, hoodEnd: 4.0, deckStart: -4.4, side: FLAT, nose: FLAT, tail: FLAT, gap: 0.07, sit: 0.02, sill: 1.2,
   belt: [[-4.7, 1.42], [4.5, 1.4]], low: [[-4.7, 0.42], [-3.6, 0.36], [3.4, 0.34], [4.5, 0.38]], top: [[-4.7, 1.43], [4.5, 1.41]],
@@ -289,4 +348,4 @@ const police = { ...sedan, show: '#f4f4f2', second: '#101a30', wheels: 'steel', 
   extra: (c, lib) => { const { K, L, near, lod } = c, { MAT } = lib; lightBar(c, lib); if (lod < 2) { c.decal('police', -0.95, 0.5, 0.7, 0.93, { n: near ? 12 : 4 }); if (near) c.decal('unit', -1.98, -1.68, 0.62, 0.72, { n: 3, m: 1 }); const z = L.zf + 0.06; K.box([0.24, 0.56, z], [0.022, 0.2, 0.025], MAT.black, { both: true, bevel: near ? 0.008 : 0 }); for (const y of [0.44, 0.68]) K.tube([[-0.5, y, z - 0.09], [-0.42, y, z], [0.42, y, z], [0.5, y, z - 0.09]], 0.022, MAT.black, { n: near ? 6 : 4 }); if (near) { K.blob([0.8, 1.13, 0.52], [0.05, 0.05, 0.06], MAT.black, { e: 0.8, ni: 8, nj: 5 }); K.tube([[0, 1.05, -2.0], [0, 1.52, -2.12]], 0.004, MAT.black, { n: 4 }); } } } };
 const swat = { ...suv, show: '#171b22', second: '#171b22', rim: '#1b1c1e', windowTrim: 'gloss', rails: null, handleMat: 'black', extra: (c, lib) => { lightBar(c, lib, -0.2); const { K, L, near, lod } = c, { MAT } = lib; if (lod < 2) { c.decal('tactical', -1.35, 0.55, 0.78, 0.98, { n: near ? 12 : 4 }); const z = L.zf + 0.08; K.box([0.34, 0.72, z], [0.03, 0.25, 0.03], MAT.black, { both: true, bevel: near ? 0.01 : 0 }); for (const y of [0.52, 0.72, 0.93]) K.tube([[-0.72, y, z - 0.14], [-0.6, y, z], [0.6, y, z], [0.72, y, z - 0.14]], 0.026, MAT.black, { n: near ? 6 : 4 }); } } };
 
-export const DESIGNS = { sedan, taxi, police, swat, estate, hatch, cuv, suv, pickup, van, truck, bus, coupe, ferrari, muscle, classic };
+export const DESIGNS = { sedan, taxi, police, swat, estate, hatch, cuv, suv, pickup, van, truck, bus, coupe, ferrari, muscle, classic, jeep, mtruck };

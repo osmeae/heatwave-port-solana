@@ -56,6 +56,14 @@ the Claude artifact, and the web version (`npm run build:web` -> `dist-web/`), w
   laps), funland, rides (player state `ride`), airtraffic (airliner that lands and leaves, luggage trains), hq (police headquarters on Heron Way). The coaster's line and
   speeds: `src/world/coaster.js`. `HWX.west` holds all of it. New sign: one line in signs.js. Plain paint on the ground needs `PAINT_UV` (Kit does it), and a cloned
   material loses its shader changes: use the town's material itself.
+- **Fort Brava** (army base north of the airfield, x -1610..-960, z -600..-230, gate at (-966, -251)): plan in `src/world/fort.js`, built by `features/west/fort.js`. Vehicles:
+  `entities/tankmodel.js` (hull and `Turret`), types `jeep`, `mtruck`, `tank` in cardesign/carspec, tracks in carphysics (`T.tank`). `features/tank.js` drives and fires it, `features/ordnance.js`
+  flies every shell and missile, `features/airarms.js` is the gun and the missiles of jet and army helicopter, `features/aircraft-fighter.js` the jet itself. `game/army.js` (`HWX.army`): guards,
+  the warning, `theft()` = five stars, `pick()/unit()` = back-up at five stars, fighters that hunt you, radar above 42 m. A car under the tracks: `flatten()` in vehicles.js + `HWX.chase.crumple`.
+- **Water**: `src/world/harbours.js` = jetties and berths (numbers only), `features/boatkits.js` = racer, yacht, inflatable, `features/boats.js` = all boats (`SEA` = where the coastal waters end, `CRUISES` =
+  boats under way), `features/seaedge.js` = buoys, storm line and the shark. Land ends: `features/west/edges.js` (promenade walls, quay, log fences, jetties). Cars stop there, walkers do not.
+- **From the air**: `features/west/topside.js` furnishes roofs, tower tops, gardens and the two big lots from the lists the town builders write down (`HWX.townNotes`: decks, crowns, yards…).
+- `features/climb.js` (second jump at a wall), `features/carshot.js` (bullets in cars, tyres, tanks that burn), `features/cheats.js` (`HWX.cheats.add(group, word, label, fn)`), `features/curtain.js` (soft cuts instead of black frames).
 - Taking off: `features/taxi-help.js` rolls a small aircraft from its stand to the runway while the pilot only gives power, and gives way to the airliner
   (`features/west/airtraffic.js`, which in turn goes around or waits: `rolling()`, `busy()`). Test: `tests/taxi.js`. Story and side jobs: `tests/missions.js`, `tests/sidejobs.js`.
 - Maps: `src/game/mappic.js` paints the country from above in square pieces (cached), `src/game/map.js` draws routes, signs, the small map and the big one.
@@ -76,6 +84,13 @@ the Claude artifact, and the web version (`npm run build:web` -> `dist-web/`), w
   `offline.json` (all files with content ids) to `vite build --mode web`; `window.__hwWeb` tells the code that it is this version. `web/sw.js` only answers requests;
   app.js decides what is stored and swaps versions only when the new one is complete. A new file that is fetched at run time must go through `address()` in
   core/assets.js, or it is missing offline. window.js: full screen (L key, title, settings) in both builds. Test: `python3 tests/app.py` after `npm run build:web`.
+
+## Traps we fell into
+- Never put a `//` comment in the middle of a long line, least of all inside a shader string: it swallows the rest. One of those made every person near the camera invisible, and three.js says nothing
+  about broken shaders here. `kit.py shot` prints `BROKEN SHADERS` when a program did not link: read that line.
+- `game.time` does not exist; `game.police.law.t` is a clock that runs with the game.
+- `material.clone()` loses shader hooks: copy `userData` and call `world.setupMaterial` again.
+- `beachHeight` knows only the beach. The ground under water everywhere: `HWX.water.bedY(x, z)`.
 
 ## Build and test
 ```
@@ -100,3 +115,8 @@ Before you finish: `npx vite build` clean, `kit.py boot` reaches READY with no c
 - Saves: `trimSeen(vv, ...keep)` and `covers(a, b)` in core/save.js work on whole documents now; settings changed on the title win over the save (`turned`); a failed start of the online store is tried three more times; `wish` in game.js keeps a lighter start light.
 - Speed: nothing is drawn or judged behind the big map; without a card clock the tuner tries 60 again after 15 calm seconds (core/tuner.js); a shader made for more shadow lights never stands in for one with fewer (core/shader-gate.js).
 - New tests: `on-foot.js`, `air-traps.js`, `jobs-break.js`, `again.js`, `rude.js` (random real page events for desk, phone, tablet, pad; usage in its header). They were run in Node (jsdom + software WebGL2), never on a real Mac or iPhone.
+
+## Second round of 24 December 2026: what the player asked for, and where it lives
+- Cheats, shooting at cars and tyres, sirens (step aside, pull over after 3 s), climbing, swimming, getting in and out, heads, MISSION FAILED, black frames: `tests/list-dec24.js`.
+- Army base, tank, jet, back-up at five stars, military cheats: `tests/army.js`. Boats, harbours, end of the sea, shark: `tests/boats.js`. All six rides of Funland (`funland2.js` has the ship and the chair swing): `tests/rides.js`.
+- Daylight got more contrast and colour (`K` in features/look.js), shaded streets are lighter (walls send back more light: `clWal` in citylight.js; the eye opens more: `want` in sky.js), concrete lost its dark spots (ground.js).

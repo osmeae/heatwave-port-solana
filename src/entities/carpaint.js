@@ -32,7 +32,10 @@ const SURFACE = `${FADE}int cKind = int( cvMat.z * 16.0 + 0.5 ), cLamp = int( cv
 vec4 cPic = texture2D( cColor, cvUv ), cGlow = texture2D( cLight, cvUv ); float cAge = min( cvE.z, 1.0 );
 if ( cKind == 1 || cKind == 5 || cKind == 6 ) {
   vec4 l = texture2D( cLines, cvUv ); float w = clamp( cPix * 5.0, 0.002, 0.3 ), two = cKind == 5 ? 1.0 : cKind == 1 ? 1.0 - smoothstep( 0.5 - w, 0.5 + w, l.a ) : 0.0; vec3 p = mix( cvA.rgb, cvB.rgb, two );
-  cMetal = mix( cvA.a, cvA.a * 0.3, two ) + cMetal * 0.4; cRough = mix( 0.36, 0.42, cMetal ) + 0.12 * cAge; cCoat = 1.0; cFlake = cMetal;
+  float camo = step( cvA.a, - 0.5 ); if ( camo > 0.5 ) { // army: matt, big soft patches in three colours, the same on every side of the body
+    vec3 q = cvPos * 0.62 + cvB.a * 11.0; vec2 h = vec2( q.z + q.x * 0.6, q.y * 1.3 - q.x * 0.8 ), o = vec2( cNoise( h * 2.1 ), cNoise( h * 2.1 + 9.7 ) ) * 1.1; float a = cNoise( h + o ), b = cNoise( h * 1.15 - o + 5.3 ), e = 0.012 + cPix * 0.8;
+    if ( cKind == 1 ) p = mix( mix( p, cvB.rgb, smoothstep( 0.55 - e, 0.55 + e, a ) ), vec3( 0.021, 0.022, 0.018 ), smoothstep( 0.64 - e, 0.64 + e, b ) ); }
+  cMetal = mix( cvA.a, cvA.a * 0.3, two ) * ( 1.0 - camo ) + cMetal * 0.4; cRough = mix( 0.36, 0.42, cMetal ) + 0.12 * cAge; cCoat = 1.0; cFlake = cMetal; if ( camo > 0.5 ) { cCoat = 0.0; cFlake = 0.0; cRough = 0.8; }
   if ( cKind == 1 ) { // gaps between doors, bonnet and wings: always at least a dark hairline, thinner and paler with distance
     vec3 q = ( l.rgb - 0.5 ) * 0.24, d = abs( q ), f = fwidth( q ); float m = min( d.r, min( d.g, d.b ) ), e = clamp( m == d.r ? f.r : m == d.g ? f.g : f.b, 0.0008, 0.05 ), g = clamp( ( min( m + e * 0.5, 0.0026 ) - max( m - e * 0.5, - 0.0026 ) ) / e, 0.0, 1.0 ); // the part of this pixel that a gap of 5 mm covers
     p *= 1.0 - 0.95 * g; cCoat *= 1.0 - g; cMetal *= 1.0 - g; cAo *= 1.0 - 0.6 * g; p *= 1.0 - 0.16 * ( 1.0 - smoothstep( 0.002, 0.008, m ) ) * step( e, 0.003 );
@@ -98,7 +101,8 @@ export function makeCarMaterials(world, lean) {
 const MIX = [['#eceae4', 17, 0.05], ['#e2e3e2', 7, 0.3], ['#0b0c0e', 15, 0.3], ['#15171b', 6, 0.55], ['#4a4e54', 9, 0.6], ['#2f3338', 7, 0.6], ['#6f757c', 5, 0.65], ['#a9aeb3', 9, 0.72], ['#8e959b', 4, 0.72], ['#16284a', 5, 0.55], ['#27456f', 3, 0.5], ['#8c1519', 4, 0.35], ['#5c1018', 2, 0.5], ['#23392e', 1.5, 0.5], ['#6c6450', 1.5, 0.55], ['#b9ac93', 1.5, 0.6], ['#5b2f1a', 1, 0.55], ['#a7480f', 1, 0.45], ['#3d6b86', 1.5, 0.5]];
 const WORK = [['#eceae4', 70, 0.02], ['#a9aeb3', 8, 0.6], ['#0b0c0e', 6, 0.2], ['#16284a', 7, 0.3], ['#4a4e54', 6, 0.5], ['#8c1519', 3, 0.1]], FAST = [['#9e1216', 20, 0.3], ['#0b0c0e', 13, 0.3], ['#eceae4', 11, 0.1], ['#c2460c', 9, 0.4], ['#d0a10e', 9, 0.25], ['#4a4e54', 10, 0.6], ['#a9aeb3', 8, 0.72], ['#123a7a', 9, 0.5], ['#0f5c66', 5, 0.5], ['#2f6b2c', 4, 0.4]];
 const PASTEL = [['#5fb0a8', 5, 0], ['#d9828a', 4, 0], ['#7fa6c9', 4, 0], ['#d8c07a', 3, 0], ['#0b0c0e', 3, 0], ['#8c1519', 4, 0], ['#c9d3c0', 2, 0]];
-const ONLY = { taxi: '#f7b500', police: '#eceae4', swat: '#12161d', bus: '#e6e6e2' }, POOL = { van: WORK, truck: WORK, muscle: FAST, coupe: FAST, ferrari: FAST, concept: FAST, classic: PASTEL };
+const ONLY = { taxi: '#f7b500', police: '#eceae4', swat: '#12161d', bus: '#e6e6e2', jeep: '#4c5237', mtruck: '#474d33', tank: '#4e5438' }, POOL = { van: WORK, truck: WORK, muscle: FAST, coupe: FAST, ferrari: FAST, concept: FAST, classic: PASTEL };
+const ARMY = Object.fromEntries(['jeep', 'mtruck', 'tank'].map((t) => [t, new THREE.Color(ONLY[t]).getHex()]));
 const draw = (list, r = Math.random()) => { let s = 0; for (const c of list) s += c[1]; r *= s; for (const c of list) if ((r -= c[1]) <= 0) return c[0]; return list[0][0]; };
 export const pickPaint = (type) => ONLY[type] || draw(POOL[type] || MIX);
 export const PAINTS = MIX.flatMap(([c, n]) => Array(Math.max(1, Math.round(n / 2))).fill(c));
@@ -110,11 +114,13 @@ export class CarPaint {
   constructor(type, hex, second) { this.color = new THREE.Color(hex || 0xffffff); this.second = new THREE.Color(second || 0xf2f0ea); this.type = type; this.metalness = 0; this.roughness = 0.4; this.clearcoat = 1; this.clearcoatRoughness = 0.05; this.normalScale = { setScalar() {} }; this.userData = {}; this.a = new Float32Array(4); this.b = new Float32Array(4); this.hex = -1; this.plate = Math.floor(Math.random() * 8); wear(this, type); }
   dispose() {}
   refresh() { // numbers for the instance buffers
-    const c = this.color, h = c.getHex(); if (h !== this.hex) { this.hex = h; this.metal = metallic(c); } this.a[0] = c.r; this.a[1] = c.g; this.a[2] = c.b; this.a[3] = this.metal; const s = this.second; this.b[0] = s.r; this.b[1] = s.g; this.b[2] = s.b; this.b[3] = this.userData.hwDU ? this.userData.hwDU.value : 0; this.wear = this.userData.hwB && this.clearcoat === 0 ? 2 : Math.min(1, this.userData.hwAg || 0); return this;
+    const c = this.color, h = c.getHex(); if (h !== this.hex) { this.hex = h; this.metal = metallic(c); } this.a[0] = c.r; this.a[1] = c.g; this.a[2] = c.b; this.a[3] = ARMY[this.type] === h ? -1 : this.metal; const s = this.second; // -1: camouflage, gone after a respray
+    this.b[0] = s.r; this.b[1] = s.g; this.b[2] = s.b; this.b[3] = this.userData.hwDU ? this.userData.hwDU.value : 0; this.wear = this.userData.hwB && this.clearcoat === 0 ? 2 : Math.min(1, this.userData.hwAg || 0); return this;
   }
 }
 // how old and how dirty: most cars are fairly clean, a few have dull paint and dusty sills
 export function wear(p, type) {
   const own = type === 'police' || type === 'taxi' || type === 'swat' || type === 'bus', q = Math.random(), a = own ? q * 0.3 : q < 0.6 ? q * 0.35 : q, d = own ? Math.random() * 0.18 : Math.random() < 0.4 ? 0.02 : 0.08 + Math.random() * Math.random() * 0.75;
-  p.userData.hwDU = { value: type === 'van' || type === 'truck' || type === 'pickup' ? Math.min(0.85, d * 1.4) : d }; p.userData.hwAg = a; p.userData.hwB = 0; p.clearcoat = 1;
+  p.userData.hwDU = { value: type === 'van' || type === 'truck' || type === 'pickup' ? Math.min(0.85, d * 1.4) : d }; p.userData.hwAg = a; p.userData.hwB = 0; if (type === 'jeep' || type === 'mtruck' || type === 'tank') { p.userData.hwAg = 1; p.userData.hwDU.value = 0.35 + 0.3 * Math.random(); } // flat army paint, dusty
+  p.clearcoat = 1;
 }

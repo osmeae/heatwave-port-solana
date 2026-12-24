@@ -5,6 +5,24 @@ import { MAP } from '../world/citygen.js';
 import { smooth, clamp, rng, damp, angWrap, angDamp } from '../core/utils.js';
 import { beachHeight } from '../world/citymesh.js';
 import { membership, GROUPS } from '../world/physics.js';
+import { kitRace, kitYacht, kitRib, COATS } from './boatkits.js';
+import { JETTIES, BERTHS, HARBOURS, DECK_Y } from '../world/harbours.js';
+import { seat as seatPerson } from '../game/patrol.js';
+
+// the bigger kinds: how they move (the same numbers as KD below)
+const MORE = {
+  race: { kit: kitRace, vmax: 43, acc: 9.2, revMax: 5, revAcc: 3, yawMax: 0.66, yawSpd: 3.1, pl0: 9, pl1: 17, hump: 0.1, vh: 9, vhw: 4, trim: 0.032, lat0: 1.8, lat1: 0.52, roll: 0.024, rollMax: 0.26, draft: 0.5, camD: 14.2, tgtH: 1.55, hp: 1300, jet: 0, hz: [30, 118], lift: 0.2, beam: 2.6 },
+  yacht: { kit: kitYacht, vmax: 17.5, acc: 3.7, revMax: 4, revAcc: 1.7, yawMax: 0.42, yawSpd: 1.7, pl0: 8, pl1: 15, hump: 0.06, vh: 8, vhw: 3.5, trim: 0.02, lat0: 1.4, lat1: 0.9, roll: 0.02, rollMax: 0.12, draft: 0.95, camD: 22, tgtH: 3.4, hp: 3200, jet: 0, hz: [22, 80], lift: 0.12, beam: 4.5 },
+  rib: { kit: kitRib, vmax: 32, acc: 8.4, revMax: 4.8, revAcc: 3, yawMax: 1.2, yawSpd: 5, pl0: 5, pl1: 10, hump: 0.1, vh: 5.5, vhw: 2.8, trim: 0.03, lat0: 2, lat1: 0.6, roll: 0.05, rollMax: 0.36, draft: 0.38, camD: 10, tgtH: 1.5, hp: 900, jet: 0, hz: [38, 140], lift: 0.13, beam: 2.55 },
+};
+// boats that are under way with somebody at the wheel: [kind, colour, share of full power, way round …]
+const CRUISES = [
+  ['run', 0, 0.42, [[668, -420], [700, -40], [676, 380], [800, 420], [860, 0], [800, -460]]], ['jet', 1, 0.6, [[640, -120], [672, 10], [648, 170], [720, 200], [748, 20], [710, -140]]], ['jet', 2, 0.55, [[650, 260], [700, 330], [652, 430], [730, 470], [770, 340]]],
+  ['yacht', 0, 0.55, [[980, -760], [1040, 0], [980, 780], [1260, 800], [1300, 0], [1240, -780]]], ['race', 0, 0.5, [[-560, 985], [0, 950], [420, 1010], [380, 1150], [-100, 1120], [-600, 1140]]], ['skiff', 1, 0.45, [[-872, -330], [-876, -560], [-872, -790], [-908, -780], [-912, -560], [-906, -340]]],
+  ['yacht', 1, 0.5, [[-1760, -520], [-1740, 60], [-1770, 620], [-1980, 640], [-2010, 40], [-1960, -540]]], ['run', 2, 0.45, [[-1560, -700], [-1000, -690], [-1010, -820], [-1580, -830]]],
+];
+// where the waters of Port Solana end. A line of yellow buoys marks it; behind it the sea gets rough and every boat turns back
+export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
 
 /*HWX:swim*/ (() => {
   const BOATKIT = (() => {
@@ -1082,6 +1100,12 @@ import { membership, GROUPS } from '../world/physics.js';
       kitSkiff,
       kitJet,
       PAL,
+      interior,
+      deck,
+      windscreen,
+      outboard,
+      wheel,
+      seatB,
     };
   })();
   const HX = HWX,
@@ -1089,8 +1113,8 @@ import { membership, GROUPS } from '../world/physics.js';
   const KD = {
     run: {
       kit: 'kitRunabout',
-      vmax: 25,
-      acc: 6.4,
+      vmax: 30,
+      acc: 7.6,
       revMax: 4.6,
       revAcc: 2.8,
       yawMax: 0.92,
@@ -1103,8 +1127,8 @@ import { membership, GROUPS } from '../world/physics.js';
       trim: 0.035,
       lat0: 1.9,
       lat1: 0.62,
-      roll: 0.03,
-      rollMax: 0.25,
+      roll: 0.042,
+      rollMax: 0.34,
       draft: 0.46,
       camD: 10.5,
       tgtH: 1.45,
@@ -1117,8 +1141,8 @@ import { membership, GROUPS } from '../world/physics.js';
     },
     skiff: {
       kit: 'kitSkiff',
-      vmax: 16.5,
-      acc: 4.6,
+      vmax: 19,
+      acc: 5.4,
       revMax: 3.8,
       revAcc: 2.6,
       yawMax: 1.05,
@@ -1131,8 +1155,8 @@ import { membership, GROUPS } from '../world/physics.js';
       trim: 0.03,
       lat0: 2.1,
       lat1: 0.75,
-      roll: 0.026,
-      rollMax: 0.2,
+      roll: 0.034,
+      rollMax: 0.26,
       draft: 0.36,
       camD: 8.6,
       tgtH: 1.35,
@@ -1145,8 +1169,8 @@ import { membership, GROUPS } from '../world/physics.js';
     },
     jet: {
       kit: 'kitJet',
-      vmax: 21,
-      acc: 8.2,
+      vmax: 27,
+      acc: 9.6,
       revMax: 2.8,
       revAcc: 2.4,
       yawMax: 1.5,
@@ -1159,8 +1183,8 @@ import { membership, GROUPS } from '../world/physics.js';
       trim: 0.02,
       lat0: 1.6,
       lat1: 0.5,
-      roll: 0.05,
-      rollMax: 0.4,
+      roll: 0.06,
+      rollMax: 0.55,
       draft: 0.28,
       camD: 6.4,
       tgtH: 1.25,
@@ -1172,6 +1196,7 @@ import { membership, GROUPS } from '../world/physics.js';
       beam: 1.22,
     },
   };
+  Object.assign(KD, MORE);
   const DECK = 0.25,
     PX0 = 546,
     PX1 = 600,
@@ -1218,8 +1243,8 @@ import { membership, GROUPS } from '../world/physics.js';
     const b = waterBase(x, z);
     return b.y + (b.ext ? 0 : wave(x, z, t));
   }
-  function floorY(x, z) {
-    return beachHeight(x, z);
+  function floorY(x, z) { // the ground, under water too
+    return HX.water ? HX.water.bedY(x, z) : beachHeight(x, z);
   }
   function pack(G) {
     const C = G.attributes.color,
@@ -1428,6 +1453,7 @@ import { membership, GROUPS } from '../world/physics.js';
       B.box(x - OX, yd + 0.1, z, rot ? 0.34 : 0.06, 0.04, rot ? 0.06 : 0.34, [0.66, 0.68, 0.7]);
     };
     for (const k of Object.values(KD)) {
+      if (!k.slot) continue;
       const z = k.slot[0];
       cleat(TX1 - 0.18, z - 1.9, 0);
       cleat(TX1 - 0.18, z + 1.9, 0);
@@ -1543,21 +1569,39 @@ import { membership, GROUPS } from '../world/physics.js';
       add(RA.ColliderDesc.cuboid(1.2, 1.1, 1).setTranslation(S.kiosk.x, S.kiosk.y, S.kiosk.z), 'building');
     }
   }
-  function makeBoat(id) {
-    const k = KD[id],
-      kit = S.BK[k.kit](),
+  function kitOf(kind, v) { // every kind and colour is built once
+    const key = kind + v, K = (S.kits ||= new Map());
+    if (K.has(key)) return K.get(key);
+    const k = KD[kind], P = S.BK.PAL, name = { run: 'runabout', skiff: 'skiff', jet: 'jet' }[kind];
+    let kit;
+    if (typeof k.kit === 'function') kit = k.kit(S.BK, v);
+    else {
+      const old = P[name], coat = COATS[kind] && COATS[kind][v];
+      if (coat) P[name] = { ...old, ...coat };
+      kit = S.BK[k.kit]();
+      P[name] = old;
+    }
+    for (const n of ['hull', 'glass', 'eng', 'wheel']) if (kit[n]) kit[n] = pack(kit[n]);
+    K.set(key, kit);
+    return kit;
+  }
+  function makeBoat(id, kind = id, v = 0) {
+    const k = KD[kind],
+      kit = kitOf(kind, v),
       grp = new THREE.Group();
     grp.rotation.order = 'YXZ';
     grp.name = 'boat-' + id;
     const add = (geo, mat, par = grp) => {
-      const m = new THREE.Mesh(pack(geo), mat);
+      const m = new THREE.Mesh(geo, mat);
       m.castShadow = true;
       m.receiveShadow = true;
       par.add(m);
       return m;
     };
     add(kit.hull, S.mats.boat);
-    const gm = add(kit.glass, S.mats.glass);
+    const fine = [],
+      gm = add(kit.glass, S.mats.glass);
+    fine.push(gm);
     gm.castShadow = false;
     gm.renderOrder = 2;
     let eng = null;
@@ -1565,18 +1609,22 @@ import { membership, GROUPS } from '../world/physics.js';
       eng = new THREE.Object3D();
       eng.position.set(...kit.engAt);
       grp.add(eng);
-      add(kit.eng, S.mats.boat, eng);
+      fine.push(add(kit.eng, S.mats.boat, eng));
     }
     const wp = new THREE.Object3D();
     wp.position.set(...kit.wheelAt);
     wp.rotation.order = 'XYZ';
     wp.rotation.x = kit.wheelTilt;
     grp.add(wp);
-    add(kit.wheel, S.mats.boat, wp).castShadow = false;
+    const wm = add(kit.wheel, S.mats.boat, wp);
+    wm.castShadow = false;
+    fine.push(wm);
     const sl = S.slots[id],
       b = {
         isBoat: true,
         id,
+        kind,
+        fine,
         k,
         kit,
         name: kit.name,
@@ -1675,6 +1723,11 @@ import { membership, GROUPS } from '../world/physics.js';
     b.pbank = 0;
     b.group.visible = true;
     b.col.setEnabled(true);
+    b.mine = false;
+    if (S.autos[b.id]) {
+      b.auto = { ...S.autos[b.id], i: 1 };
+      b.moored = false;
+    }
   }
   function damage(b, n, pos) {
     if (b.sunk) {
@@ -1730,7 +1783,7 @@ import { membership, GROUPS } from '../world/physics.js';
       b.y = Math.max(b.y, floorY(b.x, b.z) - 0.2);
       return;
     }
-    const drv = !!b.driver,
+    const drv = !!b.driver || !!b.auto,
       thr = drv ? b.thr : 0,
       steer = drv ? b.steer : 0,
       p = smooth(k.pl0, k.pl1, Math.abs(u));
@@ -1860,20 +1913,54 @@ import { membership, GROUPS } from '../world/physics.js';
       b.y = floorY(b.x, b.z) - 0.1;
     }
     b.hitCD -= dt;
-    const X1 = 2400,
-      ZB = 1600;
-    if (b.x > X1) {
-      b.vx = Math.min(b.vx, -2);
-      b.x = X1;
-    }
-    if (Math.abs(b.z) > ZB) {
-      b.vz = -Math.sign(b.z) * 2;
-      b.z = Math.sign(b.z) * ZB;
+    { // behind the buoys: rough sea, and the boat is turned round whatever you steer (the wall further out is only for the case that this fails)
+      const out = Math.max(SEA.x0 - b.x, b.x - SEA.x1, SEA.z0 - b.z, b.z - SEA.z1), r = clamp((out + 60) / 160, 0, 1);
+      b.out = out;
+      if (r > 0) { b.vy += Math.sin(t * 2.1 + b.x * 0.05) * r * 7 * dt; b.pr += Math.sin(t * 1.7 + b.z * 0.06) * r * 1.5 * dt; b.br += Math.sin(t * 1.3 + b.x * 0.04) * r * 1.8 * dt; }
+      const W = 420; b.x = clamp(b.x, SEA.x0 - W, SEA.x1 + W); b.z = clamp(b.z, SEA.z0 - W, SEA.z1 + W);
     }
     if (!isFinite(b.x + b.z + b.y + b.yaw + b.vx + b.vz + b.pitch + b.bank)) {
       respawn(b);
     }
   }
+  // ---------- boats under way ----------
+  function cruise(b, dt, d2) {
+    const A = b.auto, W = A.way, t = W[A.i];
+    let x = t[0] - b.x, z = t[1] - b.z;
+    if (Math.hypot(x, z) < (b.len > 9 ? 45 : 22)) { A.i = (A.i + 1) % W.length; return; }
+    if (d2 > 250000) return;
+    // keep clear of the others and of a swimmer in front
+    const s = Math.sin(b.yaw), c = Math.cos(b.yaw), look = (o, r) => { const dx = o.x - b.x, dz = o.z - b.z, f = dx * s + dz * c, l = dx * c - dz * s; return f > 0 && f < 34 + r && Math.abs(l) < r + 3 ? (l >= 0 ? -1 : 1) : 0; };
+    let away = 0;
+    for (const o of S.boats) if (o !== b && !o.sunk) away ||= look(o, (o.beam + b.beam) / 2 + 2);
+    if (g.player.state === 'swim') away ||= look(g.player.renderPos, 4);
+    const e = angWrap(Math.atan2(x, z) - b.yaw);
+    b.steer = damp(b.steer, clamp(away ? away * 0.9 : e * 1.7, -1, 1), 5, dt);
+    b.thr = damp(b.thr, A.power * (Math.abs(e) > 1 ? 0.6 : 1) * (away ? 0.5 : 1), 2, dt);
+  }
+  function glide(b, dt) {
+    const t = b.auto.way[b.auto.i], x = t[0] - b.x, z = t[1] - b.z, l = Math.hypot(x, z) || 1, v = b.k.vmax * b.auto.power * 0.9;
+    b.vx = (x / l) * v; b.vz = (z / l) * v; b.x += b.vx * dt; b.z += b.vz * dt; b.yaw += clamp(angWrap(Math.atan2(x, z) - b.yaw), -0.6 * dt, 0.6 * dt);
+    b.y = waterY(b.x, b.z, S.t) + b.k.lift * 0.6; b.px = b.x; b.pz = b.z; b.py = b.y; b.pyaw = b.yaw; b.pitch = b.ppitch = 0.03; b.bank = b.pbank = 0;
+  }
+  // somebody sits at the wheel while you are near enough to see it
+  const CREW = ['Male_Adult_01', 'Female_Adult_01', 'Male_Adult_06', 'Female_Adult_05', 'Sports_Male_01', 'Sports_Female_01'];
+  function crew(b, d2) {
+    if (b.auto && !b.man && !b.manBusy && d2 < 14400 && S.men < 3) {
+      const L = g.lib, names = CREW.filter((n) => L.has ? L.has(n) : true), n = names[Math.floor(Math.random() * names.length)] || 'Male_Adult_01';
+      b.manBusy = 1; S.men++;
+      L.spawn(n).then((c) => { b.manBusy = 0; if (!b.auto || b.sunk) { S.men--; c.dispose2 && c.dispose2(); return; } b.man = c; const kt = b.kit; seatPerson(c, { group: b.group, model: { seatX: Math.abs(kt.seat[0]), seatY: kt.seat[1], seatZ: kt.seat[2] }, T: {} }, kt.seat[0] < 0 ? -1 : 1); }).catch(() => { b.manBusy = 0; S.men--; });
+    } else if (b.man && (d2 > 26000 || !b.auto)) dropMan(b);
+    if (b.man) { b.man.drive = grips(b); b.man.update(S.dt || 0.016, g.cam.cam.position); }
+  }
+  function dropMan(b) { const c = b.man; b.man = null; S.men--; if (!c) return; c.drive = null; c.root.removeFromParent(); if (c.dispose2) c.dispose2(); }
+  // the player climbs in: whoever was there jumps into the water
+  function overboard(b) {
+    if (!b.auto) return; b.auto = null; const c = b.man, at = b.group.localToWorld(new THREE.Vector3(b.beam / 2 + 1.2, 0.4, -0.5));
+    if (c) { dropMan(b); at.y = waterY(at.x, at.z, S.t) + 0.3; g.audio.play('splash', { pos: at, vol: 0.9 }); for (let i = 0; i < 26; i++) g.fx.smoke.emit(at.clone(), new THREE.Vector3((Math.random() - 0.5) * 5, 2 + Math.random() * 4, (Math.random() - 0.5) * 5), 0.9, 0.25, 1.4, [0.93, 0.96, 1, 0.6], [0.93, 0.96, 1, 0], 1, 7); g.hud.subtitle('"Hey! That is my boat!"', 2.5); }
+    g.police.crime('cartheft', at);
+  }
+
   function collide(dt) {
     const L0 = S.boats,
       RF =
@@ -1892,7 +1979,7 @@ import { membership, GROUPS } from '../world/physics.js';
               }))
             : []);
     for (const b of L0) {
-      if (b.sunk) {
+      if (b.sunk || b.asleep) {
         continue;
       }
       for (const r of S.rects) {
@@ -1918,7 +2005,7 @@ import { membership, GROUPS } from '../world/physics.js';
       for (let j = i + 1; j < L0.length; j++) {
         const a = L0[i],
           b = L0[j];
-        if (a.sunk || b.sunk) {
+        if (a.sunk || b.sunk || (a.asleep && b.asleep)) {
           continue;
         }
         if (Math.hypot(a.x - b.x, a.z - b.z) > (a.len + b.len) / 2 + 1) {
@@ -1984,7 +2071,16 @@ import { membership, GROUPS } from '../world/physics.js';
       return;
     }
     S.t += dt;
+    const me = G.player.renderPos;
     for (const b of S.boats) {
+      const d2 = (b.x - me.x) ** 2 + (b.z - me.z) ** 2;
+      if (b.auto) cruise(b, dt, d2);
+      if (!b.driver && ((b.moored && d2 > 48400) || (b.auto && d2 > 250000))) { // nobody near: it lies still, or just goes its way
+        if (b.auto) glide(b, dt);
+        else if (!b.asleep) { b.asleep = 1; b.px = b.x; b.pz = b.z; b.py = b.y; b.pyaw = b.yaw; b.ppitch = b.pitch; b.pbank = b.bank; b.vx = b.vz = b.vy = b.yr = 0; }
+        continue;
+      }
+      b.asleep = 0;
       stepBoat(b, dt, S.t);
     }
     collide(dt);
@@ -2035,6 +2131,11 @@ import { membership, GROUPS } from '../world/physics.js';
         b.eng.rotation.y = -st * 0.5;
       }
       b.wp.rotation.set(b.kit.wheelTilt, b.kit.bars ? st * 0.45 : 0, b.kit.bars ? 0 : -st * 1.7);
+      const far = G.position.distanceToSquared(g.cam.cam.position), near = far < 67600;
+      if (b.isNear !== near) { b.isNear = near; for (const m of b.fine) m.visible = near; }
+      if (!b.sunk) G.visible = far < (g.cam.cam.position.y > 30 ? 2.6e6 : 7e5);
+      if (b.asleep && b.still) continue;
+      b.still = b.asleep;
       G.updateMatrixWorld(true);
     }
   }
@@ -2106,6 +2207,7 @@ import { membership, GROUPS } from '../world/physics.js';
     p.vehicle = null;
     p.vel.set(0, 0, 0);
     p.collider.setEnabled(false);
+    overboard(b);
     b.driver = p;
     b.moored = false;
     b.abT = 0;
@@ -2147,7 +2249,7 @@ import { membership, GROUPS } from '../world/physics.js';
       if (r.land) {
         continue;
       }
-      const cx = clamp(x, r.x0 + 0.6, Math.min(r.x1 - 0.6, 602.7)),
+      const cx = clamp(x, r.x0 + 0.6, r.x1 > 600 ? 602.7 : r.x1 - 0.6),
         cz = clamp(z, r.z0 + 0.6, r.z1 - 0.6),
         d = Math.hypot(cx - x, cz - z);
       if (d < bd) {
@@ -2280,6 +2382,11 @@ import { membership, GROUPS } from '../world/physics.js';
         th = 0;
         st = 0;
       }
+      if (b.out > 0 || (b.back && b.out > -90)) { // turned back
+        if (!b.back) { b.back = 1; g.hud.subtitle('<b>End of the coastal waters.</b> A storm is coming in, your boat turns back.', 5); }
+        const e = angWrap(Math.atan2((SEA.x0 + SEA.x1) / 2 - b.x, (SEA.z0 + SEA.z1) / 2 - b.z) - b.yaw);
+        st = clamp(e * 1.6, -1, 1); th = Math.abs(e) > 1.2 ? 0.55 : 0.85;
+      } else b.back = 0;
       b.thr = damp(b.thr, th, th === 0 ? 5 : Math.sign(th) !== Math.sign(b.thr) ? 6 : 2.6, dt);
       b.steer = damp(b.steer, st, st === 0 ? 6 : 4, dt);
       S.horn = inp.down('h') || inp.down('horn');
@@ -2386,7 +2493,7 @@ import { membership, GROUPS } from '../world/physics.js';
       cc.yaw = angDamp(cc.yaw, lead, sp > 12 ? 2.5 : 1.7, dt);
       cc.pitch = damp(cc.pitch, cc.carMode === 1 ? 0.2 : 0.12, 2, dt);
     }
-    cc.fovTarget = cc.baseFov + clamp((sp - 10) * 0.2, 0, 6);
+    cc.fovTarget = cc.baseFov + clamp((sp - 8) * 0.36, 0, 12);
     if (cc.carMode === 2) {
       const kt = b.kit,
         e = b.group.localToWorld(new THREE.Vector3(kt.seat[0], kt.seat[1] + 0.78, kt.seat[2] + 0.1));
@@ -2403,7 +2510,7 @@ import { membership, GROUPS } from '../world/physics.js';
       S.camInit = 0;
       return true;
     }
-    const D = (cc.carMode === 1 ? k.camD * 1.45 : k.camD) + clamp(sp * 0.03, 0, 1.4),
+    const D = (cc.carMode === 1 ? k.camD * 1.45 : k.camD) + clamp(sp * 0.03, 0, 1.4) - (b.len > 9 ? 0 : clamp(b.thr * 0.5, 0, 0.5)),
       tg = V1.set(b.rx, b.ry + k.tgtH, b.rz),
       d = cc.forwardVec(V2),
       h = V3b.copy(tg).addScaledVector(d, -D);
@@ -2436,6 +2543,10 @@ import { membership, GROUPS } from '../world/physics.js';
       C.position.copy(S.cp);
     }
     C.lookAt(look);
+    S.roll = damp(S.roll || 0, clamp(b.bank * 0.3, -0.1, 0.1), 5, dt); // the picture leans into the turn, and shakes a little at speed
+    const j = smooth(14, 40, sp) * 0.0045 * Math.min(1, b.wet);
+    C.rotateZ(-S.roll + Math.sin(S.t * 31) * j);
+    C.rotateX(Math.sin(S.t * 37 + 1) * j);
     return true;
   }
   function initWake() {
@@ -2719,8 +2830,17 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       return;
     }
     const p = G.player;
+    S.dt = dt;
+    if (S.todo.length && (S.todoT -= dt) <= 0 && !(window.__stream && !window.__stream.finished)) {
+      S.todoT = 0.12;
+      const [id, kind, v, auto] = S.todo.shift(), b = makeBoat(id, kind, v);
+      if (auto) { S.autos[id] = auto; b.auto = { ...auto }; b.moored = false; }
+      if (kind === 'rib') b.army = 1;
+      S.boats.push(b);
+    }
     render(G.physics.alpha);
     S.frame++;
+    for (const b of S.boats) if (b.auto || b.man) crew(b, (b.x - p.renderPos.x) ** 2 + (b.z - p.renderPos.z) ** 2);
     if (p.craft && p.craft.isBoat && p.state !== 'craft') {
       detach(p);
     }
@@ -2752,7 +2872,7 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       if (p.renderPos.distanceToSquared(V1.set(b.x, b.y, b.z)) < 160 * 160) {
         spray(b, dt);
       }
-      if (!b.driver && !b.moored) {
+      if (!b.driver && !b.moored && !b.auto) {
         const sl = S.slots[b.id],
           ds = Math.hypot(b.x - sl.x, b.z - sl.z);
         if (ds < 5 && sp < 2) {
@@ -2787,8 +2907,12 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       t: 0,
       frame: 0,
       rf: -1,
+      men: 0,
       enterT: -1,
       hintCD: 0,
+      todo: [],
+      autos: {},
+      todoT: 1.5,
       root: new THREE.Group(),
     };
     S.root.name = 'marina';
@@ -2814,6 +2938,7 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
     );
     S.slots = {};
     for (const id in KD) {
+      if (!KD[id].slot) continue;
       const sl = KD[id].slot,
         bm = KD[id].beam;
       S.slots[id] = {
@@ -2851,8 +2976,25 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
     buildMarina();
     addColliders();
     for (const id in KD) {
-      S.boats.push(makeBoat(id));
+      if (KD[id].slot) S.boats.push(makeBoat(id));
     }
+    for (const j of JETTIES) {
+      const h = j.w / 2, alongX = j.z0 === j.z1;
+      S.rects.push({ x0: Math.min(j.x0, j.x1) - (alongX ? 0 : h), x1: Math.max(j.x0, j.x1) + (alongX ? 0 : h), z0: Math.min(j.z0, j.z1) - (alongX ? h : 0), z1: Math.max(j.z0, j.z1) + (alongX ? h : 0), top: DECK_Y });
+    }
+    const inner = PX1 - 0.3;
+    const all = [['jet', inner - KD.jet.beam / 2, Zm + 13, 0, 2], ['skiff', inner - KD.skiff.beam / 2, Zm - 12, Math.PI, 1], ...BERTHS];
+    all.forEach(([kind, x, z, yaw, v], i) => {
+      const id = 'berth' + i;
+      S.slots[id] = { x, z, yaw };
+      S.todo.push([id, kind, v]);
+    });
+    if (!phone()) CRUISES.forEach(([kind, v, power, way], i) => {
+      const id = 'cruise' + i;
+      S.slots[id] = { x: way[0][0], z: way[0][1], yaw: Math.atan2(way[1][0] - way[0][0], way[1][1] - way[0][1]) };
+      S.todo.push([id, kind, v, { way, i: 1, power }]);
+    });
+    S.todo.sort((a, b) => (a[1] + a[2] < b[1] + b[2] ? -1 : 1)); // the same kind one after the other: its shape is built once
     initWake();
     const oe = G.onExplosion;
     if (oe) {
@@ -2909,6 +3051,7 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       boats: S.boats,
       exit: p => exitBoat(p, 'api'),
       near: nearest, // for the sign next to a boat (features/hints.js)
+      harbours: HARBOURS,
       home: respawn, // puts a boat back at its place at the jetty
       marina: {
         x: (PX0 + TX1) / 2,
