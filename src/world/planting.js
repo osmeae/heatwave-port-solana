@@ -3,7 +3,7 @@
 // avenues, shade trees in the back streets and parks, bushes at house fronts, dune grass, green edges around the island.
 import { rng, clamp } from '../core/utils.js';
 import { MAP, WEST, districtOf } from './citygen.js';
-import { trees as isleTrees } from './isle.js';
+import { trees as isleTrees, POTS } from './isle.js';
 import { PALM_H, PLANTS, trunkAt, trunkRadius } from './plants.js';
 import { SEA, bed, dune, duneGap } from './shore.js';
 import { ISLETS } from './farmap.js';
@@ -48,7 +48,7 @@ export function plantTown(city, P, world, field, rich) {
   for (const b of P.beds) strip(b.F, b.a, b.b, 0.5, b.y, 'house');
   if (rich) for (const g of P.graffiti) { const m = g.F.P((g.a + g.b) / 2, -0.5), d = districtOf(m[0], m[1]); if (g.b - g.a > 3 && r() < (d === 'deco' || d === 'collins' ? 0.7 : d === 'residential' ? 0.6 : d === 'midtown' ? 0.35 : 0.12)) { g.green = true; strip(g.F, g.a, g.b, 0.42, 0.15, 'wall'); } }
   // gardens behind the houses: seen from the street above the roofs, and from the air
-  for (const l of city.lots) if (l.type === 'house') for (let i = r.int(1, 3); i > 0; i--) for (let k = 0; k < 5; k++) { const x = r.range(l.x0 + 1.6, l.x1 - 1.6), z = r.range(l.z0 + 1.6, l.z1 - 1.6), f = room(x, z); if (f < 1.9 || inPool(x, z, 1.2)) continue; const p = { x, y: 0.15, z, h: r.range(6, 10), s: r() }, v = r(); if (v < 0.2) bush('areca', x, 0.15, z, r.range(0.8, 1.2)); else { if (v < 0.42 || !tree(p, pick('oak', 'almond', 'flame', 'oak'), 1.05)) palm(p, pick('coco1', 'coco2', 'sabal')); P.palms.push(p); } break; }
+  for (const l of city.lots) if (l.type === 'house') for (let i = rich ? r.int(3, 5) : r.int(1, 3); i > 0; i--) for (let k = 0; k < 5; k++) { const x = r.range(l.x0 + 1.6, l.x1 - 1.6), z = r.range(l.z0 + 1.6, l.z1 - 1.6), f = room(x, z); if (f < 1.9 || inPool(x, z, 1.2)) continue; const p = { x, y: 0.15, z, h: r.range(6, 10), s: r() }, v = r(); if (v < 0.2) bush('areca', x, 0.15, z, r.range(0.8, 1.2)); else { if (v < 0.42 || !tree(p, pick('oak', 'almond', 'flame', 'oak'), 1.05)) palm(p, pick('coco1', 'coco2', 'sabal')); P.palms.push(p); } break; }
   // central strips of the avenues: flowers and grasses in groups between the palms
   for (const m of city.medians || []) { const along = m.x1 - m.x0 > m.z1 - m.z0, L = along ? m.x1 - m.x0 : m.z1 - m.z0; for (let s = 3; s < L - 2; s += r.range(1, 1.5)) { if (((s - 6) % 13 + 13) % 13 < 1.4 || Math.sin(s * 0.42 + m.x0 * 0.3 + m.z0 * 0.2) < -0.25) continue; const o = r.range(-0.7, 0.7), v = r(); bush(v < 0.5 ? 'flower' : v < 0.72 ? 'spiky' : 'fern', along ? m.x0 + s : (m.x0 + m.x1) / 2 + o, 0.16, along ? (m.z0 + m.z1) / 2 + o : m.z0 + s, r.range(0.6, 0.95)); } }
   // ---------- dunes: sea oats on the crest, sea grapes on the side of the town ----------
@@ -56,7 +56,8 @@ export function plantTown(city, P, world, field, rich) {
   // ---------- the green edge of the island and of the airfield: hides the straight rim from the sea and from the air ----------
   const shore = (x, z, dens, low) => { const y = bed(x, z); if (y < SEA + 0.12 || y > 0.4) return; const v = r(); if (v < dens) bush('grape', x, y, z, r.range(0.9, 1.7)); else if (!low && v < dens + 0.035) { const p = { x, y, z, h: r.range(6, 10), s: r() }; palm(p, pick('coco1', 'coco2', 'sabal')); P.palms.push(p); } else if (!low && v < dens + 0.06) { const p = { x, y, z, h: 6, s: r() }; if (tree(p, 'almond', 0.9)) P.palms.push(p); } else if (v < dens + 0.2) bush('oats', x, y, z, r.range(0.6, 1)); };
   for (const s of [-1, 1]) for (let x = MAP.x0 + 4; x < 428; x += rich ? 2.1 : 5) for (let k = 0; k < 2; k++) shore(x + r() * 2, s * (MAP.z1 + 0.8 + r() * r() * 17), 0.5, false); // north and south
-  for (const [x0, x1, z0, z1] of [[-868, -806, 120.6, 131], [-1610, -806, -241, -230.6], [-1621, -1610.6, -228, 588], [-1608, -874, 590.6, 601], [-871.4, -861, 172, 588]]) { const a = (x1 - x0) * (z1 - z0) / (rich ? 13 : 40); for (let i = 0; i < a; i++) shore(r.range(x0, x1), r.range(z0, z1), 0.55, true); }
+  for (const [x0, x1, z0, z1] of [[-868, -806, 120.6, 131], [-1610, -962, -611, -600.6], [-959.4, -949, -598, -274], [-956, -806, -283, -272.6], [-1621, -1610.6, -598, 588], [-1608, -874, 590.6, 601], [-871.4, -861, 172, 588]]) { const a = (x1 - x0) * (z1 - z0) / (rich ? 13 : 40); for (let i = 0; i < a; i++) shore(r.range(x0, x1), r.range(z0, z1), 0.55, true); }
+  for (const [x, z] of POTS) bush('areca', x, 0.78, z, r.range(0.95, 1.15));
   // Isla Brava
   for (const t of isleTrees(rich)) { const p = { x: t.x, y: WEST.y, z: t.z, h: t.h, s: r(), isle: true }; if (PALM[t.kind]) palm(p, t.kind); else if (!tree(p, t.kind, 1.25)) continue; P.palms.push(p); }
   // mangrove islets in the bay

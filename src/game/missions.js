@@ -356,6 +356,7 @@ export class Missions {
     if (this.active) {
       this.again = { d: this.active.def, t: 0 }; // the jobs board offers it once more (missions2.js)
       g.hud.big('MISSION FAILED', reason, false);
+      if (g.deathT === undefined) g.audio.play('wasted', { vol: 0.35 });
       g.hud.timers.big = setTimeout(() => g.hud.big(null), 4200);
       g.hud.timer(null);
       this.cleanup(true);

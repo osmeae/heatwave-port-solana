@@ -5,7 +5,8 @@ import { clamp } from '../core/utils.js';
 
 // What the police know. They act on what somebody sees right now, or else on the last place, direction and description they
 // have. Out of sight, a search area grows around that place and the stars go one by one.
-export const STEP = [0, 20, 20, 25, 25, 30]; // seconds out of sight until this star goes (20 s for one star, two minutes for five)
+export const STEP = [0, 20, 20, 25, 32, 52]; // seconds out of sight until this star goes (20 s for one star, two and a half minutes for five)
+const FAR = [1, 1, 1, 1.05, 1.2, 1.5]; // how much further they see: more eyes, field glasses, at five stars the army's heat cameras
 const KEEP = 1.8;                            // seconds without a clear view before they have lost you
 const _d = new THREE.Vector3();
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -20,7 +21,7 @@ export class Search {
   // ---------------- who can see at all ----------------
   put(pos, yaw, up, range, kind, ref) {
     const e = this.pool[this.n] || (this.pool[this.n] = {}); this.n++;
-    e.pos = pos; e.yaw = yaw; e.up = up; e.range = range; e.kind = kind; e.ref = ref; this.E.push(e);
+    e.pos = pos; e.yaw = yaw; e.up = up; e.range = range * FAR[this.P.wanted]; e.kind = kind; e.ref = ref; this.E.push(e);
   }
   eyes() {
     const P = this.P; this.E.length = 0; this.n = 0;
@@ -32,7 +33,7 @@ export class Search {
   }
   // darkness hides, headlights give away
   light() {
-    const n = clamp(this.g.sky.night || 0, 0, 1), p = this.g.player;
+    const n = clamp(this.g.sky.night || 0, 0, 1) * (this.P.wanted > 4 ? 0.35 : 1), p = this.g.player;
     return 1 - 0.45 * n + (n > 0.3 && p.state === 'car' && p.vehicle && Math.abs(p.vehicle.speed) > 2 ? 0.2 : 0);
   }
   clear(a, upA, b, upB) {
@@ -91,6 +92,7 @@ export class Search {
       if (!P.seen) best = Math.max(best, this.rate(e, me));
     }
     if (P.seen) {
+      if (HWX.army && HWX.army.radarOn && HWX.army.radarOn()) clear = true;
       if (clear) { this.lostT = 0; P.lastKnown.copy(me); P.pace(this.dir); this.who = P.law.suspect(); }
       else if ((this.lostT += h) > KEEP) this.lose();
       return;
@@ -120,7 +122,7 @@ export class Search {
     if (flat(this.P.body(), this.P.lastKnown) > this.radius() * 1.05) r *= 1.35;
     if (this.match() < 0.5) r *= 1.6;
     if (this.inside()) r *= 1.4;
-    return Math.min(r, 2.2);
+    return Math.min(r, 2.2) * (this.P.wanted > 4 ? 0.8 : 1);
   }
   get left() { return Math.max(0, (STEP[this.P.wanted] - this.hide) / (this.hideRate() || 1)); }
   radius() {

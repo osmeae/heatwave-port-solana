@@ -34,7 +34,7 @@ function skinny(c, s) { const a = c[0] + c[1] + c[2] + 1e-4, b = s[0] + s[1] + s
 // puts a look on: written behind the bones
 export function wear(meshes, look) {
   const sk = meshes[0] && meshes[0].skeleton; if (!sk) return; if (!sk.boneTexture) sk.computeBoneTexture(); const n = sk.boneTexture.image.width, M = sk.boneMatrices, row = n * (n - 1); if (sk.bones.length * 4 > n * n - 4) return;
-  for (let k = 0; k < 3; k++) { const i = (row + n - 1 - k) * 4, t = look.c[k]; if (t) { M[i] = t[0]; M[i + 1] = t[1]; M[i + 2] = t[2]; M[i + 3] = 1; } else M[i] = M[i + 1] = M[i + 2] = M[i + 3] = 0; } const i = (row + n - 4) * 4; M[i] = look.skin[0]; M[i + 1] = look.skin[1]; M[i + 2] = look.skin[2]; M[i + 3] = 1; sk.boneTexture.needsUpdate = true;
+  for (let k = 0; k < 3; k++) { const i = (row + n - 1 - k) * 4, t = look.c[k]; if (t) { M[i] = t[0]; M[i + 1] = t[1]; M[i + 2] = t[2]; M[i + 3] = look.plain ? 2 : 1; } else M[i] = M[i + 1] = M[i + 2] = M[i + 3] = 0; } const i = (row + n - 4) * 4; M[i] = look.skin[0]; M[i + 1] = look.skin[1]; M[i + 2] = look.skin[2]; M[i + 3] = 1; sk.boneTexture.needsUpdate = true;
 }
 
 // ---------------- shader ----------------
@@ -57,14 +57,14 @@ function bodyHook(sh, U) {
   v = put(v, '#include <common>', '#include <common>\nattribute float aPart; varying float vEye; flat varying vec4 vTint; flat varying vec4 vSkin; uniform vec4 pRef;');
   v = put(v, '#include <skinbase_vertex>', `#include <skinbase_vertex>
 #ifdef USE_SKINNING
-{ int n = textureSize( boneTexture, 0 ).x, p = int( aPart + 0.5 ); vEye = p == 4 ? 1.0 : 0.0; vTint = p > 0 && p < 4 ? texelFetch( boneTexture, ivec2( n - p, n - 1 ), 0 ) : vec4( 0.0 ); if ( vTint.a > 0.5 ) vTint.a = max( 0.0005, p == 1 ? pRef.x : p == 2 ? pRef.y : pRef.z ); vSkin = texelFetch( boneTexture, ivec2( n - 4, n - 1 ), 0 ); if ( vSkin.a < 0.5 ) vSkin.rgb = vec3( 1.0 ); vSkin.a = p == 0 ? 1.0 : 0.0; }
+{ int n = textureSize( boneTexture, 0 ).x, p = int( aPart + 0.5 ); vEye = p == 4 ? 1.0 : 0.0; vTint = p > 0 && p < 4 ? texelFetch( boneTexture, ivec2( n - p, n - 1 ), 0 ) : vec4( 0.0 ); if ( vTint.a > 0.5 ) vTint.a = max( 0.0005, p == 1 ? pRef.x : p == 2 ? pRef.y : pRef.z ) * ( vTint.a > 1.5 ? - 1.0 : 1.0 ); /* negative: plain cloth, no lettering */ vSkin = texelFetch( boneTexture, ivec2( n - 4, n - 1 ), 0 ); if ( vSkin.a < 0.5 ) vSkin.rgb = vec3( 1.0 ); vSkin.a = p == 0 ? 1.0 : 0.0; }
 #endif`);
   sh.vertexShader = softShadow(v);
   f = put(f, '#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LIGHT);
   f = put(f, '#include <map_fragment>', `#include <map_fragment>
 { vec3 c = diffuseColor.rgb; float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), t = c.r + c.g + c.b + 0.001; vec3 q = abs( c / t - pSkin.rgb );
   pSk = max( vSkin.a, ( 1.0 - smoothstep( 0.1, 0.17, q.r + q.g + q.b ) ) * smoothstep( 0.14, 0.34, l / pSkin.a ) ) * ( 1.0 - vEye );
-  if ( vTint.a > 0.0 ) { float r = l / vTint.a, hi = max( c.r, max( c.g, c.b ) ), sat = ( hi - min( c.r, min( c.g, c.b ) ) ) / ( hi + 0.004 ); c = mix( vTint.rgb * pow( clamp( r, 0.0, 2.5 ), 0.85 ), c, max( pSk, smoothstep( 2.6, 5.0, r ) * ( 1.0 - 0.6 * sat ) ) ); }
+  if ( vTint.a != 0.0 ) { float pl = step( vTint.a, 0.0 ), r = l / abs( vTint.a ), hi = max( c.r, max( c.g, c.b ) ), sat = ( hi - min( c.r, min( c.g, c.b ) ) ) / ( hi + 0.004 ); c = mix( vTint.rgb * pow( clamp( r, 0.0, mix( 2.5, 1.2, pl ) ), 0.85 ), c, max( pSk, ( 1.0 - pl ) * smoothstep( 2.6, 5.0, r ) * ( 1.0 - 0.6 * sat ) ) ); }
   c = mix( c * 0.96 + 0.021, c * vSkin.rgb, pSk ); // the blackest cloth still sends back three or four percent of the light
   diffuseColor.rgb = vEye > 0.5 ? c * 0.8 : c; }`);
   f = put(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = vEye > 0.5 ? 0.09 : mix( 0.88, 0.5 + 0.12 * smoothstep( 0.35, 0.05, diffuseColor.g ), pSk );');

@@ -50,6 +50,18 @@ export const LUMEN = {
   hull: [{ n: 'tipL', p: [7.4, -0.3, -2], max: 4.5 }, { n: 'tipR', p: [-7.4, -0.3, -2], max: 4.5 }, { n: 'tail', p: [0, 0.35, -6.7], max: 6 }, { n: 'belly', p: [0, -0.86, 0.3], max: 7 }, { n: 'cowl', p: [0, -0.6, 6.9], max: 4.5 }, { n: 'prop', p: [0, -0.35, 7.6], max: 4.5 }, { n: 'canopy', p: [0, 1.1, 1], max: 2.5 }],
   sinkHard: 4, sinkBend: 6.2, sinkCrash: 9, ceil: 1400, wheelbase: 6.3, vne: 175,
 };
+// Fighter: as much thrust as weight, turns so tightly that the wing tips draw white lines, needs a long runway only for landing
+export const RAZOR = {
+  id: 'razor', name: 'VX-9 Razorbill', mass: 8600, S: 28, span: 9.7, inc: 0.02, jet: true, vT: 330, vf: 1.75, cam: 1.72, fold: true, army: true, burner: true,
+  cl0: 0.06, cla: 4.3, alphaS: 0.42, clFlap: 1.15, cd0: 0.0235, cdFlap: 0.085, k: 0.095, cy: 0.7,
+  power: 9e6, eta: 1, tStatic: 98000, rpmIdle: 900, rpmMax: 2700,
+  nMax: 8.6, nMin: -3, lat: 7, rollRate: 4.4, vRoll: 78, levelMax: 1.5, detent: 78 * D2R, detentT: 0.35, aimBank: 80 * D2R,
+  accP: 10, accR: 19, accY: 6, kw: 11, ka: 5, kb: 3.6, slip: 0.18, qRef: 1700,
+  I: [62000, 70000, 17000], gearH: 1.55, pitchMax: 13 * D2R, tail: false,
+  gear: [{ p: [1.3, -1.55, -0.7], k: 332e3, c: 37e3, rest: 0.11, max: 0.28, brake: 1 }, { p: [-1.3, -1.55, -0.7], k: 332e3, c: 37e3, rest: 0.11, max: 0.28, brake: 1 }, { p: [0, -1.55, 4.5], k: 126e3, c: 17.8e3, rest: 0.09, max: 0.22, steer: 1 }],
+  hull: [{ n: 'tipL', p: [4.85, 0.05, -2.3], max: 4.5 }, { n: 'tipR', p: [-4.85, 0.05, -2.3], max: 4.5 }, { n: 'tail', p: [0, -0.38, -5.8], max: 6 }, { n: 'belly', p: [0, -1.0, 0.3], max: 7 }, { n: 'cowl', p: [0, -0.2, 7.4], max: 4.5 }, { n: 'prop', p: [0, 0.05, 8.7], max: 4.5 }, { n: 'canopy', p: [0, 1.25, 4], max: 2.5 }],
+  sinkHard: 4.6, sinkBend: 7, sinkCrash: 9.5, ceil: 1800, wheelbase: 5.2, vne: 310,
+};
 // Two big propellers and a long high wing: slow, strong, lands on a beach
 export const PELICAN = {
   id: 'pelican', name: 'Pelican T2', mass: 4200, S: 33.5, span: 16.8, inc: 0.04, vf: 1.1, cam: 1.72,
@@ -166,7 +178,7 @@ export class FlightModel {
     if (this.aim && auto && !aiU && !elU) {
       const A = this.aim, gA = clamp(Math.asin(clamp(A.y, -1, 1)), -1.3, 1.25); let e = wrap(psi - Math.atan2(A.x, A.z)); if (Math.abs(e) > 2.6) e = Math.abs(e) * this.turnSide; else this.turnSide = e < 0 ? -1 : 1;
       const wide = Math.hypot(A.x, A.z); e *= sstep(0.05, 0.3, wide); // looking straight up or down has no heading
-      const gd = clamp(S.ka * 0.42 * (Math.min(gA, gLim) - gam), -0.95, 0.95), lat = clamp((V * S.ka * 0.24 * e * cg) / GR, -4, 4);
+      const gd = clamp(S.ka * 0.42 * (Math.min(gA, gLim) - gam), -0.95, 0.95), lat = clamp((V * S.ka * 0.24 * e * cg) / GR, -(S.lat || 4), S.lat || 4);
       need = clamp(cg + (V * gd) / GR, -0.8, S.nMax * 0.85); side = lat; bankC = clamp(Math.atan2(lat, Math.max(0.3, need)), -S.aimBank, S.aimBank); nc = need * cb + clamp(lat, -Math.abs(need) * 2.4 - 0.4, Math.abs(need) * 2.4 + 0.4) * Math.sin(bank); this.gamHold = gam;
     } else {
       // no aim: keep the present climb or descent, and let it settle slowly toward level flight

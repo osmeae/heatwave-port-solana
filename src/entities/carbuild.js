@@ -215,6 +215,7 @@ export const RIMS = {
 export function buildWheel(name, lod = 0, fast = false) {
   const R = WHEEL.r, w = WHEEL.w, D = RIMS[name], K = new Skin(3000), ri = R * D.ratio, k = R - ri, h = w / 2, far = lod > 0, n = [26, 14][far ? 1 : 0], tex = { ...MAT.tyre }, metal = MAT.rim, C = D.cap;
   K.lathe(far ? [[h * 0.82, ri], [h, ri + k * 0.5], [h * 0.9, R - 0.012], [h * 0.6, R], [-h * 0.8, R], [-h * 0.9, ri]] : [[h * 0.8, ri - 0.002], [h * 0.93, ri + k * 0.18], [h, ri + k * 0.5], [h * 0.985, R - 0.028], [h * 0.88, R - 0.008], [h * 0.62, R], [h * 0.1, R - 0.001], [0, R - 0.008], [-h * 0.1, R - 0.001], [-h * 0.75, R], [-h * 0.95, R - 0.02]], n, tex);
+  if (D.deep) K.lathe([[-h * (far ? 0.9 : 0.95), far ? ri : R - 0.02], [-h, ri + k * 0.45], [-h * 0.86, ri], [-h * 0.3, ri - 0.03], [-h * 0.3, 0.085], [-h * 0.95, 0.08], [-h * 0.95, 0.001]], n, { c: [0.018, 0.018, 0.017], r: 0.9, ao: 0.7 }); // lorries stand high: their wheels are also seen from the inside
   if (D.whitewall) K.lathe([[h * 0.97, ri + k * 0.12], [h * 1.005, ri + k * 0.36], [h * 1.012, ri + k * 0.62]], n, { c: [0.72, 0.71, 0.67], r: 0.6 });
   // rim: outer lip and the inside of the barrel, dark plate and brake disc behind the spokes
   const lip = MAT[D.lip] || metal; K.lathe((far ? [[h * 0.86, ri + 0.003], [h * 0.8, ri - 0.016], [h * 0.1, ri - 0.03]] : [[h * 0.83, ri + 0.005], [h * 0.89, ri], [h * 0.87, ri - 0.009], [h * 0.76, ri - 0.017], [-h * 0.12, ri - 0.026]]).slice().reverse(), n, lip);
@@ -236,7 +237,7 @@ export function buildWheel(name, lod = 0, fast = false) {
   }
   return K;
 }
-function farWheels({ T, D, K, wheels }) { for (const z of wheels) { const x = T.W / 2 - 0.03 - (D.tuck ?? 0.025), r = T.r, w = D.tyre || 0.225, m = 7; for (const s of [1, -1]) { K.grid(m, 3, (i, j) => { const a = (i / m) * 2 * Math.PI, R = [r * 0.66, r, r][j]; return [s * [x, x - 0.01, x - w][j], r + Math.sin(a) * R, z + Math.cos(a) * R]; }, MAT.tyre, { wi: true, flip: s < 0 }); K.grid(m, 2, (i, j) => { const a = (i / m) * 2 * Math.PI, R = j ? r * 0.66 : 0.001; return [s * (x - 0.012), r + Math.sin(a) * R, z + Math.cos(a) * R]; }, { c: [0.2, 0.2, 0.21], r: 0.4, m: 0.8 }, { wi: true, flip: s < 0 }); } } }
+function farWheels({ T, D, K, wheels }) { for (const z of T.axles === 3 ? [...wheels, wheels[1] - 1.22] : wheels) { const x = T.W / 2 - 0.03 - (D.tuck ?? 0.025), r = T.r, w = D.tyre || 0.225, m = 7; for (const s of [1, -1]) { K.grid(m, 3, (i, j) => { const a = (i / m) * 2 * Math.PI, R = [r * 0.66, r, r][j]; return [s * [x, x - 0.01, x - w][j], r + Math.sin(a) * R, z + Math.cos(a) * R]; }, MAT.tyre, { wi: true, flip: s < 0 }); K.grid(m, 2, (i, j) => { const a = (i / m) * 2 * Math.PI, R = j ? r * 0.66 : 0.001; return [s * (x - 0.012), r + Math.sin(a) * R, z + Math.cos(a) * R]; }, { c: [0.2, 0.2, 0.21], r: 0.4, m: 0.8 }, { wi: true, flip: s < 0 }); } } }
 
 // steering wheel on its own, because it turns: middle at 0, facing the driver, axis along z
 export function buildSteering() {

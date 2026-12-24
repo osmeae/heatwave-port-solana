@@ -10,6 +10,7 @@ export const T2 = { x0: -1400, x1: -1120, z0: 108, z1: 148, ax0: -1436, ax1: -10
 export const TRACK = { x0: -1604, x1: -1016, z0: 240, z1: 586, w: 13, start: -1330, line: [[-1484, 300.6], [-1450, 300], [-1300, 300], [-1150, 300], [-1112, 301], [-1062, 318], [-1040, 365], [-1062, 410], [-1120, 428], [-1180, 415], [-1235, 385], [-1290, 372], [-1340, 395], [-1350, 440], [-1310, 478], [-1240, 490], [-1150, 486], [-1085, 500], [-1062, 535], [-1095, 565], [-1165, 572], [-1290, 571.5], [-1420, 570], [-1500, 562], [-1556, 530], [-1570, 470], [-1545, 420], [-1560, 365], [-1540, 315]] };
 export const FUN = { x0: -1012, x1: -878, z0: 236, z1: 586, px0: -956, px1: -936 };
 export const STALLS = { w: [272, 283, 312, 368, 379, 390, 470, 481, 548], e: [272, 283, 294, 349, 362, 490] }; // along the mile of the funfair: west side, east side
+export const POTS = [[-1396, 146], [-1364, 146.6], [-1322, 146.6], [-1276, 146.6], [-1244, 146.6], [-1198, 146.6], [-1156, 146.6], [-1124, 146], [-1396, 112], [-1124, 112], [-1270, 122.6], [-1250, 122.6]]; // big plants in the hall of the airport
 export const BLOCK = { x0: -1449, x1: -898, z0: 166, z1: 219 };
 export const LOT2 = { x0: -1400, x1: -1176, z0: 172, z1: 217 }; // car park of the terminal
 export const EXOTIC = { x0: -1024, x1: -906, z0: 172, z1: 217 }; // sports car hire
@@ -90,7 +91,7 @@ export function hotLapRoute() { const T = trackPath(), n = 13, l = []; for (let 
 
 // what a wheel rolls on west of the docks (chase.js asks, carphysics.js uses it)
 export const PADDOCK = { x0: -1500, x1: -1272, z0: 256, z1: 292.4 };
-const HARD = [[T2.ax0, T2.az0, T2.ax1, 154], [-1424, 108, -1412, 154], [LOT2.x0, 169, LOT2.x1, 219], [-1176, 166, -1164, 219], [EXOTIC.x0, 166, EXOTIC.x1, 217], [-898, 100, -886, 154], [-1461, 231, -1449, 258], [PADDOCK.x0, PADDOCK.z0, PADDOCK.x1, 296], [-1272, 286, -1112, 296], [FUN.px0 - 6, 231, FUN.px1 + 6, FUN.z1 - 8], [FUN.x0 + 4, 236, FUN.x1 - 4, 262], [-1610 + 90, -127, -900, -97]];
+const HARD = [[T2.ax0, T2.az0, T2.ax1, 154], [-1424, 108, -1412, 154], [LOT2.x0, 169, LOT2.x1, 219], [-1176, 166, -1164, 219], [EXOTIC.x0, 166, EXOTIC.x1, 217], [-898, 100, -886, 154], [-1461, 231, -1449, 258], [PADDOCK.x0, PADDOCK.z0, PADDOCK.x1, 296], [-1272, 286, -1112, 296], [FUN.px0 - 6, 231, FUN.px1 + 6, FUN.z1 - 8], [FUN.x0 + 4, 236, FUN.x1 - 4, 262], [-992, 362, FUN.px0, 394], [-990, 466, FUN.px0, 489], [-1610 + 90, -127, -900, -97]];
 export function surfaceWest(x, z) {
   if (z < 118 && ((Math.abs(z + 120) < 25 && x < -868) || Math.abs(z + 80) < 7 || (Math.abs(z + 66) < 9.5 && x > -1510) || (x > -1004 && z > -70 && z < 112))) return 'hard'; if (x > -872 && Math.abs(z - 160) < 8) return 'road';
   if (z > TRACK.z0 && x < TRACK.x1 + 4 && trackAt(x, z).d < 7.4) return 'road'; for (const r of HARD) if (x > r[0] && x < r[2] && z > r[1] && z < r[3]) return 'hard'; return z > 121 && (x < WEST.x0 - 1 || x > WEST.x1 + 1 || z > WEST.z1 + 1) ? 'sand' : 'grass';

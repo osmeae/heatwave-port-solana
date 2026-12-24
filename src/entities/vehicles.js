@@ -1,3 +1,4 @@
+import { Doors } from './cardoors.js';
 import * as THREE from 'three';
 import { CAR_TYPES, pickPaint, makeProceduralCar, paintMaterial, lightMaterials, useFleet } from './carmodels.js';
 import { CarFleet } from './carfleet.js';
@@ -10,6 +11,7 @@ import { HWX } from '../core/hooks.js';
 import { angWrap } from '../core/utils.js';
 import { springRate } from './carspec.js';
 import { makeState, resetState, stepCar } from './carphysics.js';
+import { Turret } from './tankmodel.js';
 
 // Cars with real rigid-body physics: Rapier moves the body and casts the suspension rays, carphysics.js does springs, tyres, steering,
 // engine and brakes, carspec.js holds the numbers of every car. Traffic cars glide kinematically on their lanes and become full physics
@@ -44,6 +46,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _e = new THREE.Euler();
 const SAG = (type, T) => 9.81 / (4 * springRate(type, T)); // how far the springs give under the weight of the car
 
+const PRESSED = 0.34; // what a tank leaves of the height of a car
 export class Vehicles {
   constructor(game) {
     this.game = game; this.list = []; this.byCollider = new Map(); this.pool = new Map();
@@ -266,6 +269,8 @@ export class Vehicles {
   }
 }
 
+const FLAT = 0.075; // metres a corner sinks when the air is out of its tyre
+
 export class Vehicle {
   constructor(sys, type, model, x, y, z, yaw, opts) {
     this.sys = sys;
@@ -291,7 +296,7 @@ export class Vehicle {
         .setCanSleep(true)
         .setCcdEnabled(true);
     this.body = sys.world.createRigidBody(bd);
-    let hh = (T.H - T.clear) * 0.42 - 0.05,
+    let hh = T.deck ? (T.deck - T.clear - 0.18) / 2 : (T.H - T.clear) * 0.42 - 0.05, // deck: low hull with a turret on top
       cy = T.clear + 0.18 + hh,
       cd = R.ColliderDesc.cuboid(T.W / 2 - 0.04, hh, T.L / 2 - 0.05)
         .setTranslation(0, cy, 0)
@@ -321,8 +326,8 @@ export class Vehicle {
     cd.setContactForceEventThreshold(m * 6);
     cd.setCollisionGroups(membership(GROUPS.CAR, GROUPS.STATIC | GROUPS.CAR | GROUPS.PROP | GROUPS.RAGDOLL | GROUPS.DEBRIS));
     this.collider = sys.world.createCollider(cd, this.body);
-    let cab = R.ColliderDesc.cuboid(T.W / 2 - 0.2, 0.18, T.L * 0.2)
-      .setTranslation(0, T.H - 0.2, 0)
+    let cab = R.ColliderDesc.cuboid(T.W / 2 - (T.cab ? 0.42 : 0.2), T.cab || 0.18, T.L * 0.2)
+      .setTranslation(0, T.cab ? T.H - T.cab - 0.08 : T.H - 0.2, 0)
       .setMass(1)
       .setCollisionGroups(membership(GROUPS.CAR, GROUPS.STATIC | GROUPS.CAR | GROUPS.RAGDOLL));
     this.collider2 = sys.world.createCollider(cab, this.body);
@@ -333,6 +338,7 @@ export class Vehicle {
     this.curP = new THREE.Vector3();
     this.curQ = new THREE.Quaternion();
     this.makeController();
+    if (T.tank) this.turret = new Turret(this);
     this.reset(x, y, z, yaw, opts, true);
   }
 
@@ -347,6 +353,7 @@ export class Vehicle {
     this.health = 1e3;
     this.dead = false;
     this.burnT = 0;
+    this.fixTyres(); this.hwShot = 0; this.doors = null; this.army = false; if (this.turret) this.turret.reset();
     this.stowed = false;
     this.driver = null;
     this.ai = null;
@@ -440,7 +447,7 @@ export class Vehicle {
     try { vc.indexForwardAxis = 2; } catch (e) { vc.setIndexForwardAxis = 2; }
     this.rest = 0.32;
     const track = T.W / 2 - 0.12, sag = (this.sag = SAG(this.type, T));
-    this.wheelDefs = this.wheels.length ? this.wheels.map((w) => ({ x: w.x, z: w.z, front: w.front, r: w.r || T.r })) : [[track, T.wb / 2, 1], [-track, T.wb / 2, 1], [track, -T.wb / 2, 0], [-track, -T.wb / 2, 0]].map(([x, z, f]) => ({ x, z, front: !!f, r: T.r }));
+    this.wheelDefs = this.wheels.length ? this.wheels.filter((w) => w.of === undefined).map((w) => ({ x: w.x, z: w.z, front: w.front, r: w.r || T.r })) : [[track, T.wb / 2, 1], [-track, T.wb / 2, 1], [track, -T.wb / 2, 0], [-track, -T.wb / 2, 0]].map(([x, z, f]) => ({ x, z, front: !!f, r: T.r }));
     this.wheelDefs.forEach((w, i) => { // Rapier only casts the rays: its own springs and friction are switched off
       vc.addWheel({ x: w.x, y: w.r + this.rest - sag, z: w.z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, this.rest, w.r);
       vc.setWheelMaxSuspensionTravel(i, 0.3);
@@ -448,6 +455,19 @@ export class Vehicle {
     });
     this.dyn = makeState(this);
   }
+
+  // opens a front door (1: the driver's, left); hold: seconds until it shuts by itself. false: this car has none that open
+  door(side, hold = 0, how = 1) { return !this.dead && !this.stowed && !this.turret && (this.doors ||= new Doors(this)).open(side, hold, how); }
+
+  // ---------- tyres ----------
+  // flats: one bit per wheel (front left, front right, rear left, rear right). The physics only learns that this wheel is smaller now: the car sinks at
+  // that corner and the drawn tyre stands squashed on its rim. What it does to the driving is in carphysics.js.
+  puncture(i) {
+    const w = this.wheelDefs && this.wheelDefs[i], bit = 1 << i; if (!w || i > 3 || this.T.solid || this.flats & bit) return false;
+    this.flats |= bit; this.hwFlat = 1; if (this.vc) this.vc.setWheelRadius(i, w.r - FLAT); if (!this.kinematic && !this.stowed) this.body.wakeUp(); return true;
+  }
+  fixTyres() { if (this.flats && this.vc) for (let i = 0; i < 4; i++) this.vc.setWheelRadius(i, this.wheelDefs[i].r); this.flats = 0; this.hwFlat = 0; }
+  repair() { this.health = 1000; this.burnT = 0; this.hwFz = 0; this.hwShot = 0; this.fixTyres(); if (this.onRepair) this.onRepair(); }
 
   makeDynamic() {
     if (!this.kinematic) {
@@ -487,7 +507,23 @@ export class Vehicle {
     if (this.stowed) return;
     if (this.kinematic && f > this.T.mass * 12 && !(this.ai && other && other === this.ai.pv && !other.driver)) { this.makeDynamic(); if (other && !other.kinematic && other.lastVel) this.shareHit(other); } // (pv: an empty car it shoves aside, see traffic.js)
     if (this.parked && f > 1500) this.parked = false;
+    if (other && other.T.armour && !this.T.armour && this.flatT === undefined && (!this.dead || other.T.tank)) this.crushed(other);
     this.contactT = 2; this.contactWith = other || null;
+  }
+
+  // run over by a tank: every push folds more of the car
+  crushed(tank) {
+    const now = performance.now() / 1000, s = Math.abs(tank.speed); if (s < 1.6 || now < (this.crushT || 0)) return; this.crushT = now + 0.3; this.lastShooter = tank.driver || this.lastShooter; const G = this.sys.game, T = this.T;
+    if (G.onCarImpact && !this.dead) G.onCarImpact(this, 9 + s * 0.6, tank, false);
+    if (tank.T.tank && !T.heavy && !T.tank && T.mass < 5200 && this.driver !== G.player) return this.flatten(tank);
+    this.health -= 130 + s * 24; const p = this.group.worldToLocal(tank.group.position.clone()); this.puncture((p.z > 0 ? 0 : 2) + (p.x > 0 ? 0 : 1));
+  }
+  // The tracks go over it: no fire, it is pressed flat and lies there like a low ramp that the tank climbs over
+  flatten(tank) {
+    const R = this.sys.R, T = this.T, G = this.sys.game, p = this.body.translation(), y = this.yaw(), was = this.dead; this.flatT = 0; this.dead = true; this.health = 0; this.siren = false; if (this.kinematic) this.makeDynamic(); if (this.ai) this.ai.crashed = true; for (let i = 0; i < 4; i++) this.puncture(i);
+    this.body.setBodyType(R.RigidBodyType.Fixed, true); const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), y), f = G.physics.groundY(p.x, p.z, p.y + 1.2); this.body.setTranslation({ x: p.x, y: Math.abs(f - p.y) < 1 ? f : p.y, z: p.z }, true); this.body.setRotation(q, true);
+    const w = T.W / 2, l = T.L / 2, P = []; for (const a of [-1, 1]) for (const b of [-1, 1]) P.push(a * w, 0.02, b * l, a * (w - 0.3), PRESSED * T.H * 0.82, b * (l - 1)); const hull = R.ColliderDesc.convexHull(new Float32Array(P)); this.collider2.setEnabled(false); if (hull) { this.collider.setShape(hull.shape); this.collider.setTranslationWrtParent({ x: 0, y: 0, z: 0 }); }
+    if (HWX.chase && HWX.chase.crumple) HWX.chase.crumple(this); G.audio.play('crunch', { pos: this.group.position, vol: 1 }); if (tank.driver && !was) G.police.crime('explosion', this.group.position.clone());
   }
 
   snapshot() {
@@ -593,7 +629,8 @@ export class Vehicle {
     this.curQ.set(r2.x, r2.y, r2.z, r2.w);
     this.group.position.lerpVectors(this.prevP, this.curP, alpha);
     this.group.quaternion.slerpQuaternions(this.prevQ, this.curQ, alpha);
-    let T2 = this.T;
+    if (this.flatT !== undefined && this.flatT < 0.4) { this.flatT = Math.min(0.4, this.flatT + dt); const k = this.flatT / 0.4; this.group.scale.set(1 + 0.06 * k, 1 - (1 - PRESSED) * k * k * (3 - 2 * k), 1 + 0.03 * k); }
+    let T2 = this.T; if (this.turret) this.turret.update(dt);
     if (!camPos || this.group.position.distanceToSquared(camPos) < 25600) {
       let vel = this.kinematic ? this.kinSpeed || 0 : this.speed,
         sag = this.sag;
@@ -622,8 +659,13 @@ export class Vehicle {
           this.group.quaternion.multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), this.hwPt));
         }
       }
+      if (this.flats && this.kinematic) { // gliding traffic has no springs: lean towards the flat corner by hand
+        let y = 0, r = 0, p = 0; for (let i = 0; i < 4; i++) if (this.flats & (1 << i)) { const w = this.wheelDefs[i]; y -= FLAT / 4; r -= (Math.sign(w.x) * FLAT) / (4 * Math.abs(w.x)); p += (Math.sign(w.z) * FLAT) / (4 * Math.abs(w.z)); }
+        this.group.position.y += y; this.group.quaternion.multiply(_q.setFromAxisAngle(_v.set(0, 0, 1), r)).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), p));
+      }
       const S = this.dyn;
-      this.wheels.forEach((w, i) => {
+      this.wheels.forEach((w, n) => {
+        const i = w.of ?? n;
         if (!this.kinematic) { // wheel height and steering are blended between two physics steps exactly like the body, or they would tremble against the road
           const len = S.len0[i] + (S.len[i] - S.len0[i]) * alpha;
           w.spinA = (w.spinA || 0) + clamp(S.spin[i] / (w.r || T2.r), -W, W) * D;
@@ -638,6 +680,7 @@ export class Vehicle {
         }
       });
     }
+    if (this.doors && this.doors.on) this.doors.update(dt);
     let L2 = this.model.lights;
     if (L2) {
       let sky = this.sys.game.sky,
@@ -688,7 +731,7 @@ export class Vehicle {
     }
     if (!this.dead && this.health < 100) {
       this.burnT += dt;
-      if (this.health <= 0 || (this.health < 100 && this.burnT > 12)) {
+      if (this.health <= 0 || (this.health < 100 && this.burnT > (this.hwShot && this.driver !== this.sys.game.player ? 5 : 12))) {
         this.explode();
       }
     }

@@ -6,11 +6,15 @@ import { Kit, Sheet, westMats } from './kit.js';
 import { signs } from './signs.js';
 import { land } from './land.js';
 import { terminal } from './terminal.js';
+import { hall } from './terminal2.js';
 import { speedway } from './speedway.js';
 import { racing } from './grandprix.js';
 import { funland } from './funland.js';
 import { airTraffic } from './airtraffic.js';
 import { policeStation } from './hq.js';
+import { fort } from './fort.js';
+import { edges } from './edges.js';
+import { yards, roofs, topMats } from './topside.js';
 
 const KIND = { lamp: LAMP, ball: GLOBE, wall: WALL, panel: PANEL };
 // where people walk: from x, z to x, z, height, how many, kind of place (features/crowd.js)
@@ -24,7 +28,7 @@ HWX.boot.push(function* (g) {
   try {
     const sheet = new Sheet(2048, 2048, g.engine.q.hwPh ? 0.5 : 1); signs(sheet); W.cells = sheet.cells; const mats = (W.mats = westMats(g, sheet)), k = (W.kit = new Kit(g, 'isla-brava', mats));
     W.light = (x, y, z, c, reach, kind = 'ball', nx = 0, nz = 0) => g.world.light.extra.push([x, y, z, c[0], c[1], c[2], reach, KIND[kind], nx, nz]);
-    yield* terminal(k, W); yield; yield* speedway(k, W); racing(W, g); yield; yield* funland(k, W); yield; yield* land(k, W); yield; yield* k.meshes(); yield* k.bodies(); g.engine.scene.add(k.root); W.built = true; yield; airTraffic(W, g); yield; yield* policeStation(g, W);
+    yield* terminal(k, W); yield; W.top2 = topMats(g, W); k.mats = W.top2; yield* hall(k, W); yield; yield* speedway(k, W); racing(W, g); yield; yield* funland(k, W); yield; yield* land(k, W); yield; yield* k.meshes(); yield* k.bodies(); g.engine.scene.add(k.root); W.built = true; yield; airTraffic(W, g); yield; yield* policeStation(g, W); yield; yield* fort(g, W); yield; yield* edges(g, W); yield; { const m = W.top2; yield* yards(g, W, m); yield; yield* roofs(g, W, m); }
   } catch (e) { W.err = String((e && e.stack) || e); console.error('isla brava', e); }
 });
 HWX.tick.push((g, dt) => {

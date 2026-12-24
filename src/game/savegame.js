@@ -129,7 +129,7 @@ export class SaveGame {
     const v = this.car; if (!v || v.stowed) return;
     if (v.dead || v.mission || v.group.position.y < -1.2 && !siteAt(v.group.position.x, v.group.position.y + 0.5, v.group.position.z)) { this.carLast = null; return; } // wrecked, borrowed for a job, or sunk
     const a = v.group.position, c = v.model.paint && v.model.paint.color;
-    this.carLast = { type: v.type, col: c ? '#' + c.getHexString() : '', hp: Math.round(clamp(v.health, 0, 1000)), p: [r1(a.x), r2(a.y), r1(a.z)], yaw: r2(v.yaw()), ...(v.hwFlat ? { flat: 1 } : {}) };
+    this.carLast = { type: v.type, col: c ? '#' + c.getHexString() : '', hp: Math.round(clamp(v.health, 0, 1000)), p: [r1(a.x), r2(a.y), r1(a.z)], yaw: r2(v.yaw()), ...(v.flats ? { flat: v.flats === 1 ? 15 : v.flats } : {}) };
   }
   carInfo() { this.carNow(); const p = this.g.player, c = this.carLast; return c && { ...c, in: (p.state === 'car' || p.state === 'enter') && p.vehicle === this.car && this.car ? 1 : 0 }; }
   setHour(h) { const s = this.g.sky; if (this.g.params.has('hour')) return; s.hour = ((h % 24) + 24) % 24; try { s.update(0, true); } catch {} }
@@ -282,7 +282,7 @@ export class SaveGame {
       if (s) {
         clearTraffic(g, s.x, s.z, drive ? 30 : 9);
         v = g.vehicles.spawn(T, s.x, s.y, s.z, s.yaw, { paint: /^#[0-9a-f]{6}$/i.test(c.col) ? c.col : undefined, parked: !drive });
-        v.health = clamp(num(c.hp, 1000), 160, 1000); if (c.flat) v.hwFlat = 1; this.car = v; this.laneT = 1; p.lastCar = roadAt(g, s.x, s.z, -2.2) && !drive ? null : v; this.dentCar(v);
+        v.health = clamp(num(c.hp, 1000), 160, 1000); if (c.flat) for (let i = 0; i < 4; i++) if (c.flat === 1 || c.flat >> i & 1) v.puncture(i); this.car = v; this.laneT = 1; p.lastCar = roadAt(g, s.x, s.z, -2.2) && !drive ? null : v; this.dentCar(v);
         for (const q of g.traffic.parkedSpots) if (!q.used && Math.hypot(q.x - s.x, q.z - s.z) < 4.6) { q.used = v; v.parkSpot = v.parkSpot || q; } // nobody else parks on top of it
       } else drive = false;
     } else drive = false;

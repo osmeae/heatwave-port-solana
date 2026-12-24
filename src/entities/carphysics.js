@@ -110,17 +110,18 @@ export function stepCar(v, dt) {
   if (hb && sp > 3.5) S.loose = Math.min(1, S.loose + dt / 0.08);
   else if (S.gas > 0.5 && Math.abs(tailway) > 0.16 && sp > 5 && S.loose > 0.4) S.loose = to(S.loose, 0.8, dt * 1.5);
   else S.loose = Math.max(0, S.loose - dt / 0.45);
-  const cop = v.police && ai ? 1 + 0.2 * ((HWX.chase && HWX.chase.copGrip) || 0.68) : 1, all4 = GRIP * s.grip * cop * (v.dead ? 0.5 : 1) * (v.hwFlat ? 0.52 : 1) * (1 - S.loose * S.gas * Math.max(0, 1 - 1.1 / s.grip)); // drifting with the gas down is wide and fast, not a sharp brake
+  const cop = v.police && ai ? 1 + 0.2 * ((HWX.chase && HWX.chase.copGrip) || 0.68) : 1, all4 = GRIP * s.grip * cop * (v.dead ? 0.5 : 1) * (1 - S.loose * S.gas * Math.max(0, 1 - 1.1 / s.grip)); // drifting with the gas down is wide and fast, not a sharp brake
   let sum = 0, capSum = 0, mu = 0, soft = 0;
   for (let i = 0; i < 4; i++) {
     const n0 = S.load0[i]; let n = Math.min(load[i], 2.2 * n0); if (!(load[i] > 0)) { cap[i] = load[i] = 0; continue; }
     n = n0 * Math.min(1, n / (0.25 * n0)) * 0.4 + n * 0.6; const rear = i > 1;
-    cap[i] = all4 * S.mu[i] * (rear ? s.tail * (1 - (0.2 + 0.1 * S.gas) * S.loose) * (1 - 0.55 * hurt) : 1) * n * (1.12 - 0.12 * (n / n0)); sum += load[i] = Math.min(load[i], m * 32); capSum += cap[i]; mu += S.mu[i]; soft += (DRAG[S.surf[i]] || 0) * load[i];
+    cap[i] = all4 * (v.flats >> i & 1 ? 0.62 : 1) * S.mu[i] * (rear ? s.tail * (1 - (0.2 + 0.1 * S.gas) * S.loose) * (1 - 0.55 * hurt) : 1) * n * (1.12 - 0.12 * (n / n0)); sum += load[i] = Math.min(load[i], m * 32); capSum += cap[i]; mu += S.mu[i]; soft += (DRAG[S.surf[i]] || 0) * load[i];
   }
   mu /= on; soft /= sum || 1;
 
   // ---------- steering ----------
-  const turn = steerWheels(v, S, dt, U, V, R, mu, hb);
+  let turn = steerWheels(v, S, dt, U, V, R, mu, hb);
+  if (v.flats) for (let i = 0; i < 4; i++) if (v.flats >> i & 1) turn += Math.sign(S.x[i]) * (i < 2 ? 0.045 : 0.02) * Math.min(1, U / 14); // the driver has to hold against it
 
   // ---------- engine, gearbox, brakes ----------
   const slow = Math.abs(U), force = v.dead ? 0 : gearbox(v, S, dt, U), nd = T.drive === 'awd' ? 4 : 2;
@@ -128,13 +129,18 @@ export function stepCar(v, dt) {
   const brakes = S.brk * s.brake * G * Math.sqrt(cop) * (0.32 + 0.68 * ss(0, 3.4, slow)); // the pedal eases off before the car stops, so it settles instead of snapping
   for (let i = 0; i < 4; i++) {
     const rear = i > 1, driven = T.drive === 'awd' || (T.drive === 'rwd' ? rear : !rear), share = sum ? load[i] / sum : 0;
-    drive[i] = driven && cap[i] > 0 ? (force / nd) * (nd === 4 ? (rear ? 1.2 : 0.8) : 1) : 0; if (rev && driven) drive[i] = (-rev * 0.36 * m * G * cl(1 - slow / 9.5, 0, 1) * 1.3) / nd;
-    stop[i] = m * share * (brakes * (rear ? 0.9 : 1.08) + soft) + (driven ? (m * coast) / nd : 0); if (hb && rear) stop[i] = 2.2 * cap[i] + 200;
+    drive[i] = driven && cap[i] > 0 ? (force / nd) * (nd === 4 ? (rear ? 1.2 : 0.8) : 1) : 0; if (drive[i] > 0 && v.flats >> i & 1) drive[i] = Math.min(drive[i], 0.7 * cap[i]); if (rev && driven) drive[i] = (-rev * 0.36 * m * G * cl(1 - slow / 9.5, 0, 1) * 1.3) / nd;
+    stop[i] = m * share * (brakes * (rear ? 0.9 : 1.08) + soft + (v.flats >> i & 1 ? 0.07 * G * Math.min(1, slow / 4) : 0)) + (driven ? (m * coast) / nd : 0); if (hb && rear) stop[i] = 2.2 * cap[i] + 200; // a flat tyre drags, and pulls the car to its side
   }
 
   // ---------- standing still: hold the car exactly, also on a slope ----------
-  const stand = slow < 0.4 && Math.abs(V) < 0.4 && Math.abs(R) < 0.5 && S.gas < 0.03 && !rev; let Jf = 0, Jl = 0, Jr = 0;
-  if (stand) {
+  const stand = slow < 0.4 && Math.abs(V) < 0.4 && Math.abs(R) < 0.5 && S.gas < 0.03 && !rev && !(T.tank && v.steer); let Jf = 0, Jl = 0, Jr = 0;
+  if (T.tank && !stand) {
+    // two tracks: each pushes or brakes on its own side, so it turns by driving them at different speeds, even on the spot. Sideways it hardly slides at all.
+    const lim = 0.95 * capSum * dt, back = U < -0.4 ? -1 : 1, st = v.dead ? 0 : v.steer * back, a = (v.dead ? 0 : S.gas * 3.3 * cl(1.06 - (slow / T.top) ** 2, 0, 1)) - rev * 3.2 * cl(1 - slow / 7, 0, 1); let u = U + a * dt; const d = (brakes + coast + soft * 0.4 + Math.abs(st) * 0.045 * slow + (hb ? 6 : 0)) * dt; u = u > 0 ? Math.max(0, u - d) : Math.min(0, u + d);
+    Jf = cl(m * (u - U + G * fy * dt * (S.gas || rev ? 0 : 1)), -lim, lim); Jl = cl(m * (G * ly * dt - V * Math.min(1, 12 * dt)), -lim, lim); const want = st * (0.95 - 0.028 * slow) * (S.mu[0] > 0 ? 1 : 0); Jr = S.I * cl(9 * (want - R), -5, 5) * dt;
+    for (let i = 0; i < 4; i++) { S.spin[i] = U - R * S.x[i]; S.rho[i] = 0; S.slide[i] = 0; }
+  } else if (stand) {
     Jf = m * (G * fy * dt - 0.16 * U); Jl = m * (G * ly * dt - 0.16 * V); Jr = -0.2 * S.I * R; const j = Math.sqrt(Jf * Jf + Jl * Jl), lim = 0.9 * capSum * dt; if (j > lim) { Jf *= lim / j; Jl *= lim / j; }
     for (let i = 0; i < 4; i++) { S.spin[i] = 0; S.rho[i] = 0; S.slide[i] = 0; }
   } else {

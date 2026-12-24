@@ -712,7 +712,7 @@ export class Peds {
     }
   }
 
-  spawnFleeing(pos, from, N) {
+  spawnFleeing(pos, from, N, then) {
     this.spawnPed(N ? [N] : this.r() < 0.5 ? this.civM : this.civF, p => {
       p.pos.copy(pos);
       p.pos.y = 0;
@@ -722,6 +722,7 @@ export class Peds {
       if (p) {
         this.assignNearestRing(p);
         p.flee(from, 14);
+        if (then) then(p);
       }
     });
   }

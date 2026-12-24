@@ -1,11 +1,11 @@
 // The shape of the coast and the movement of the water, written once for everybody: the sand mesh and its physics, the sea shader, the
 // sand shader (where the swash runs up), boats and swimmers. The functions exist twice, in JavaScript and in GLSL, and must stay the same:
 // what is seen has to be what a boat floats on. No three.js in here, so it can be tested in Node (tests/shore-node.mjs).
-import { MAP, AIRLAND, WEST } from './citygen.js';
+import { MAP, AIRLAND, WEST, BASE, LANE } from './citygen.js';
 
 export const SEA = MAP.seaY, LINE = 582.4; // height of the calm sea; x of the waterline of a straight beach
 export const BEACH = { x0: MAP.beachX0 - 2.0713, x1: MAP.shoreX + 170.1931, z0: -936.3719, z1: 983.7183 }; // where there is sand (dry or under water). Crooked numbers on purpose: the physics misses a ray that runs exactly along a grid line
-const mid = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2], APT = mid(AIRLAND), WST = mid(WEST); // airfield island and Isla Brava: middle and half sizes
+const mid = (r) => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, (r.x1 - r.x0) / 2, (r.z1 - r.z0) / 2], APT = mid(AIRLAND), WST = mid(WEST), ARMY = [mid(BASE), mid(LANE)]; // airfield island and Isla Brava: middle and half sizes
 const sat = (x) => (x < 0 ? 0 : x > 1 ? 1 : x), sm = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); }, { sin, cos, abs, max, min, exp, sqrt, floor, hypot } = Math;
 const mod = (a, b) => a - b * floor(a / b), g2 = (x, a, w) => { x = (x - a) / w; return exp(-x * x); };
 
@@ -32,10 +32,10 @@ export function skirtWidth(q, open) { return 11 + 4.5 * sin(q * 0.031 + 0.5) + 2
 function skirt(s, w) { return s <= 0 ? 0.06 : s < w ? 0.06 - (0.74 * s * s) / (w * w) * (0.45 + 0.55 * s / w) : -0.68 - (s - w) * 0.085 - (s - w) * (s - w) * 0.0012; }
 export function bed(x, z) {
   if (x >= MAP.x0 && x <= MAP.beachX0 && abs(z) <= MAP.z1) return 0.15;
-  let h = -30; const az = abs(z);
+  let h = -30; const az = abs(z), box = (r) => { const a = abs(x - r[0]) - r[2], b = abs(z - r[1]) - r[3]; return hypot(max(a, 0), max(b, 0)) + min(max(a, b), 0); };
   if (x > MAP.beachX0 - 1 || (x > 405 && az > MAP.z1 - 0.01)) h = sand(x, z) - 0.035 * max(0, 430 - x);
   if (x < 500 && az > MAP.z1 - 0.01) { const s = az - MAP.z1 + 1.8 * max(0, -786 - x) + 2 * max(0, x - 430), w = skirtWidth(x + (z < 0 ? 0 : 300), sm(300, 432, x) * (z < 0 ? 6.3 : 11.6)); if (s < 190) h = max(h, skirt(s, w)); }
-  if (x < -780) { const dx = abs(x - APT[0]) - APT[2], dz = abs(z - APT[1]) - APT[3], ex = abs(x - WST[0]) - WST[2], ez = abs(z - WST[1]) - WST[3], s = min(hypot(max(dx, 0), max(dz, 0)) + min(max(dx, dz), 0) + 3 * max(0, x + 806), hypot(max(ex, 0), max(ez, 0)) + min(max(ex, ez), 0)); if (s < 160) h = max(h, skirt(s - 0.5, skirtWidth(x - z + 90, 0.25))); }
+  if (x < -780) { const dx = abs(x - APT[0]) - APT[2], dz = abs(z - APT[1]) - APT[3], ex = abs(x - WST[0]) - WST[2], ez = abs(z - WST[1]) - WST[3], s = min(hypot(max(dx, 0), max(dz, 0)) + min(max(dx, dz), 0) + 3 * max(0, x + 806), hypot(max(ex, 0), max(ez, 0)) + min(max(ex, ez), 0), box(ARMY[0]), box(ARMY[1])); if (s < 160) h = max(h, skirt(s - 0.5, skirtWidth(x - z + 90, 0.25))); }
   return h;
 }
 
@@ -83,9 +83,10 @@ float shSand(vec2 p, float u){ float f = max(0.0, u - 556.0), h = 0.28 - 0.2 * s
   return h + 0.5 * shG(u, 652.0, 15.0) - 0.22 * shG(u, 622.0, 12.0) - 0.036 * max(0.0, u - 664.0); }
 float shWid(float q, float o){ return 11.0 + 4.5 * sin(q * 0.031 + 0.5) + 2.8 * sin(q * 0.083 + 1.1) + 1.5 * sin(q * 0.21) + o * 11.0; }
 float shSkirt(float s, float w){ return s <= 0.0 ? 0.06 : s < w ? 0.06 - 0.74 * s * s / (w * w) * (0.45 + 0.55 * s / w) : -0.68 - (s - w) * 0.085 - (s - w) * (s - w) * 0.0012; }
+float shBox(vec2 p, vec4 r){ vec2 d = abs(p - r.xy) - r.zw; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float shBed(vec2 p, float u){ float h = -30.0, az = abs(p.y); if (p.x > 429.0 || (p.x > 405.0 && az > 839.99)) h = shSand(p, u) - 0.035 * max(0.0, 430.0 - p.x);
   if (p.x < 500.0 && az > 839.99) { float s = az - 840.0 + 1.8 * max(0.0, -786.0 - p.x) + 2.0 * max(0.0, p.x - 430.0); if (s < 190.0) h = max(h, shSkirt(s, shWid(p.x + (p.y < 0.0 ? 0.0 : 300.0), smoothstep(300.0, 432.0, p.x) * (p.y < 0.0 ? 6.3 : 11.6)))); }
-  if (p.x < -780.0) { vec2 d = abs(p - vec2(${APT[0]}.0, ${APT[1]}.0)) - vec2(${APT[2]}.0, ${APT[3]}.0); vec2 e = abs(p - vec2(${WST[0].toFixed(1)}, ${WST[1].toFixed(1)})) - vec2(${WST[2].toFixed(1)}, ${WST[3].toFixed(1)}); float s = min(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) + 3.0 * max(0.0, p.x + 806.0), length(max(e, 0.0)) + min(max(e.x, e.y), 0.0)); if (s < 160.0) h = max(h, shSkirt(s - 0.5, shWid(p.x - p.y + 90.0, 0.25))); }
+  if (p.x < -780.0) { vec2 d = abs(p - vec2(${APT[0]}.0, ${APT[1]}.0)) - vec2(${APT[2]}.0, ${APT[3]}.0); vec2 e = abs(p - vec2(${WST[0].toFixed(1)}, ${WST[1].toFixed(1)})) - vec2(${WST[2].toFixed(1)}, ${WST[3].toFixed(1)}); float s = min(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) + 3.0 * max(0.0, p.x + 806.0), length(max(e, 0.0)) + min(max(e.x, e.y), 0.0)); ${ARMY.map((r) => `s = min(s, shBox(p, vec4(${r.map((v) => v.toFixed(1)).join(', ')})));`).join(' ')} if (s < 160.0) h = max(h, shSkirt(s - 0.5, shWid(p.x - p.y + 90.0, 0.25))); }
   return h; }
 float shOpen(vec2 p){ return 0.16 + 0.84 * smoothstep(430.0, 640.0, p.x) * (1.0 - 0.5 * smoothstep(1100.0, 900.0, abs(p.y)) * smoothstep(560.0, 430.0, p.x)); }
 // xy: slope, z: height

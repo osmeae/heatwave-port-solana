@@ -93,10 +93,10 @@ export class FarCars {
   // shadow casters of cascade i
   shadow(i, C, list) {
     for (const r of this.recs.values()) if (r.sh[i]) r.sh[i].count = 0;
+    const add = (r, M) => { let m = r.sh[i]; if (!m) { let l = 0; while (l + 1 < r.shad.length && r.shad[l + 1].error <= C.texel * 1.1) l++; m = r.sh[i] = this.mesh(r.shad[l].geo, this.dark, 256 << i); } if (m.count < CAP) m.instanceMatrix.array.set(M.elements, m.count++ * 16); };
     for (const v of list) {
       const r = v.hwB; if (!r || v.stowed || v.group.visible === false || !v.group.parent) continue; const p = v.group.position; if (!C.ball(p.x, p.y + v.T.H * 0.5, p.z, r.ball || 2.9)) continue;
-      let m = r.sh[i]; if (!m) { let l = 0; while (l + 1 < r.shad.length && r.shad[l + 1].error <= C.texel * 1.1) l++; m = r.sh[i] = this.mesh(r.shad[l].geo, this.dark, 256 << i); }
-      if (m.count < CAP) m.instanceMatrix.array.set(v.group.matrixWorld.elements, m.count++ * 16);
+      add(r, v.group.matrixWorld); if (v.turret && this.part) { const t = v.model.kit.tank, S = v.turret.place(); add(this.part(t.farTurret), S.T); add(this.part(t.farGun), S.G); }
     }
     for (const r of this.recs.values()) { const m = r.sh[i]; if (!m) continue; m.visible = m.count > 0; if (m.visible) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } }
   }

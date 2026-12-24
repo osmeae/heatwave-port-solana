@@ -37,7 +37,7 @@ export function glyph(k, ctx = situation(), dev = HWX.g.input.device) {
 export const say = (text, ctx, dev) => text.replace(/\[([^\]]+)\]/g, (m, k) => (k.startsWith('t:') ? cap(k.slice(2), ' tk') : glyph(k, ctx, dev)));
 
 const KEY = /^(?:[A-Z]|[A-Z]\/[A-Z]|[↑↓←→]|↑\/↓|↓\/↑|Space|Shift|Ctrl|Alt|Esc|Tab|Enter|mouse|right mouse|left click|right click|arrow keys)$/;
-const TOUCH = /^(?:CAR|BOAT|UP|DOWN|FIRE|AIM|WEAPON|RELOAD|SPRINT|JUMP|BRAKE|DIVE|MENU|MAP|JOBS|PHONE|RADIO|CAM|HORN|SHOP|THR [−+])$/;
+const TOUCH = /^(?:CAR|BOAT|UP|DOWN|FIRE|AIM|WEAPON|RELOAD|SPRINT|JUMP|MISSILE|ROCKET|BRAKE|DIVE|MENU|MAP|JOBS|PHONE|RADIO|CAM|HORN|SHOP|THR [−+])$/;
 export function translate(html) {
   if (!html.includes('<b>')) return html; const ctx = situation();
   return html.replace(/<b>([^<]+)<\/b>/g, (m, t) => (KEY.test(t) ? glyph(t.replace('↓/↑', '↑/↓'), ctx) : TOUCH.test(t) ? cap(t, ' tk') : m));

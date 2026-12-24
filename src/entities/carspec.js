@@ -21,6 +21,9 @@ const CARS = {
   ferrari: { ...SPORT, grip: 1.9, brake: 1.36, tail: 1.12, roll: 1.7, dive: 1.4, zero100: 2.6, top: 280 },
   concept: { ...SPORT, grip: 1.95, brake: 1.36, tail: 1.18, roll: 1.6, dive: 1.3, zero100: 2.7, top: 270 },
   pickup: { ...TRUCK, grip: 1.09, brake: 0.85, tail: 1.15, zero100: 8.2, top: 158, circle: 7 },
+  jeep: { ...TRUCK, grip: 1.22, brake: 0.98, roll: 3.2, zero100: 8, top: 148, circle: 6.6 },
+  mtruck: { ...TRUCK, grip: 0.95, brake: 0.74, roll: 3, hz: 1.4, zero100: 24, top: 104, circle: 9.4 },
+  tank: { ...TRUCK, grip: 1.05, brake: 0.95, roll: 1.2, dive: 1.6, squat: 1.6, hz: 1.35, damp: 0.7, zero100: 40, top: 64, circle: 9 },
   van: { ...TRUCK, grip: 1.04, brake: 0.83, roll: 3.5, zero100: 12, top: 142, circle: 6.9 },
 };
 

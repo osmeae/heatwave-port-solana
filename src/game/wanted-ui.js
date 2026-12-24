@@ -99,7 +99,7 @@ export class WantedUI {
     this.set('st', t, (v) => { if (v) this.stT.textContent = v; });
     this.set('stc', c, (v) => { this.st.classList.toggle('calm', v === 'calm'); this.st.classList.toggle('look', v === 'look'); this.st.classList.toggle('bad', v === 'bad'); });
     this.set('bar', bar < 0 ? -1 : Math.round(clamp(bar, 0, 1) * 40), (v) => { this.stI.style.display = v < 0 ? 'none' : 'block'; if (v >= 0) this.stB.style.width = v * 2.5 + '%'; });
-    const flat = p.state === 'car' && p.vehicle && p.vehicle.hwFlat ? 'FLAT TYRES' : '';
+    const flat = p.state === 'car' && p.vehicle && p.vehicle.flats ? (p.vehicle.flats & (p.vehicle.flats - 1) ? 'FLAT TYRES' : 'FLAT TYRE') : '';
     this.set('flat', flat, (v) => { this.stS.textContent = v; });
     this.set('stv', !!(t || flat), (v) => this.st.classList.toggle('show', v));
     this.overlays(dt); this.hint();

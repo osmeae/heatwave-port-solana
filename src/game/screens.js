@@ -22,13 +22,15 @@ export const SETTINGS = [
 // every control, once: [what it does, keys and mouse, touch]; the controller buttons follow from the keys (core/gamepad.js)
 const CONTROLS = [
   ['On foot', 'foot', [
-    ['Walk', '[wasd] or arrow keys', 'Left thumb'], ['Run', 'Hold [shift]', 'Push the thumb all the way'], ['Walk slowly', 'Hold [alt]', 'Push the thumb a little', 'Tilt [mouse:L] a little'], ['Look around', '[mouse]', 'Drag on the right side'], ['Jump', '[space]', '[t:JUMP]'],
+    ['Walk', '[wasd] or arrow keys', 'Left thumb'], ['Run', 'Hold [shift]', 'Push the thumb all the way'], ['Walk slowly', 'Hold [alt]', 'Push the thumb a little', 'Tilt [mouse:L] a little'], ['Look around', '[mouse]', 'Drag on the right side'], ['Jump', '[space]', '[t:JUMP]'], ['Climb over a wall', '[space] again in the air', '[t:JUMP] twice'],
     ['Get in, use, talk', '[e] or [f]', 'Tap the sign, or [t:CAR]', '[e]'], ['Camera behind you', '', '', '[R3]'], ['Give up to the police', '[x]', 'Tap the sign'],
   ]],
   ['Weapons', 'foot', [
     ['Hit, shoot, throw', '[left click]', '[t:FIRE]'], ['Aim', 'Hold [right click], or tap [t]', 'Hold [t:AIM]', '[right click]'], ['Reload', '[r]', '[t:RELOAD]'], ['Next weapon', '[scroll] or tap [q]', 'Tap [t:WEAPON]', '[scroll]'], ['See all weapons', 'Hold [q]', 'Hold [t:WEAPON]'], ['Pick a weapon', '1 to 9', ''],
   ]],
   ['Car and boat', 'car', [['Gas', '[w]', '[t:GAS]'], ['Brake, then reverse', '[s]', '[t:BRAKE]'], ['Steer', '[a/d]', 'Left thumb'], ['Handbrake', '[space]', '[t:DRIFT]'], ['Horn', '[h]', '[t:HORN]'], ['Radio station', '[r]', '[t:RADIO]'], ['Camera', '[v]', '[t:CAM]'], ['Get out', '[f]', '[t:CAR]']]],
+  ['Tank', 'car', [['Drive, turn on the spot', '[wasd]', '[t:GAS] and left thumb'], ['Turn the gun', '[mouse]', 'Drag on the right side'], ['Fire', '[left click]', '[t:FIRE]'], ['Look through the gun sight', 'Hold [right click], or [v]', '[t:CAM]'], ['Get out', '[f]', '[t:CAR]']]],
+  ['Fighter jet and army helicopter', 'plane', [['Gun', '[left click]', '[t:FIRE]'], ['Missile of the jet', '[space] in the air', '[t:MISSILE]'], ['Rocket of the helicopter', '[x]', '[t:ROCKET]'], ['Lock on', 'Keep the nose on the target until the corners turn red', 'Keep the nose on the target until the corners turn red']]],
   ['Swimming', 'swim', [['Swim', '[wasd]', 'Left thumb'], ['Swim fast', 'Hold [shift]', 'Push the thumb all the way'], ['Dive', 'Hold [c]', 'Hold [t:DIVE]'], ['Come up, climb out', '[space]', '[t:UP]']]],
   ['Helicopter', 'heli', [
     ['Up', '[space]', '[t:UP]'], ['Down', '[shift]', '[t:DOWN]'], ['Forward and back', '[w/s]', 'Left thumb up and down', '[w/s]'], ['Turn', '[mouse] or [a/d]', 'Left thumb sideways', '[a/d]'], ['Slide sideways', '[q/e]', ''], ['Mouse steering on, off', '[t]', '', ''], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:CAR]'],
@@ -38,7 +40,7 @@ const CONTROLS = [
     ['Mouse steering on, off', '[t]', '', ''], ['Smoke (stunt plane)', '[x]', '[t:HORN]'], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:CAR]'],
   ]],
   ['Parachute', 'chute', [['Open it', '[space]', '[t:JUMP]'], ['Steer', '[a/d]', 'Left thumb'], ['Slow down before landing', '[s]', 'Thumb down']]],
-  ['Anywhere', 'foot', [['Map', '[m]', '[t:MAP]'], ['Jobs: choose one and see the way', '[j]', '[t:JOBS]'], ['Phone: money, name in the city, places', '[n]', '[t:PHONE]'], ['Full screen', '[l]', '', ''], ['Pause', '[esc]', '[t:MENU]']]],
+  ['Anywhere', 'foot', [['Map', '[m]', '[t:MAP]'], ['Jobs: choose one and see the way', '[j]', '[t:JOBS]'], ['Phone: money, name in the city, places', '[n]', '[t:PHONE]'], ['Cheats', '[k] or [`]', '[t:MENU], then CHEATS'], ['Full screen', '[l]', '', ''], ['Pause', '[esc]', '[t:MENU]']]],
 ];
 const CREDITS = `<p><b>HEATWAVE — Port Solana</b> is built with three.js, Rapier physics and postprocessing. Every sound and all the radio music are synthesised live.</p>
 <h3>3D assets</h3><p>People and motion capture: <b>Microsoft Rocketbox Avatar Library</b> (MIT licence).<br>Skies, textures, street furniture and the pistol: <b>Poly Haven</b> (CC0).<br>Prototype X: <b>Car Concept</b> by Eric Chadwick, Darmstadt Graphics Group GmbH, from the Khronos glTF Sample Assets, licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0); adapted (compressed, repainted) for this game.<br>Water normals: three.js examples (MIT licence).<br>Fonts: <b>Inter</b> and <b>Anton</b> (SIL Open Font Licence 1.1).</p>
@@ -59,7 +61,7 @@ export class Screens {
     this.hud = hud; const g = (this.g = hud.g), p = (this.pauseEl = document.createElement('div')); p.className = 'hud-pause'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Pause menu');
     p.innerHTML = '<div class="wrap"><div class="pm-head"><h1>PAUSED</h1><div class="pm-now"></div></div><div class="hud-tabs"><button data-t="resume">RESUME</button><button data-t="map">MAP</button><button data-t="settings">SETTINGS</button><button data-t="controls">CONTROLS</button><button data-t="credits">CREDITS</button></div><div class="hud-panel"></div></div><div class="pm-foot"></div>';
     document.body.appendChild(p); this.panel = p.querySelector('.hud-panel'); this.tabs = p.querySelector('.hud-tabs'); this.foot = p.querySelector('.pm-foot'); this.now = p.querySelector('.pm-now');
-    this.tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (t === 'resume') return this.leave(); if (t === 'map') { this.leave(); return g.hud.toggleMap(true); } if (/settings|controls|credits/.test(t)) g.hud.showTab(t); });
+    this.tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t; if (t === 'resume') return this.leave(); if (t === 'map') { this.leave(); return g.hud.toggleMap(true); } if (/settings|controls|credits/.test(t) || (HWX.tabs && HWX.tabs[t])) g.hud.showTab(t); });
     p.addEventListener('keydown', (e) => this.keys(e, p));
     // after a click beside the buttons nothing has the focus: Escape and the arrows must still work in the open menu
     addEventListener('keydown', (e) => { const r = this.open ? p : g.hud && g.hud.titleEl, f = document.activeElement; if (r && (!f || f === document.body) && !document.querySelector('.sv-win')) this.keys(e, r); });
@@ -79,8 +81,8 @@ export class Screens {
   openOver(t) { this.over = true; this.pauseEl.classList.add('over'); this.pauseEl.style.display = 'block'; this.pauseEl.querySelector('h1').textContent = { settings: 'SETTINGS', controls: 'CONTROLS', credits: 'CREDITS' }[t]; this.tabs.firstChild.textContent = 'BACK'; this.tabs.children[1].style.display = 'none'; this.now.textContent = ''; this.g.hud.showTab(t); this.tabs.firstChild.focus({ preventScroll: true }); }
   closeOver() { this.over = false; this.pauseEl.style.display = 'none'; this.pauseEl.classList.remove('over'); const b = this.g.hud.titleEl && this.g.hud.titleEl.querySelector('.play'); if (b) b.focus(); }
   tab(t) {
-    if (!/settings|controls|credits/.test(t)) return; this.last = t; for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.t === t); if (this.over) this.pauseEl.querySelector('h1').textContent = t.toUpperCase();
-    if (t === 'settings') this.settings(); else if (t === 'controls') this.controls(this.g.input.device); else this.panel.innerHTML = CREDITS; this.footer();
+    const own = HWX.tabs && HWX.tabs[t]; if (!own && !/settings|controls|credits/.test(t)) return; this.last = t; for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.t === t); if (this.over) this.pauseEl.querySelector('h1').textContent = t.toUpperCase();
+    if (t === 'settings') this.settings(); else if (t === 'controls') this.controls(this.g.input.device); else if (own) own(this.panel, this.g); else this.panel.innerHTML = CREDITS; this.footer();
   }
   footer() {
     const d = this.g.input.device, k = (t, s) => `<span>${t} ${s}</span>`; if (d === 'touch') return;

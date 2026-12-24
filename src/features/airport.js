@@ -664,18 +664,13 @@ globalThis.hwApZ = function (p, r) {
     {
       const d = 6,
         yb = -2.4;
-      Q('concrete', [LAND.x0, Y, LAND.z0], [LAND.x0, Y, LAND.z1], [LAND.x0 - d, yb, LAND.z1 + d], [LAND.x0 - d, yb, LAND.z0 - d], [-1, 1, 0]);
+      Q('concrete', [LAND.x0, Y, LAND.z0], [LAND.x0, Y, LAND.z1], [LAND.x0 - d, yb, LAND.z1 + d], [LAND.x0 - d, yb, LAND.z0], [-1, 1, 0]); // (in the north the army base goes on, features/west/fort.js)
       Q('concrete', [CROSS.x0, Y, LAND.z1], [LAND.x1, Y, LAND.z1], [LAND.x1, yb, LAND.z1 + d], [CROSS.x0, yb, LAND.z1 + d], [0, 1, 1]); // north end of the canal
-      for (let x = LAND.x0; x < LAND.x1; x += 200) {
-        const xe = Math.min(x + 200, LAND.x1),
-          xa = x === LAND.x0 ? LAND.x0 - d : x;
-        Q('concrete', [x, Y, LAND.z0], [xe, Y, LAND.z0], [xe, yb, LAND.z0 - d], [xa, yb, LAND.z0 - d], [0, 1, -1]);
-      }
       if (rich) {
         const r = R1(411);
         tgt = UD;
         for (let i = 0; i < 150; i++) {
-          const side = (r() * 3) | 0,
+          const side = (r() * 2) | 0,
             t = r();
           let x, z;
           if (side === 0) {
@@ -741,7 +736,6 @@ globalThis.hwApZ = function (p, r) {
         });
       w(LAND.x0 - 1, (LAND.z0 + LAND.z1) / 2, 1, hz + 2);
       w((CROSS.x0 + LAND.x1) / 2, LAND.z1 + 1, (LAND.x1 - CROSS.x0) / 2, 1);
-      w((LAND.x0 + LAND.x1) / 2, LAND.z0 - 1, hx, 1);
       let old = null;
       WD.forEachCollider(c => {
         if (old) {

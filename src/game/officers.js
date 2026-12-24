@@ -19,6 +19,8 @@ const SAY = {
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
+const HARD = [1, 1, 1, 1.1, 1.35, 1.75]; // how much more a hit costs, star by star
+
 export class Officers {
   constructor(police) { this.P = police; this.g = police.g; this.nav = new Nav(police.g); this.rankT = 0; this.sayT = 0; this.stat = { shots: 0, held: 0, stuck: 0, freed: 0, boarded: 0 }; }
 
@@ -44,7 +46,8 @@ export class Officers {
     cop.d = flat(cop.pos, me); cop.dy = me.y - cop.pos.y;
     const was = cop.mode, moving = p.state === 'car' || p.state === 'craft', car = u && !u.v.dead && !u.v.stowed && !u.v.driver && flat(u.v.group.position, cop.pos) < 70;
     let m;
-    if (!P.wanted) m = cop.beat ? 'beat' : 'leave';
+    if (cop.duty && !HWX.army.hot) m = 'beat'; // guards of the army base stay there
+    else if (!P.wanted) m = cop.beat ? 'beat' : 'leave';
     else if (p.state === 'dead' || p.state === 'busted') m = 'stand';
     else if (P.seen || cop.los) m = car && ((moving && sp > 7 && cop.d > 28) || (cop.d > 80 && !P.nearest(u))) ? 'leave' : P.surrendering ? 'arrest' : P.lethal() ? 'fight' : 'arrest';
     else { cop.lostT = was !== 'search' || cop.first ? 0 : (cop.lostT || 0) + 0.25; m = car && cop.lostT > 17 ? 'leave' : 'search'; } // the clock starts when they have looked at the place itself
@@ -133,7 +136,7 @@ export class Officers {
       case 'fight': aim = true; this.fight(cop, dt, me); break;
       case 'search': face = false; this.searchAround(cop, dt); break;
       case 'leave': face = false; this.leave(cop, dt); break;
-      case 'beat': face = false; this.walkBeat(cop, dt); break;
+      case 'beat': face = false; if (cop.duty) HWX.army.duty(cop, dt); else this.walkBeat(cop, dt); break;
       default: cop.speed = damp(cop.speed, 0, 6, dt);
     }
     if (cop.gone) return; // just got back into the car: a pistol placed now would stay in the scene for ever
@@ -142,7 +145,7 @@ export class Officers {
     c.aimW = damp(c.aimW, sees && cop.speed < 3 ? 1 : 0, 8, dt);
     if (sees) (c.aim ||= new THREE.Vector3()).set(me.x, me.y + (p.state === 'car' ? 0.85 : p.state === 'swim' ? 0.9 : 1.15), me.z); else if (c.aimW < 0.05) c.aim = null;
     if (cop.mode === 'fight') this.shoot(cop, dt);
-    this.g.weapons.placeGun(cop, c, c.aim, gun && cop.mode !== 'beat' && cop.mode !== 'leave');
+    this.g.weapons.placeGun(cop, c, c.aim, cop.soldier || (gun && cop.mode !== 'beat' && cop.mode !== 'leave'));
     if (cop.speed > 0.5 || cop.mode !== 'arrest') this.g.peds.dodge(cop, dt);
   }
 
@@ -195,11 +198,11 @@ export class Officers {
     // the first shots go wide and get better the longer they have you in view; moving targets are hard to hit
     const sp = P.speed(), over = P.hurtNow > P.response.hurt ? 0.1 : 0;
     const spread = lerp(0.17, cop.swat ? 0.022 : 0.03, smooth(0, 4.5, cop.aimT)) + cop.d * 0.0006 + Math.min(sp, 30) * 0.0045 + over + (g.sky.night > 0.5 ? 0.01 : 0);
-    const r = W.fire(cop, muzzle.clone(), c.aim.clone(), { damage: cop.swat ? 7 : 6, spread }); this.stat.shots++;
+    const r = W.fire(cop, muzzle.clone(), c.aim.clone(), { damage: (cop.soldier ? 8 : cop.swat ? 7 : 6) * HARD[P.wanted], spread: spread * (cop.soldier ? 0.8 : 1) }); this.stat.shots++;
     const V = p.state === 'car' && p.vehicle;
-    if (V && r.what === 'world' && r.point.distanceTo(V.group.position) < V.T.L / 2 + 0.5 && Math.random() < 0.14) p.damage(4, cop, null, 'gun');
-    cop.burst = cop.swat ? ((cop.burst || 0) + 1) % 3 : 0;
-    cop.fireT = cop.burst ? 0.14 : (cop.swat ? 1.7 : 1) + Math.random() * 0.7;
+    if (V && r.what === 'world' && r.point.distanceTo(V.group.position) < V.T.L / 2 + 0.5 && Math.random() < 0.14) p.damage(4 * HARD[P.wanted], cop, null, 'gun');
+    cop.burst = cop.soldier ? ((cop.burst || 0) + 1) % 4 : cop.swat ? ((cop.burst || 0) + 1) % 3 : 0;
+    cop.fireT = cop.burst ? (cop.soldier ? 0.1 : 0.14) : (cop.swat ? 1.7 : 1) + Math.random() * 0.7;
   }
 
   // ---------------- looking for you, going back to the car, walking the beat ----------------
@@ -219,6 +222,7 @@ export class Officers {
     const u = cop.unit, v = u && u.v;
     if (!v || v.dead || v.stowed || v.driver || !this.P.units.includes(u) || flat(v.group.position, cop.pos) > 80) { cop.unit = null; this.walkBeat(cop, dt); return; }
     const D = v.doorWorld(cop.door || 1), left = this.moveTo(cop, D.x, D.z, this.P.wanted ? 5.6 : 2, dt); cop.boardT = (cop.boardT || 0) + dt;
+    if (left < 2.2 && !cop.dooring) { cop.dooring = 1; v.door(cop.door || 1, 1.3); }
     if (left < 1.1 || (cop.boardT > 7 && !this.P.inView(cop.pos)) || cop.boardT > 14) this.aboard(cop);
   }
   // back in the car: the unit can drive again as soon as everybody who can is in

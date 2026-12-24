@@ -33,7 +33,7 @@ export class Weapons {
   // a pistol mesh for whoever needs one (player, cops)
   gunFor(owner) {
     let m = this.guns.get(owner);
-    if (!m) { m = new THREE.Mesh(this.gunGeo, this.gunMat); m.castShadow = true; m.matrixAutoUpdate = false; this.g.engine.scene.add(m); this.guns.set(owner, m); }
+    if (!m) { m = owner.soldier && HWX.arsenal.model ? new THREE.Mesh(...HWX.arsenal.model('rifle')) : new THREE.Mesh(this.gunGeo, this.gunMat); m.castShadow = true; m.matrixAutoUpdate = false; this.g.engine.scene.add(m); this.guns.set(owner, m); }
     return m;
   }
   dropGun(owner) { const m = this.guns.get(owner); if (m) { m.removeFromParent(); this.guns.delete(owner); } }
@@ -41,7 +41,7 @@ export class Weapons {
   // put the gun in the right hand, barrel along the aim (or along the forearm when lowered)
   placeGun(owner, c, aimPoint, visible) {
     const m = this.gunFor(owner);
-    m.visible = visible;
+    m.visible = visible; if (owner.soldier && owner.c && HWX.army) { HWX.army.carry(owner, m); return; } // long guns are held with both hands
     if (!visible) return;
     const hand = c.bones.rhand.getWorldPosition(_a), fore = c.bones.rfore.getWorldPosition(_b);
     let dir;
@@ -117,6 +117,8 @@ export class Weapons {
         if (
           (HWX.cb ? HWX.cb.car(v, point, dir, 6) : g.fx.sparks(point, 6),
           (v.health -= (opts.damage || 30) * 1.4 * (copShot && v.police ? 0.1 : 1)),
+          HWX.carHole && HWX.carHole(v, muzzle, dir),
+          !isPlayer && v === g.player.vehicle && HWX.stray && HWX.stray(v, muzzle, dir, point, shooter),
           (v.lastShooter = shooter),
           g.audio.play('bullet_metal', {
             pos: point,

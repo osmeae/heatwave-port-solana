@@ -2,7 +2,7 @@
 // on a roof without stairs, or on the road in front of a car. Works on the static city, which is complete once the title shows.
 import * as THREE from 'three';
 import { GROUPS, membership } from '../world/physics.js';
-import { MAP, WEST, ROADTYPES } from '../world/citygen.js';
+import { MAP, WEST, BASE, LANE, ROADTYPES } from '../world/citygen.js';
 import { roadY } from '../world/isle.js';
 import { HWX } from '../core/hooks.js';
 import { clamp, angWrap } from '../core/utils.js';
@@ -66,7 +66,7 @@ export function footSpot(g, want, { min = 0 } = {}) {
     if (site.W) { const d = site.W.P(0, 0.2, -1.8); x = d[0]; z = d[2]; } // out at the door
     y = 0.2;
   }
-  const isle = x < WEST.x1 + 40 && x > WEST.x0 - 60 && z > WEST.z0 - 4 && z < WEST.z1 + 60, air = isle ? WEST : HWX.airport && HWX.airport.land, onAir = air && x < air.x1 - 1 + (isle ? 41 : 0) && x > air.x0 - 60 && z > air.z0 - 60 && z < air.z1 + 60;
+  const isle = x < WEST.x1 + 40 && x > WEST.x0 - 60 && z > WEST.z0 - 4 && z < WEST.z1 + 60, fort = z < BASE.z1 - 2 && x < MAP.x0 - 1 && x > BASE.x0 - 60 && z > BASE.z0 - 60, air = isle ? WEST : fort ? (x > LANE.x0 && z > LANE.z0 - 60 ? LANE : BASE) : HWX.airport && HWX.airport.land, onAir = air && x < air.x1 - 1 + (isle ? 41 : 0) && x > air.x0 - 60 && z > air.z0 - 60 && z < air.z1 + 60;
   if (onAir && !(roadY(x, z) > HIGH && roadY(x, z) < y + 1)) { x = clamp(x, air.x0 + 6, air.x1 - 6); z = clamp(z, air.z0 + 6, air.z1 - 6); if (floorAt(g, x, Math.min(y, 1), z) === null) y = air.y; }
   let s = ring(g, x, y, z, 14, { min }) || (y > 1 || y < -1 ? ring(g, x, 0.3, z, 14, { min }) : null);
   if (!s && x > MAP.beachX0) s = ring(g, Math.min(x, 555), 0.2, clamp(z, MAP.z0 - 60, MAP.z1 + 60), 24); // swam or floated: up the beach

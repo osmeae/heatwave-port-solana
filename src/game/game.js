@@ -50,6 +50,7 @@ export const DISTRICT_NAMES = {
   terminal: 'Isla Brava',
   speedway: 'Solana Speedway',
   funland: 'Funland',
+  fort: 'Fort Brava',
 };
 const DEFAULTS = {
   quality: null,
@@ -329,6 +330,7 @@ export class Game {
   }
 
   startLoop() {
+      this.engine.live = true; // from now on a new size of the picture waits for the next draw (core/engine.js)
       let last = performance.now(),
         loop = t => {
           requestAnimationFrame(loop);
@@ -449,7 +451,7 @@ export class Game {
           ? this.hud.toggleMap(false)
           : (input.hit('escape') || input.hit('p') || input.hit('pause')) && this.pause(!this.paused),
         !this.paused && (input.hit('m') || input.hit('tab') || input.hit('map')) && this.hud.toggleMap()),
-      (this.state === 'play' && !this.paused && !this.hud.mapOpen) || warm || this.state === 'title')
+      (this.state === 'play' && !this.paused && !this.hud.mapOpen && !(this.holdT > performance.now())) || warm || this.state === 'title')
     ) {
       let p = this.player;
       if (this.state === 'play') {
@@ -509,6 +511,7 @@ export class Game {
     const rest = (this.paused || (this.hud && this.hud.mapOpen)) && this.state === 'play' && !warm && !eng.dirty && (this.restT = (this.restT || 0) + dtReal) < 0.25;
     if (!this.skipRender && !this.noDraw && !rest) {
       this.restT = 0;
+      eng.settle();
       if (this.view) this.view.update(dt);
       eng.render(dt);
     }
@@ -627,15 +630,16 @@ export class Game {
       v.body.wakeUp();
       dv.y = Math.abs(dv.y) + 1.5;
       dv.normalize();
+      const push = v.T.armour ? 0.5 : v.T.heavy ? 3.5 : 7; // a tank only rocks
       v.body.applyImpulse(
         {
-          x: dv.x * v.T.mass * 7 * k,
-          y: dv.y * v.T.mass * 7 * k,
-          z: dv.z * v.T.mass * 7 * k,
+          x: dv.x * v.T.mass * push * k,
+          y: dv.y * v.T.mass * push * k,
+          z: dv.z * v.T.mass * push * k,
         },
         true,
       );
-      v.health -= 450 * k;
+      v.health -= 450 * k * (v.T.armour ? 0.3 : 1);
     }
     this.peds.explosion(pos, R);
     let p = this.player,

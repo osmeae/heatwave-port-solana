@@ -1,3 +1,4 @@
+import { PADS } from '../world/fort.js';
 import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
 import { MAP } from '../world/citygen.js';
@@ -1471,7 +1472,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       S = hwS.ui = {};
       let st = document.createElement('style');
       st.textContent =
-        '.tc .hwh{display:none}.tc.hwfly .tc-btns>.tc-b{display:none}.tc.hwfly .tc-btns>.tc-b[data-k="enter"]{display:flex;grid-column:1;grid-row:2}.tc.hwfly .tc-btns>.hwh{display:flex;grid-column:3}.tc.hwfly .tc-btns>.hwh.up{grid-row:1}.tc.hwfly .tc-btns>.hwh.dn{grid-row:2}';
+        '.tc .hwh{display:none}.tc.hwfly .tc-btns>.tc-b{display:none}.tc.hwfly .tc-btns>.tc-b[data-k="enter"]{display:flex;grid-column:1;grid-row:2}.tc.hwfly .tc-btns>.hwh{display:flex;grid-column:3}.tc.hwfly.guns .tc-btns>.tc-b[data-k="fire"]{display:flex}.tc.hwfly .tc-btns>.hwh.up{grid-row:1}.tc.hwfly .tc-btns>.hwh.dn{grid-row:2}';
       document.head.appendChild(st);
     }
     let T = g.touch && g.touch.root;
@@ -2077,4 +2078,20 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
     hwS.frame++;
   });
   HWX.heli = hwS;
+  // the army's own, on their pads at the base
+  hwS.park = (liv) => { for (const [x, z] of PADS) { const G = hwS.g || HWX.g, h = new HwHeli(G, { x, y: G.physics.groundY(x, z, 3) + 0.6, z, yaw: Math.PI, liv, home: 'army' }); h.needSnap = 3; hwS.list.push(h); } };
+  // a helicopter at a place of your choice (cheats); the same one is used again as long as nobody sits in it
+  hwS.bring = (x, y, z, yaw, liv = 'air') => {
+    const s = { x, y, z, yaw, liv, home: 'cheat' };
+    let h = hwS.list.find(e => e.home && e.home.home === 'cheat' && e.liv === liv && !e.pilot);
+    if (h) {
+      h.home = s;
+      h.reset();
+    } else {
+      h = new HwHeli(hwS.g || HWX.g, s);
+      h.needSnap = 3;
+      hwS.list.push(h);
+    }
+    return h;
+  };
 })();

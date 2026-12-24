@@ -7,9 +7,11 @@ import { GROUPS, membership } from '../world/physics.js';
 import { hwPh } from '../core/vendor-hooks.js';
 import { hwCS } from '../core/camshake.js';
 import { MAP } from '../world/citygen.js';
-import { FlightModel, GULL, KESTREL, LUMEN, PELICAN, flightMath } from './flight-model.js';
+import { FlightModel, GULL, KESTREL, LUMEN, PELICAN, RAZOR, flightMath } from './flight-model.js';
 import { buildAircraft } from './aircraft-shape.js';
 import './aircraft-big.js';
+import './aircraft-fighter.js';
+import { JETS } from '../world/fort.js';
 import { Board, FlightHud } from './flight-hud.js';
 import { Glow, Vapour } from './flight-fx.js';
 import { PropVoice, JetVoice, chirp, starter, beep } from './flight-audio.js';
@@ -32,7 +34,7 @@ class Look {
     this.g = g; const k = (this.kit = kit(g, id)), A = (this.A = k.A), M = flightMats(g), root = (this.root = new THREE.Group()), near = (this.near = new THREE.Group()), cg = A.cg; root.add(near); root.rotation.order = 'YXZ';
     const mk = (geo, mat, at, par = near) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; if (at) m.position.set(at[0] - cg[0], at[1] - cg[1], at[2] - cg[2]); par.add(m); return m; };
     mk(A.body, k.paint); mk(A.cabin, M.cabin); this.ctl = A.ctl.map((c) => ({ c, m: mk(c.geo, k.paint, c.at) })); this.gear = A.gear.map((c) => { const m = mk(c.geo, k.paint, c.at); return { c, m, y: m.position.y }; }); this.props = (A.hubs || [A.hub]).map((h) => mk(A.prop, k.paint, h)); if (A.stairs) this.stairs = mk(A.stairs, k.paint); this.yokes = A.yoke.at.map((a) => { const m = mk(A.yoke.geo, M.cabin, a); return { m, p: m.position.clone() }; }); this.lever = mk(A.lever.geo, M.cabin, A.lever.at); mk(A.panel.geo, k.dial);
-    if (A.glass) { const gl = mk(A.glass, M.glass); gl.renderOrder = 2; } this.airM = M.air.clone(); this.discs = !A.disc ? [] : (A.hubs || [A.hub]).map((h) => { const m = mk(A.disc, this.airM, h); m.renderOrder = 3; m.receiveShadow = false; m.visible = false; return m; }); this.up = 0;
+    if (A.glass) { const gl = mk(A.glass, M.glass); gl.renderOrder = 2; } if (A.stores) this.stores = A.stores.map((s) => mk(s.geo, k.paint, s.at)); if (A.burner) this.flame = new Flame(root, this.at(A.burner, V())); this.airM = M.air.clone(); this.discs = !A.disc ? [] : (A.hubs || [A.hub]).map((h) => { const m = mk(A.disc, this.airM, h); m.renderOrder = 3; m.receiveShadow = false; m.visible = false; return m; }); this.up = 0;
     // the simple version: seen from far away, and the only one that throws shadows (layer 1 = shadow cameras only)
     this.far = new THREE.Mesh(A.far, k.paint); this.far.castShadow = this.far.receiveShadow = true; root.add(this.far); if (A.farLegs) { this.farLegs = new THREE.Mesh(A.farLegs, k.paint); this.farLegs.castShadow = true; root.add(this.farLegs); }
     const L = []; for (const [p, c] of A.lamps) L.push([p[0], p[1], p[2], ...c, 0.1]); for (const p of A.strobes) L.push([...p, 0, 0, 0, 0.3]); L.push([...A.landing, 0, 0, 0, 0.42, [0, -0.06, 1, 5]]); this.lamps = new Glow(L.map((l) => [l[0] - cg[0], l[1] - cg[1], l[2] - cg[2], ...l.slice(3)])); this.lamps.pts.frustumCulled = false; root.add(this.lamps.pts); this.nS = A.strobes.length; this.nL = A.lamps.length; this.a = 0; this.t = Math.random() * 3; this.boardT = 0; this.isNear = null; this.level(false);
@@ -46,6 +48,7 @@ class Look {
     // lights: red and green at the tips, white behind, white flashes, a beam in front at night
     if (!this.burnt) { this.t += dt; const L = this.lamps, on = p.engineOn, f = on && (this.t % 1.15 < 0.05 || (this.t % 1.15 > 0.12 && this.t % 1.15 < 0.17)) ? 3.4 : 0; for (let i = 0; i < this.nS; i++) L.colour(this.nL + i, f, f, f); const b = on && (n > 0.25 || g.sky.lum < 0.12) ? 4 : 0; L.colour(this.nL + this.nS, b, b * 0.94, b * 0.8); L.pts.visible = on || n > 0.3; if (L.pts.visible) L.set(g.engine, lerp(0.55, 1.5, n)); }
     if (p.S.fold) { const want = p.mode === 'air' && p.airT > 1.4 && p.agl > 7 && !p.crashed && !(p.power < 0.62 && p.agl < 150 && p.surf.flap > 0.5) ? 1 : 0; this.up = clamp(this.up + (want ? dt : -dt) / 2.2, 0, 1); if (this.farLegs) this.farLegs.visible = !this.burnt && this.up < 0.5; } if (this.stairs) this.stairs.visible = p.mode === 'park' || (p.mode === 'ground' && !p.pilot && !p.engineOn && p.vel.lengthSq() < 0.1);
+    if (this.flame) this.flame.set(p.power, dt, p.engineOn && !this.burnt && d2 < 1e6); if (this.stores) this.stores.forEach((m, i) => { m.visible = i < (p.arms ?? 4); });
     if (!this.isNear) return;
     for (const { c, m } of this.ctl) m.quaternion.setFromAxisAngle(c.axis, c.kind === 'ail' ? -s.ail * c.side * 0.38 : c.kind === 'flap' ? -s.flap * 0.62 : c.kind === 'elev' ? s.el * 0.42 : -s.rud * 0.45);
     this.gear.forEach(({ c, m, y }, i) => { const e = p.gear[i], dy = clamp(e.comp - e.rest, -e.rest, 0.2) + (e.bent ? 0.3 : 0); if (c.fold) { m.visible = this.up < 0.985; const f = sstep(0, 1, this.up); if (c.fold === 'in') m.rotation.z = c.side * f * 1.5; else m.rotation.x = f * 1.55; } if (c.kind === 'leg') m.rotation.z = (c.side * dy) / c.arm; else if (c.kind === 'post') m.position.y = y + dy + sstep(0.3, 1, this.up) * 0.12; else if (c.kind === 'oleo') { m.position.y = y + dy; m.rotation.y = p.steer; if (e.bent) m.rotation.x = 0.5; } else { m.rotation.x = dy / c.arm; m.rotation.y = p.steer * 0.8; } });
@@ -62,6 +65,16 @@ class Look {
   }
 }
 
+// the fire behind a fighter: a short blue-white cone on dry thrust, a long orange one with bright knots when the afterburner is lit
+let FL = null;
+class Flame {
+  constructor(root, at) {
+    if (!FL) { const P = [], C = [], I = [], S = 14, Z = [0, 0.08, 0.2, 0.34, 0.5, 0.68, 0.85, 1], rad = [0.8, 0.98, 0.86, 0.98, 0.72, 0.62, 0.36, 0.02], a = [0.75, 0.62, 0.5, 0.44, 0.3, 0.2, 0.1, 0], c = [[0.75, 0.85, 1.6], [0.9, 0.8, 1.2], [1.5, 0.8, 0.5], [1.5, 0.72, 0.36], [1.5, 0.6, 0.24], [1.4, 0.5, 0.18], [1.2, 0.4, 0.14], [1, 0.3, 0.1]]; const shell = (k, w, m) => { const b = P.length / 3; for (let i = 0; i < Z.length; i++) for (let j = 0; j <= S; j++) { const t = (j / S) * 2 * PI; P.push(Math.cos(t) * rad[i] * k, Math.sin(t) * rad[i] * k, -Z[i] * w); C.push(c[i][0] * m, c[i][1] * m, c[i][2] * m, a[i]); } for (let i = 0; i < Z.length - 1; i++) for (let j = 0; j < S; j++) { const q = b + i * (S + 1) + j; I.push(q, q + 1, q + S + 2, q, q + S + 2, q + S + 1); } }; shell(1, 1, 1.4); shell(0.55, 0.62, 3.2); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); FL = { g, m: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }) }; }
+    this.m = new THREE.Mesh(FL.g, FL.m.clone()); this.m.position.copy(at); this.m.renderOrder = 4; this.m.visible = false; root.add(this.m); this.k = 0;
+  }
+  set(power, dt, on) { const want = on ? (power > 0.86 ? 1 : power * 0.3) : 0; this.k = damp(this.k, want, want > this.k ? 6 : 9, dt); const k = this.k, m = this.m; m.visible = k > 0.03; if (!m.visible) return; const f = 0.9 + Math.random() * 0.2, w = lerp(0.4, 0.47, k); m.scale.set(w, w, (0.5 + 4.4 * k * k) * f); m.material.color.setScalar(0.25 + 1.5 * k); }
+}
+
 // ---------------------------------------------------------------- one plane in the world
 const SEE = membership(GROUPS.DEBRIS, GROUPS.STATIC);
 class Plane extends FlightModel {
@@ -72,7 +85,7 @@ class Plane extends FlightModel {
   }
   // back to its parking place, repaired
   reset() {
-    const s = this.spot; if (this.pilot) this.ejectPilot(false); this.calm(); this.mode = 'park'; this.dead = this.crashed = this.engineOn = this.onFire = false; this.health = 100; this.engineK = 1; this.rpm = this.deadT = this.idleT = this.startT = 0; Object.assign(this.ctl, { thr: 0, el: 0, ail: 0, rud: 0, brake: 0 }); this.vel.set(0, 0, 0); this.aim = null; this.helps = true; for (const e of this.gear) { e.bent = false; e.comp = e.rest; }
+    const s = this.spot; if (this.pilot) this.ejectPilot(false); this.calm(); this.mode = 'park'; this.dead = this.crashed = this.engineOn = this.onFire = false; this.bot = null; this.mine = false; this.arms = undefined; this.health = 100; this.engineK = 1; this.rpm = this.deadT = this.idleT = this.startT = 0; Object.assign(this.ctl, { thr: 0, el: 0, ail: 0, rud: 0, brake: 0 }); this.vel.set(0, 0, 0); this.aim = null; this.helps = true; for (const e of this.gear) { e.bent = false; e.comp = e.rest; }
     this.look.burn(false); this.look.root.visible = true; this.place(s.x, s.y == null ? this.groundAt(s.x, s.z, 40).y : s.y, s.z, s.yaw); for (const c of this.cols) c.setEnabled(true);
   }
   // stand on the ground at a spot
@@ -89,7 +102,7 @@ class Plane extends FlightModel {
   // fixed step, called for every physics step
   step(dt) {
     if (this.mode === 'park') return; this.pPos.copy(this.pos); this.pQ.copy(this.q); if (this.mode === 'dead') return this.wreckStep(dt); const c = this.ctl;
-    if (!this.pilot) { c.el = c.ail = c.rud = 0; this.aim = null; c.thr = Math.max(0, c.thr - dt * 0.25); c.brake = this.wow > 0.5 ? 1 : 0; this.helps = this.airT < 0.5; if (c.thr <= 0) this.engineOn = false; }
+    if (!this.pilot && !this.bot) { c.el = c.ail = c.rud = 0; this.aim = null; c.thr = Math.max(0, c.thr - dt * 0.25); c.brake = this.wow > 0.5 ? 1 : 0; this.helps = this.airT < 0.5; if (c.thr <= 0) this.engineOn = false; }
     if (this.startT > 0 && (this.startT -= dt) <= 0) this.engineOn = this.engineK > 0;
     const V0 = this.vel.length(), S = this.S; this.rpm = damp(this.rpm, this.startT > 0 ? 260 : this.engineOn ? S.rpmIdle + this.power * this.engineK * (S.rpmMax - S.rpmIdle) * 0.94 + V0 * 1.6 : V0 > 14 ? V0 * 11 : 0, this.engineOn ? 2.2 : 0.8, dt);
     if (this.mode === 'water') return this.floatStep(dt); this.fly(dt); if (this.crashed || this.mode === 'dead') return; if (this.mode === 'water') return this.syncBody(false); // (just ditched: it floats from now on. This used to be overwritten with 'air', and the plane dived to the sea floor)
@@ -248,7 +261,7 @@ HWX.tick.push((g, dt) => {
   const pl = g.player, al = g.physics.alpha; if (!hud) HWX.flightHud = hud = new FlightHud(g); if (!hud.el) hud.init(); const fly = pl.state === 'craft' && pl.craft && pl.craft.isPlane ? pl.craft : null;
   for (const p of PLANES) {
     if (p !== fly) { p.render(al); p.animate(dt, false); } p.sweep(dt); if (p.health < 35 && p.engineK > 0 && !p.dead) p.engineK = p.health < 18 ? 0 : 0.62 + 0.18 * Math.sin(p.look.t * 9); if (p.engineK <= 0 && p.engineOn) p.engineOn = false; if (p.health < 18 && !p.dead && p.mode === 'air') p.health -= dt * 0.35; if (p.health <= 0 && !p.dead) p.crash('fire');
-    if (p.collOffT > 0 && (p.collOffT -= dt) <= 0 && !p.dead) for (const k of p.cols) k.setEnabled(true); const s = p.spot, far = Math.hypot(pl.renderPos.x - s.x, pl.renderPos.z - s.z) > 70; if (p.dead) { p.deadT += dt; if (p.deadT > 25 && far && pl.renderPos.distanceTo(p.pos) > 60) p.reset(); } else if (!p.pilot && (p.mode === 'park' || p.mode === 'water')) { if (Math.hypot(p.pos.x - s.x, p.pos.z - s.z) > 15 && far && pl.renderPos.distanceTo(p.pos) > 260) { p.idleT += dt; if (p.idleT > 60) p.reset(); } else p.idleT = 0; }
+    if (p.collOffT > 0 && (p.collOffT -= dt) <= 0 && !p.dead) for (const k of p.cols) k.setEnabled(true); const s = p.spot, far = Math.hypot(pl.renderPos.x - s.x, pl.renderPos.z - s.z) > 70; if (p.dead) { p.deadT += dt; if (p.deadT > 25 && far && pl.renderPos.distanceTo(p.pos) > 60) p.reset(); } else if (!p.pilot && !p.bot && (p.mode === 'park' || p.mode === 'water')) { if (Math.hypot(p.pos.x - s.x, p.pos.z - s.z) > 15 && far && pl.renderPos.distanceTo(p.pos) > 260) { p.idleT += dt; if (p.idleT > 60) p.reset(); } else p.idleT = 0; }
   }
   promptT -= dt; if (!fly && pl.state === 'foot' && promptT <= 0 && g.state === 'play') { const n = nearest(pl.renderPos, 2.8); if (n) { promptT = 14; g.hud.subtitle(g.touch && g.touch.enabled ? `Tap <b>CAR</b> to fly the <b>${n.p.S.name}</b>` : `Press <b>F</b> to fly the <b>${n.p.S.name}</b>`, 4); } }
   if (fly) { guide(g, fly, dt); hud.update(dt, fly.reading()); } else if (!(HWX.heli && HWX.heli.flying)) { hud.hide(); if (HWX.chute.S.on || hud.tipT > 0) chuteTip(g, dt); }
@@ -263,7 +276,7 @@ function chuteTip(g, dt) { if (!hud.w) return; const on = hud.tipT > 0; hud.w.st
 function landingLight(g, p) { const P = g.world.props && g.world.props.lightPool; if (!P) return; const on = p && p.engineOn && g.sky.night > 0.2 && p.agl < 130, s = P[Math.min(P.length, g.engine.q.lampLights) - 1]; if (!s) return; if (!on) { if (lamp) { lamp.distance = 34; lamp.angle = 1.05; lamp.penumbra = 0.65; lamp = null; } return; } if (!s.visible) return; lamp = s; s.distance = 170; s.angle = 0.36; s.penumbra = 0.8; s.intensity = 5200 * g.sky.night; p.look.world(p.look.A.landing, s.position); _a.set(0, -0.1, 1).applyQuaternion(p.look.root.quaternion); s.target.position.copy(s.position).addScaledVector(_a, 40); s.target.updateMatrixWorld(); }
 // phone buttons for the plane
 function touchKeys(g, p) {
-  const T0 = g.touch; if (!T0 || !T0.enabled) return; const t = g.input.touch, S = touchKeys; if (!S.mine) { const box = (T0.root || document).querySelector('.tc-btns'); if (!box) return; S.mine = [['plthr-', 'THR −'], ['plthr+', 'THR +'], ['plbrk', 'BRAKE']].map(([n, l]) => { const e = document.createElement('div'); e.className = 'tc-b'; e.dataset.k = n; e.textContent = l; e.style.display = 'none'; const off = () => { e.classList.remove('on'); t.buttons.delete(n); }; e.addEventListener('pointerdown', (r) => { r.preventDefault(); r.stopPropagation(); e.classList.add('on'); t.buttons.add(n); t.pressed.add(n); try { e.setPointerCapture(r.pointerId); } catch (x) {} }); e.addEventListener('pointerup', off); e.addEventListener('pointercancel', off); return e; }); for (let k = 2; k >= 0; k--) box.insertBefore(S.mine[k], box.firstChild); S.hid = [...box.children].filter((e) => /^(aim|sprint|fire)$/.test(e.dataset.k || '')); }
+  const T0 = g.touch; if (!T0 || !T0.enabled) return; const t = g.input.touch, S = touchKeys; if (!S.mine) { const box = (T0.root || document).querySelector('.tc-btns'); if (!box) return; S.mine = [['plthr-', 'THR −'], ['plthr+', 'THR +'], ['plbrk', 'BRAKE']].map(([n, l]) => { const e = document.createElement('div'); e.className = 'tc-b'; e.dataset.k = n; e.textContent = l; e.style.display = 'none'; const off = () => { e.classList.remove('on'); t.buttons.delete(n); }; e.addEventListener('pointerdown', (r) => { r.preventDefault(); r.stopPropagation(); e.classList.add('on'); t.buttons.add(n); t.pressed.add(n); try { e.setPointerCapture(r.pointerId); } catch (x) {} }); e.addEventListener('pointerup', off); e.addEventListener('pointercancel', off); return e; }); for (let k = 2; k >= 0; k--) box.insertBefore(S.mine[k], box.firstChild); S.hid = [...box.children].filter((e) => /^(aim|sprint)$/.test(e.dataset.k || '')); }
   const on = !!p && !g.paused; if (S.on === on) return; S.on = on; for (const e of S.mine) e.style.display = on ? '' : 'none'; for (const e of S.hid) e.style.display = on ? 'none' : ''; if (!on) for (const n of ['plthr+', 'plthr-', 'plbrk']) t.buttons.delete(n);
 }
 
@@ -273,7 +286,7 @@ const LATER = []; let laterT = 0.6; HWX.bigPlanes = (now) => { while (now && LAT
 function lateOne(g) { const [S, s] = LATER.shift(); if (!s) return; try { const p = new Plane(g, S, { x: s.x, z: s.z, y: s.y ?? null, yaw: s.yaw }); PLANES.push(p); } catch (e) { console.error('[plane]', e); } }
 HWX.tick.push((g, dt) => { if (!LATER.length || (window.__stream && !window.__stream.finished && g.time < 25)) return; if ((laterT -= dt) <= 0) { laterT = 0.8; lateOne(g); } });
 HWX.boot.push((g) => {
-  const ap = HWX.airport, S0 = (ap && ap.spawns) || {}, s = S0.planeEast || { x: 574, z: -690, y: null, yaw: 0 }, k = S0.planeStunt || S0.planeStand; PLANES.push(new Plane(g, GULL, { x: s.x, z: s.z, y: s.y ?? null, yaw: s.yaw })); if (k) PLANES.push(new Plane(g, KESTREL, { x: k.x, z: k.z, y: k.y ?? null, yaw: k.yaw })); LATER.push([PELICAN, S0.planeTwin], [LUMEN, S0.planeJet]);
+  const ap = HWX.airport, S0 = (ap && ap.spawns) || {}, s = S0.planeEast || { x: 574, z: -690, y: null, yaw: 0 }, k = S0.planeStunt || S0.planeStand; PLANES.push(new Plane(g, GULL, { x: s.x, z: s.z, y: s.y ?? null, yaw: s.yaw })); if (k) PLANES.push(new Plane(g, KESTREL, { x: k.x, z: k.z, y: k.y ?? null, yaw: k.yaw })); LATER.push([PELICAN, S0.planeTwin], [LUMEN, S0.planeJet]); for (const [x, z, yaw] of JETS) LATER.push([RAZOR, { x, z, y: null, yaw, army: 1 }]);
   const pl = g.player, od = pl.die.bind(pl); pl.die = function (e, t) { const q = pl.craft; if (q && q.isPlane && q.pilot === pl) q.ejectPilot(false, q.vel.clone()); return od(e, t); };
   // map: parked planes, and while flying the runway with its direction
   const H = g.hud, ob = H.blips.bind(H), o1 = H.blip.bind(H); H.blips = function () { const t = ob(); for (const q of PLANES) if (!q.dead && !q.pilot) t.push({ x: q.pos.x, z: q.pos.z, kind: 'plane', yaw: 0 }); const c = pl.craft, r = ap && ap.runway; if (c && pl.state === 'craft' && r && (c.isPlane || (HWX.heli && HWX.heli.flying))) t.push({ x: clamp(c.pos ? c.pos.x : pl.renderPos.x, r.x0 + 150, r.x1 - 150), z: r.z, kind: 'runway', label: 'R' }); return t; };

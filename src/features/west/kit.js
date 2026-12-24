@@ -27,8 +27,9 @@ export function westMats(g, sheet) {
   // asphalt that lies on grass: the same material, drawn a little nearer (a clone loses its shader changes, so they are handed over)
   const track = M.asphalt.clone(); track.userData = { ...M.asphalt.userData }; track.customProgramCacheKey = M.asphalt.customProgramCacheKey; track.polygonOffset = true; track.polygonOffsetFactor = -1; track.polygonOffsetUnits = -2; set(track);
   const flat = set(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); // coloured ground on top of the lawn
+  const gloss = M.terrazzo.clone(); gloss.userData = { ...M.terrazzo.userData }; gloss.color.setRGB(1.32, 1.34, 1.36); gloss.roughness = 0.4; gloss.envMapIntensity = 0.75; set(gloss); // polished floor of the airport
   const light = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), neon = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), sign = set(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.6, alphaTest: 0.4 })), board = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, alphaTest: 0.4 });
-  return { list: { grass: M.grass, road: M.asphalt, track, flat, concrete: M.concrete, walk: M.sidewalk, curb: M.curb, paint: M.paint, white: M.white, vcolor: M.vcolor, corrugated: M.corrugated, metal: M.metal, darkmetal: M.darkmetal, glass: M.glass, terrazzo: M.terrazzo, planks: M.planks, pavers: M.pavers, glassT, fence, light, neon, sign, board },
+  return { list: { grass: M.grass, road: M.asphalt, track, flat, concrete: M.concrete, walk: M.sidewalk, curb: M.curb, paint: M.paint, white: M.white, vcolor: M.vcolor, corrugated: M.corrugated, metal: M.metal, darkmetal: M.darkmetal, glass: M.glass, terrazzo: M.terrazzo, gloss, planks: M.planks, pavers: M.pavers, glassT, fence, light, neon, sign, board },
     night(n) { const k = 0.5 + n * 2.9; light.color.setRGB(k, k, k); const q = 0.85 + n * 1.9; neon.color.setRGB(q, q, q); sign.emissiveIntensity = 0.08 + n * 0.6; } };
 }
 
@@ -85,7 +86,7 @@ export class Kit {
     for (const e of this.CL) { let d; if (e.v) d = R.ColliderDesc.trimesh(new Float32Array(e.v), new Uint32Array(e.i)); else { d = e.r ? R.ColliderDesc.cylinder(e.hy, e.r) : R.ColliderDesc.cuboid(e.hx, e.hy, e.hz); d.setTranslation(e.x, e.y, e.z); if (e.q) d.setRotation(e.q); else if (e.yaw) d.setRotation({ x: 0, y: Math.sin(e.yaw / 2), z: 0, w: Math.cos(e.yaw / 2) }); } d.setFriction(e.kind === 'ground' || e.kind === 'curb' ? 1 : 0.6); d.setCollisionGroups(SG); const c = W.createCollider(d, b); P.handles.set(c.handle, { kind: e.kind, static: true }); if (++n % 60 === 0) yield; }
     this.CL.length = 0;
   }
-  *meshes() { const L = this.mats.list, onMesh = (m, o) => { if (/glassT|fence|light|neon|sign|board|paint|track|flat/.test(o.key)) m.castShadow = false; if (o.key === 'paint') m.userData.treatAsOpaque = true; m.userData.hwAir = 1; }; this.U.emit(this.root, L, { onMesh }); yield; this.D.emit(this.det, L, { onMesh }); yield; }
+  *meshes() { const L = this.mats.list, onMesh = (m, o) => { if (/glassT|fence|light|neon|sign|board|paint|track|flat|sheet|pool/.test(o.key)) m.castShadow = false; if (o.key === 'paint') m.userData.treatAsOpaque = true; m.userData.hwAir = 1; }; this.U.emit(this.root, L, { onMesh }); yield; this.D.emit(this.det, L, { onMesh }); yield; }
 }
 // one lamp post of the new roads; its light goes into the baked town light
 export function streetLamp(k, x, z, yaw) { const s = Math.sin(yaw), c = Math.cos(yaw); k.prism('darkmetal', x, z, 0.09, Y, 8, 6, null, false, 0.06); k.obox('darkmetal', x + s * 1.1, 8.02, z + c * 1.1, 0.1, 0.09, 2.3, yaw); k.obox('darkmetal', x + s * 2.3, 7.98, z + c * 2.3, 0.3, 0.12, 0.75, yaw); k.obox('light', x + s * 2.3, 7.9, z + c * 2.3, 0.24, 0.05, 0.62, yaw, [1, 0.8, 0.56]); k.post(x, 4, z, 0.11, 4); }

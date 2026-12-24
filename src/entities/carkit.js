@@ -4,6 +4,7 @@ import { hwPh } from '../core/vendor-hooks.js';
 import { buildCar, buildWheel, buildSteering, RIMS, WHEEL } from './carbuild.js';
 import { DESIGNS, TYPES } from './cardesign.js';
 import { carAtlas } from './carpaint.js';
+import { tankKit } from './tankmodel.js';
 
 export function geometryOf(K) { // Skin -> BufferGeometry, group 0 solid, group 1 glass; 32 bytes per corner
   const n = K.n, g = new THREE.BufferGeometry(), N = new Int16Array(n * 4), C = new Uint8Array(n * 4), M = new Uint8Array(n * 4), T = new Uint16Array(n * 2), b = (x) => (x <= 0 ? 0 : x >= 1 ? 255 : Math.round(x * 255));
@@ -13,7 +14,7 @@ export function geometryOf(K) { // Skin -> BufferGeometry, group 0 solid, group 
 }
 const kits = new Map(), rims = new Map(); let steer = null;
 export function carKit(type) {
-  let k = kits.get(type); if (k) return k; const T = TYPES[type], D = DESIGNS[type], tiles = carAtlas().tiles(type), lean = hwPh(), A = lean ? null : buildCar(T, D, 0, tiles), B = buildCar(T, D, 1, tiles), C = buildCar(T, D, 2, tiles), I = A || B, mid = geometryOf(B.skin);
+  let k = kits.get(type); if (k) return k; if (TYPES[type].tank) { kits.set(type, (k = tankKit(TYPES[type], geometryOf, hwPh()))); return k; } const T = TYPES[type], D = DESIGNS[type], tiles = carAtlas().tiles(type), lean = hwPh(), A = lean ? null : buildCar(T, D, 0, tiles), B = buildCar(T, D, 1, tiles), C = buildCar(T, D, 2, tiles), I = A || B, mid = geometryOf(B.skin);
   k = { type, T, D, lods: [A ? geometryOf(A.skin) : mid, mid, geometryOf(C.skin)], seat: I.seat, floorY: I.floor, wheelPos: I.wheel, lampF: I.lampF, lampR: I.lampR, rim: D.wheels || 'five', rimColor: new THREE.Color(D.rim || '#b4b7bb'), tyre: D.tyre || 0.225, inset: 0.03 + (D.tuck ?? 0.025) + (D.tyre || 0.225) / 2, far: C.skin }; kits.set(type, k); return k;
 }
 // wheels are shared by all cars with the same rim: 0 close up, 1 from across the street, 2 close up and spinning fast

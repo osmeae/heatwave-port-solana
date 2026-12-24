@@ -197,3 +197,4 @@ export function buildLiner(o) {
 }
 
 BIG.lumen = buildJet; BIG.pelican = buildPelican;
+export { wings, stabPart, leg, turn, disc, turn2 }; // for aircraft-fighter.js

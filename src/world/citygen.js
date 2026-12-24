@@ -17,8 +17,10 @@ export const MAP = {
 // Land beyond the west quay: the airfield, and south of it Isla Brava (terminal, race circuit, funfair) behind a canal. CROSS: where the canal bridge is.
 export const AIRLAND = { x0: -1610, x1: -800, z0: -230, z1: 120, y: 0.05 };
 export const WEST = { x0: -1610, x1: -872, z0: 120, z1: 590, y: 0.05 };
+export const BASE = { x0: -1610, x1: -960, z0: -600, z1: -230, y: 0.05 }, LANE = { x0: -960, x1: -800, z0: -272, z1: -230, y: 0.05 }; // Fort Brava, the army base north of the airfield, and the strip of land with the road to its gate
+export const onFort = (x, z, m = 0) => z < BASE.z1 + m && ((x > BASE.x0 - m && x < BASE.x1 + m && z > BASE.z0 - m) || (x > LANE.x0 && x < LANE.x1 + m && z > LANE.z0 - m));
 export const CROSS = { z: 160, half: 7, x0: -872, x1: -800 };
-export const westPlace = (x, z) => (x > -801 ? null : z < 116 ? 'airport' : z < 246 ? 'terminal' : x > -1014 ? 'funland' : 'speedway');
+export const westPlace = (x, z) => (x > -801 ? null : z < -231 ? 'fort' : z < 116 ? 'airport' : z < 246 ? 'terminal' : x > -1014 ? 'funland' : 'speedway');
 
 const XROADS = [
   {

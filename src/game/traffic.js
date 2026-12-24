@@ -383,6 +383,7 @@ export class Traffic {
           }
         }
       }
+      if (r.still) k = 2; // hazard lights
       if (k) {
         lit(r.v, k);
       }
@@ -612,10 +613,15 @@ export class Traffic {
   populateParked(center, initial) {
     let g = this.g,
       hC = g.engine.camera.position,
-      hD = g.engine.camera.getWorldDirection(new THREE.Vector3()), shown = 0;
-    this.parked = this.parked.filter(v => !v.stowed && v.parkSpot && v.parkSpot.used === v); for (const v of this.parked) if (v.parkSpot.show) shown++;
+      hD = g.engine.camera.getWorldDirection(new THREE.Vector3()), shown = 0, army = 0, fresh = 0;
+    this.parked = this.parked.filter(v => !v.stowed && v.parkSpot && v.parkSpot.used === v); for (const v of this.parked) if (v.parkSpot.army) army++; else if (v.parkSpot.show) shown++;
     for (let sp of this.parkedSpots) {
       let d = Math.hypot(sp.x - center.x, sp.z - center.z);
+      if (sp.army) { // the army's vehicles can be seen from far away: they are there early, a few at a time
+        if (sp.used) { const v = sp.used; if (d > 430 && !v.driver) { if (v !== (g.player && g.player.lastCar)) g.vehicles.remove(v); sp.used = null; } continue; }
+        if (d > 360 || army >= (g.engine.q.hwPh ? 14 : 44) || (!initial && fresh > 2) || (!initial && d < 90 && this.hwSeen(sp.x, sp.z, 1)) || sp.goneT > this.time) continue;
+        const v = g.vehicles.spawn(sp.type, sp.x, 0.12, sp.z, sp.yaw, { parked: true }); v.army = 1; sp.used = v; v.parkSpot = sp; this.parked.push(v); army++; fresh++; continue;
+      }
       if (
         !sp.used &&
         (d < 130 || (!initial && d < 185)) &&
@@ -653,6 +659,12 @@ export class Traffic {
     this.parked = this.parked.filter(v => !v.stowed && v.parkSpot && v.parkSpot.used === v);
   }
 
+  // The car is taken: it leaves the traffic, but its driver keeps sitting in it until the player has the door open (player.js throwOut)
+  hold(v) {
+    const car = v.ai, d = car && car.driverChar, there = car && !car.crashed; if (!car) return null; if (d) car.driverChar = null; this.release(v, false); if (!there) { if (d) { d.c.root.removeFromParent(); d.c.drive = null; d.car = null; } return null; }
+    const o = { v, held: 1, driverChar: d || null, name: d && d.c.T && d.c.T.name }; if (d) d.car = o; return o;
+  }
+  driverOut(v) { this.release(v, true); v.makeDynamic(); v.parked = false; v.brake = 0.35; } // the driver gets out and runs
   release(v, jacked) {
     let car = v.ai;
     if (!car) {
@@ -716,8 +728,9 @@ export class Traffic {
       if (car.crashed || !car.path) {
         continue;
       }
-      giveWay(car, loud, h);
+      giveWay(car, loud, h, this);
       let acc = this.idm(car, obstacles);
+      if (car.still) acc = Math.min(acc, -3.5); // pulled over for a siren, or with a flat tyre (giveway.js)
       car.speed = Math.max(0, car.speed + acc * h);
       car.braking = acc < -1.2 || car.speed < 0.2 || (car.braking && (acc < -0.35 || (car.speed < 2 && acc < 0.1)));
       car.s += car.speed * h;
@@ -751,7 +764,7 @@ export class Traffic {
       const aside = car.ot || car.yo || (car.pt > 0 ? 1.5 : 0);
       if (aside || car.oc || car.oy) {
         let q = aside - (car.oc || 0),
-          w = Math.sign(q) * Math.min(Math.abs(q), Math.min(0.6 + 0.6 * car.speed, 2.2) * h);
+          w = Math.sign(q) * Math.min(Math.abs(q), Math.min(0.12 + 0.55 * car.speed, 2.2) * h);
         car.oc = (car.oc || 0) + w;
         if (!aside && Math.abs(car.oc) < 0.01) {
           car.oc = 0;
@@ -855,8 +868,9 @@ export class Traffic {
         }
       },
       idx = path.cars.indexOf(car);
-    if (idx >= 0 && idx < path.cars.length - 1) {
-      let ld = path.cars[idx + 1];
+    let nx = idx + 1; while (nx < path.cars.length && path.cars[nx].still && Math.abs(path.cars[nx].oc || 0) > 2.3) nx++; // whoever stands at the kerb is not in the way
+    if (idx >= 0 && nx < path.cars.length) {
+      let ld = path.cars[nx];
       consider(ld.s - car.s - (ld.v.T.L + L) / 2, ld.speed);
     } else {
       let nxt = path.kind === 'lane' ? car.next : path.to;
@@ -1252,7 +1266,7 @@ export class Traffic {
   updateDrivers(dt, center) {
     if (!this.drivers.length) { this.ensureDrivers(); return; }
     const near = this.cars.filter((c) => !c.crashed && !c.cop && c.v.group.position.distanceToSquared(center) < 55 * 55).sort((a, b) => a.v.group.position.distanceToSquared(center) - b.v.group.position.distanceToSquared(center)).slice(0, this.drivers.length);
-    for (const d of this.drivers) if (d.car && (!near.includes(d.car) || d.car.crashed)) this.unassignDriver(d.car);
+    for (const d of this.drivers) if (d.car && !d.car.held && (!near.includes(d.car) || d.car.crashed)) this.unassignDriver(d.car);
     for (const car of near) if (!car.driverChar) this.assignDriver(car);
     // a driver sits still relative to the car, so far ones need no new pose every frame and unseen ones none at all
     for (const d of this.drivers) if (d.car) { const D = d.car.v.group.position.distanceTo(center); d.acc = (d.acc ?? 1) + dt; if (d.acc < (D < 12 ? 0 : D < 28 ? 0.06 : 0.15) || (d.car.v.group.hwSkip && d.posed === d.car)) continue; d.posed = d.car; d.c.drive = d.car.v.gripPoints(); d.c.update(Math.min(d.acc, 0.2), center); d.acc = 0; }

@@ -37,7 +37,7 @@ export class AutoTune {
   // ---------- every animation frame ----------
   due(t) {
     const g = this.g, T = this.tuner; if (!T) return true; const calm = g.state !== 'play' || g.paused || g.hud.mapOpen; if (calm !== this.calm) { this.calm = calm; T.reset(g.state !== 'play'); } // another kind of picture
-    const go = T.due(t); if (this.screenT === undefined || t - this.screenT > 1000) { this.screenT = t; const e = T.env, dpr = window.devicePixelRatio || 1; if (Math.abs(e.dpr - dpr) > 0.01) { g.engine.resize(); this.resized(); } } return go; // moved to another monitor
+    let go = T.due(t); if (g.engine.pending) go = true; /* a new size is waiting to be drawn */ if (this.screenT === undefined || t - this.screenT > 1000) { this.screenT = t; const e = T.env, dpr = window.devicePixelRatio || 1; if (Math.abs(e.dpr - dpr) > 0.01) { g.engine.resize(); this.resized(); } } return go; // moved to another monitor
   }
   begin() { this.c0 = performance.now(); this.g.engine.clockId = this.tuner ? this.tuner.id : 0; }
   end(t) {

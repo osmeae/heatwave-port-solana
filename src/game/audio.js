@@ -79,8 +79,8 @@ export class AudioSys {
     } catch (e) { this.bad(e); }
   }
 
-  enterCar(v) { const running = !!(v._run || Math.abs(v.speed || 0) > 0.8); this.inCar = true; this.car = v; if (this.own) { this.own.enter(v, running); this.play('door_close', { heavy: v.T && v.T.mass > 2000 }); } v._run = true; this.stationPopup(); }
-  exitCar(v) { const fast = v && Math.abs(v.speed || 0) > 4; this.inCar = false; this.car = null; if (this.own) this.own.leave(fast); if (v) v._run = fast; if (this.ctx && !fast) { this.play('door', { vol: 0.9 }); this.play('door_close', { wait: 0.5, vol: 0.8, heavy: v && v.T && v.T.mass > 2000 }); } }
+  enterCar(v) { const running = !!(v._run || Math.abs(v.speed || 0) > 0.8); this.inCar = true; this.car = v; if (this.own) { this.own.enter(v, running); if (!(v.doors && v.doors.on)) this.play('door_close', { heavy: v.T && v.T.mass > 2000 }); } v._run = true; this.stationPopup(); }
+  exitCar(v) { const fast = v && Math.abs(v.speed || 0) > 4; this.inCar = false; this.car = null; if (this.own) this.own.leave(fast); if (v) v._run = fast; if (this.ctx && !fast && !(v && v.doors && v.doors.on)) { this.play('door', { vol: 0.9 }); this.play('door_close', { wait: 0.5, vol: 0.8, heavy: v && v.T && v.T.mass > 2000 }); } }
   nextStation() { this.station = (this.station + 1) % (STATIONS.length + 1); this.stationPopup(); this.play('menu', { vol: 0.5 }); if (this.radioDesk) this.radioDesk.turned(); }
   stationPopup() { const s = STATIONS[this.station]; if (this.g.hud) this.g.hud.radio(s ? s.name : 'RADIO OFF', s ? s.genre : ''); }
 

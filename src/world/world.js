@@ -9,6 +9,7 @@ import { ChunkedBuilder, GB } from './geom.js';
 import { makeWater, buildSea } from './ocean.js';
 import { buildBeachProps, umbrella } from './beachkit.js';
 import { rng } from '../core/utils.js';
+import { HWX } from '../core/hooks.js';
 import { layDecals } from './ground.js';
 import { SignSet, sideFrame } from './wallkit.js';
 import { SIGNS } from './sign-atlas.js';
@@ -281,6 +282,7 @@ gl_FragColor.rgb *= uNeon * vThin;`,
     let props = (this.props = new Props(this, this.assets, mats));
     await props.loadModels();
     props.place(city, P2);
+    HWX.townNotes = { ...Object.fromEntries(['decks', 'crowns', 'yards', 'trees', 'palms', 'gasLots', 'parkLots'].map((k) => [k, P2[k] || []])), roofItems: [...P2.items.filter((i) => i.type === 'ac' && i.roof).map((i) => [i.x, i.y, i.z, 0.9]), ...P2.tanks.map((t) => [t.x, t.y, t.z, 1.8])] }; // for features/west/topside.js
     await props.build(colliders);
     this.group.add(props.group);
     this.blades = new Blades(props.leaves, this.lawns);

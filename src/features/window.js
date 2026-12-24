@@ -17,8 +17,8 @@ const W = HWX.window = {
   // phones and the installed app start in full screen unless somebody said no
   wish() { const v = get(); return v === null ? finger || isApp() : v === '1'; },
   async enter() {
-    if (!can() || on()) return on();
-    try { await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen()); } catch { return false; }
+    if (!can() || on()) return on(); const g = W.g, still = g && g.state === 'play'; if (still) g.holdT = performance.now() + 1100; // the world waits until the window has its new size
+    try { await (root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen()); } catch { if (g) g.holdT = 0; return false; }
     try { await navigator.keyboard.lock(['Escape']); } catch {} // else Escape would leave full screen instead of opening the menu
     if (finger) { try { await screen.orientation.lock('landscape'); } catch {} }
     return true;
@@ -35,7 +35,7 @@ function show() {
 }
 function changed() {
   if (!on() && !left && navigator.keyboard && navigator.keyboard.lock) put('0'); // held Escape down to get out: do not push them back in at the next click
-  left = false; show();
+  left = false; show(); const g = W.g; if (g && g.holdT > performance.now()) g.holdT = performance.now() + 220;
 }
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) D.addEventListener(n, changed);
 addEventListener('keydown', (e) => {
@@ -44,7 +44,7 @@ addEventListener('keydown', (e) => {
 });
 
 HWX.boot.push((g) => {
-  if (!can()) return;
+  W.g = g; if (!can()) return;
   const T0 = g.hud.showTitle.bind(g.hud);
   g.hud.showTitle = function () {
     const r = T0.apply(null, arguments), l = this.titleEl && this.titleEl.querySelector('.lnk'); if (!l || l.querySelector('[data-full]')) return r;

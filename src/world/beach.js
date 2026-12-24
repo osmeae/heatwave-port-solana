@@ -70,7 +70,7 @@ export function* buildBeach(group, mat) {
 void coast;
 
 // The strips of sand and rock around the town (north, south) and the airfield island. Each: along x or z, from, to, edge, outward direction, reach
-export const EDGES = [['x', -812, 429, -840, -1, 88], ['x', -812, 429, 840, 1, 146], ['x', -1612, -800, -230, -1, 40], ['x', -873, -800, 120, 1, 40], ['z', -262, 622, -1610, -1, 40], ['x', -1612, -870, 590, 1, 40], ['z', 119.5, 622, -872, 1, 34]];
+export const EDGES = [['x', -812, 429, -840, -1, 88], ['x', -812, 429, 840, 1, 146], ['x', -1612, -958, -600, -1, 40], ['z', -602, -271, -960, 1, 40], ['x', -961, -800, -272, -1, 40], ['x', -873, -800, 120, 1, 40], ['z', -632, 622, -1610, -1, 40], ['x', -1612, -870, 590, 1, 40], ['z', 119.5, 622, -872, 1, 34]];
 export function* buildEdges(group, mat) {
   const across = [0, 1.2, 2.6, 4.4, 6.6, 9.2, 12.4, 16.4, 22, 30, 40, 54, 72, 92, 116, 146];
   for (const [ax, a0, a1, e, dir, reach] of EDGES) {

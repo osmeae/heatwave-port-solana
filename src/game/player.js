@@ -4,7 +4,7 @@ import { clamp, lerp, damp, angWrap, angDamp, smooth } from '../core/utils.js';
 import { HWX } from '../core/hooks.js';
 import { hwSprL, hwMove, hwJump, hwKcc } from './locomotion.js';
 import { MAP } from '../world/citygen.js';
-import { GetIn, Glide } from '../entities/entering.js';
+import { GetIn, ClimbIn, Glide, pullDoor } from '../entities/entering.js';
 
 // Without Shift people walk (the walking clips are made for about 1.5 m/s). A stick or a thumb pushed all the way jogs; Shift, A or the run button runs.
 const STROLL = 1.25, WALK = 1.8, JOG = 3.8, SPRINT = 6.7, AIMWALK = 1.9;
@@ -127,7 +127,9 @@ export class Player {
       this.ammo.reserve -= n;
     }
     if (!HWX.pIn.some(f => f(this, dt, input, cam))) {
-      if (this.state === 'foot') {
+      if (this.state === 'foot' && this.leaving && this.leaveW && this.leaveT < 0.52) {
+        this.vel.set(0, 0, 0); this.wantSpeed = 0; this.turnRate = 0; this.aiming = false; if (this._mv) this._mv.s = this._mv.a = 0; // still climbing out
+      } else if (this.state === 'foot') {
         this.footInput(dt, input, cam);
       } else {
         if (this.state === 'car') {
@@ -211,16 +213,7 @@ export class Player {
         x: this.vel.x * h,
         y: this.vy * h,
         z: this.vel.z * h,
-      },
-      hwP = this.body.translation(),
-      hwO = hwP.x > MAP.beachX0 + 1,
-      hwB = hwO ? 78 : -1.5;
-    desired.x = Math.max(
-      (hwO && (hwP.z < MAP.z0 + 1.5 || hwP.z > MAP.z1 - 1.5) ? MAP.beachX0 + 1.5 : hwApX(hwP)) - hwP.x,
-      Math.min((HWX.water ? 1e4 : 603) - hwP.x, desired.x),
-    );
-    desired.z = Math.max(MAP.z0 - hwB - hwP.z, Math.min(MAP.z1 + hwB - hwP.z, desired.z));
-    hwApZ(hwP, desired);
+      };
     {
       let ox = this.vel.x * h,
         oz = this.vel.z * h,
@@ -338,29 +331,37 @@ export class Player {
     }
     c.update(dt, g.cam.cam.position);
     if (this.state === 'enter' && this.entry) this.entry.post();
-    else if (this.leaving) { this.leaveT += dt; const k = this.leaveT / 0.4; if (k >= 1 || c.ragdoll || this.state !== 'foot') this.leaving = null; else this.leaving.apply(k, 1, -this.leaveS); }
+    else if (this.leaving) { this.leaveT += dt; const k = (this.leaveT - this.leaveW) / this.leaveD; if (k >= 1 || c.ragdoll || this.state !== 'foot') this.leaving = null; else this.leaving.apply(Math.max(0, k), 1, -this.leaveS, this.leaveW ? 0.3 : 0); }
+    else if (this.state === 'car' && this.vehicle && this.vehicle.doors && this.vehicle.doors.on) pullDoor(this, this.vehicle, this.doorS || 1);
+    if (this.popT > 0) { this.popT -= dt; const k = Math.max(0, this.popT) / 0.5; c.root.position.y -= 1.6 * k * k; c.root.updateMatrixWorld(true); if (this.state !== 'foot') this.popT = 0; }
     HWX.pPost.forEach(f => f(this, dt));
   }
 
   // -------- vehicles --------
   enterCar(v) {
     const g = this.g;
-    if (v.ai) g.traffic.release(v, true);
+    if (v.ai) this.victim = g.traffic.hold(v); // whoever sits there stays until the door is open
     if (v.driver && v.driver !== this && v.driver.isPed) g.peds.ejectDriver(v);
     v.makeDynamic(); v.parked = false; v.brake = 0; v.handbrake = false; v.body.wakeUp(); // (a cruiser's crew leaves the brakes on)
     if (v.isPolice) g.police.crime('copcar', v.group.position);
     this.vehicle = v; v.driver = this;
     this.state = 'enter'; this.enterT = 0; this.leaving = null;
-    this.entry = new GetIn(this, v); this.c.stopGesture(0.15);
+    this.entry = v.turret ? new ClimbIn(this, v) : new GetIn(this, v); this.c.stopGesture(0.15);
     this.vel.set(0, 0, 0); this.aiming = false;
     this.collider.setEnabled(false);
   }
 
+  // pulled out of the car by the arm: lands on the road beside it, gets up and runs
+  throwOut(side) {
+    const V = this.victim, v = V.v; this.victim = null; this.g.traffic.unassignDriver(V); if (side < 0) v.door(1, 1.1); const s = v.doorWorld(1), b = v.forward(); s.addScaledVector(b, -0.9);
+    this.g.peds.spawnFleeing(s, v.group.position, V.name, (p) => { const o = v.worldDir(1, 0, 0); if (p.knockDown) p.knockDown(new THREE.Vector3(o.x * 2.6 - b.x * 0.8, 1.1, o.z * 2.6 - b.z * 0.8)); });
+  }
+
   updateEnter(dt) {
     this.enterT += dt; const v = this.vehicle, c = this.c;
-    if (!v || v.stowed || v.dead) { this.entry = null; c.vel = null; c.want = undefined; this.collider.setEnabled(true); return this.forceOut(); }
+    if (!v || v.stowed || v.dead) { if (this.victim) { this.g.traffic.unassignDriver(this.victim); this.victim = null; } this.entry = null; c.vel = null; c.want = undefined; this.collider.setEnabled(true); return this.forceOut(); }
     c.aimW = damp(c.aimW, 0, 14, dt); c.aim = null; c.punchT = 0; c.air = c.airborne = 0;
-    if (this.entry.step(dt)) { this.entry = null; this.state = 'car'; this.g.onEnterVehicle(v); }
+    if (this.entry.step(dt)) { if (this.victim) this.throwOut(this.entry.side); this.doorS = this.entry.side; this.entry = null; this.state = 'car'; this.g.onEnterVehicle(v); }
   }
 
   seatIn(v) {
@@ -393,7 +394,8 @@ export class Player {
     }
     let spd = Math.abs(v.speed),
       door = v.doorWorld(1);
-    {
+    if (v.turret && !v.dead) { spd = 0; force = false; v.turret.hatch(door, 0.05); this.popT = 0.5; } // out of the hatch: you stand on the turret
+    else {
       let P = v.group.position,
         B = (e, y = 1, room = 0) => {
           let D = v.doorWorld(e), x = D.x - P.x, z = D.z - P.z;
@@ -414,13 +416,13 @@ export class Player {
     v.steer = 0;
     v.handbrake = spd < 3;
     v.horn = false;
-    const slow = spd <= 4 && !force; this.leaving = slow ? new Glide(c, v.group) : null; this.leaveT = 0; this.leaveS = v.group.worldToLocal(door.clone()).x >= 0 ? 1 : -1; // the body follows out of the seat
+    const slow = spd <= 4 && !force && !v.turret; if (v.turret) this.c.root.visible = true; this.leaving = slow ? new Glide(c, v.group) : null; this.leaveT = 0; this.leaveS = v.group.worldToLocal(door.clone()).x >= 0 ? 1 : -1; const real = slow && v.door(this.leaveS, 0.85); this.leaveW = real ? 0.14 : 0; this.leaveD = real ? 0.56 : 0.4; // the body follows out of the seat
     g.engine.scene.add(c.root);
     c.stopGesture(slow ? 0 : 0.2); c.acts.length = 0; c.look = null;
     c.drive = null;
     this.vehicle = null;
     let vel = v.velocity();
-    door.y = Math.max(door.y, g.physics.groundY(door.x, door.z, door.y + 2) + 0.02);
+    if (!this.popT || this.popT <= 0) door.y = Math.max(door.y, g.physics.groundY(door.x, door.z, door.y + 2) + 0.02);
     this.collider.setEnabled(true);
     this.teleport(door, v.yaw());
     g.onExitVehicle(v);

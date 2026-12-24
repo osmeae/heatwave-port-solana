@@ -1554,6 +1554,7 @@ import { padLine } from '../game/prompts.js';
           text: 'Respraying…',
           mid: () => {
             try {
+              v.repair();
               if (v.model.paint) {
                 v.model.paint.color.set(c);
               }

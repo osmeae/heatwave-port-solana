@@ -599,6 +599,13 @@ function hwChase(P) {
     d.sum += dd;
     C.st.dent++;
   }
+  // under the tracks of a tank: every panel buckles (the same way for points that lie together, so nothing tears open)
+  C.crumple = (v) => {
+    v.group.updateMatrixWorld(true); dent(v, v.group.localToWorld(T1.set(0, v.T.H * 0.8, 0)), v.forward().clone(), 0.2); const d = v.hwDent; if (!d) return;
+    const P = d.geo.attributes.position, a = P.array, H = v.T.H, s = Math.sin, q = (Math.abs(v.group.position.x * 7) % 6) + 0.1;
+    for (let i = 0; i < a.length; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2], k = 0.35 + 0.65 * Math.min(1, Math.max(0, y / H)); a[i] = x + k * (0.13 * s(z * 4.3 + y * 2.1 + q) * s(y * 5.2 - z * 1.7 + 1) + 0.06 * s(z * 11 + x * 7 + q)); a[i + 1] = y + k * (0.3 * s(x * 4.1 + q) * s(z * 3.3 + x * 1.9 + 2) + 0.14 * s(z * 9.1 - x * 6.3 + q * 2)) - (Math.abs(x) < v.T.W * 0.36 ? 0.16 * H * Math.max(0, y / H - 0.55) : 0); a[i + 2] = z + k * (0.12 * s(x * 3.7 + y * 4.4 + q) + 0.05 * s(x * 10 + z * 6)); }
+    P.needsUpdate = true; d.geo.computeVertexNormals(); d.sum = 1;
+  };
   function undent(v) {
     let d = v && v.hwDent;
     if (!d) {
@@ -1528,7 +1535,7 @@ function hwChase(P) {
     }
   }
   function flat(car) {
-    car.hwFlat = 1;
+    for (let i = 0; i < 4; i++) car.puncture(i);
     C.st.spk++;
     sfx('pop', car.group.position, 1);
     sparksDir(car.group.position, T0.set(0, 0, 0), 10);
@@ -1564,7 +1571,8 @@ function hwChase(P) {
     }
     let lv = car.body.linvel(),
       m = car.T.mass,
-      k = 0.3;
+      n = [0, 1, 2, 3].reduce((s, i) => s + (car.flats >> i & 1), 0), // how many tyres are flat
+      k = 0.055 * n;
     car.body.addForce(
       {
         x: -lv.x * m * k,
@@ -1574,7 +1582,7 @@ function hwChase(P) {
       true,
     );
     let sp = Math.hypot(lv.x, lv.z),
-      q = Math.sin(C.t * 8.3) * Math.sin(C.t * 3.1) * m * 0.9 * Math.min(1, sp / 20);
+      q = Math.sin(C.t * 8.3) * Math.sin(C.t * 3.1) * m * 0.24 * n * Math.min(1, sp / 20);
     car.body.addTorque(
       {
         x: 0,
@@ -1980,11 +1988,11 @@ function hwChase(P) {
     /* a marksman on board at five stars, or when you are out of everybody else's reach */
     HL.aimT = HL.spot && P.seen && P.lethal() && (w >= 5 || air || st === 'craft' || st === 'swim') ? (HL.aimT || 0) + dt : 0;
     if (HL.aimT > 2.2 && (HL.shT = (HL.shT || 0) - dt) <= 0) {
-      HL.shT = 1.9 + rnd() * 1.3;
+      HL.shT = w >= 5 ? 0.9 + rnd() * 0.7 : 1.9 + rnd() * 1.3;
       let sh = HL.gun || (HL.gun = { role: 'cop', renderPos: HL.pos, pos: HL.pos }),
         car = pcar(),
         at = new V3(p.x, p.y + (car ? 0.9 : 1.1), p.z),
-        r = g.weapons.fire(sh, lamp.clone(), at, { damage: 8, spread: Math.max(0.012, 0.05 - HL.aimT * 0.004) + Math.min(P.speed(), 30) * 0.0012 });
+        r = g.weapons.fire(sh, lamp.clone(), at, { damage: w >= 5 ? 13 : 8, spread: Math.max(0.012, 0.05 - HL.aimT * 0.004) + Math.min(P.speed(), 30) * 0.0012 });
       if (car && r.what === 'world' && r.point.distanceTo(car.group.position) < 3 && rnd() < 0.2) {
         pl.damage(5, sh, null, 'gun');
       }
@@ -2029,7 +2037,7 @@ function hwChase(P) {
       Vehicle.prototype.update = function (e, t, n) {
         if (!this.dead && !this.stowed && this.health <= 0) {
           if (!this.hwFz) {
-            this.hwFz = this.burnT + (this.hwBlast ? 0.35 + rnd() * 0.6 : 3.6);
+            this.hwFz = this.burnT + (this.hwBlast ? 0.35 + rnd() * 0.6 : this.hwShot && this.driver !== g.player ? 0.7 + rnd() * 0.9 : 3.6);
             C.st.fuse++;
           }
           this.health = 0.5;
@@ -2042,12 +2050,13 @@ function hwChase(P) {
       let PR = Vehicle.prototype.reset;
       Vehicle.prototype.reset = function (...a) {
         undent(this);
+        if (HWX.carHoles) HWX.carHoles.clear(this);
         this.hwFz = 0;
-        this.hwFlat = 0;
         this.hwBlast = 0;
         this.hwMine = 0;
         return PR.apply(this, a);
       };
+      Vehicle.prototype.onRepair = function () { undent(this); if (HWX.carHoles) HWX.carHoles.clear(this); };
       let PD = Vehicle.prototype.dispose;
       Vehicle.prototype.dispose = function (...a) {
         undent(this);

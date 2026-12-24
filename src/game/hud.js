@@ -78,7 +78,7 @@ export class HUD {
     const g = this.g, out = []; for (const m of g.missions.markers()) out.push({ x: m.x, z: m.z, y: m.y, kind: m.kind || 'mission', label: m.label });
     for (const u of g.police.units) out.push({ x: u.v.group.position.x, z: u.v.group.position.z, kind: 'police' }); for (const c of g.police.cops) if (c.alive) out.push({ x: c.pos.x, z: c.pos.z, kind: 'cop' });
     for (const p of HWX.planes || []) if (!p.dead && !p.pilot && p.pos) out.push({ x: p.pos.x, z: p.pos.z, kind: 'plane' });
-    const m = HWX.boat && HWX.boat.marina; if (m && !(g.player.craft && g.player.craft.isBoat)) out.push({ x: m.x, z: m.z, kind: 'boat' }); return out;
+    const m = HWX.boat && HWX.boat.marina; if (m && !(g.player.craft && g.player.craft.isBoat)) for (const q of [m, ...(HWX.boat.harbours || [])]) out.push({ x: q.x, z: q.z, kind: 'boat', name: q.name }); return out;
   }
   blip(q, x, y) { q.beginPath(); q.arc(x, y, 5, 0, 6.29); q.fillStyle = '#ffcf4a'; q.fill(); } // a kind of marker nobody draws
 

@@ -6,6 +6,7 @@ import { Geo, lin, fuselage, Atlas, REGION as R, sw, px, uvp, seat, spline, lerp
 const PI = Math.PI, INK = lin('#17191b'), GREY = lin('#5d6368'), LGREY = lin('#a4a8aa'), CARP = lin('#26292d'), STEEL = lin('#8d9297'), STRAP = lin('#b9b3a2');
 const LIV = {
   air: { white: '#eeeeea', a1: '#123a78', a2: '#4aa3df', a3: '#0b2550', name: 'SOLANA AIR TAXI', reg: 'PS-H2A', under: '#123a78' },
+  army: { white: '#4c5237', a1: '#3b412b', a2: '#23271b', a3: '#2a2e20', name: 'ARMY', reg: 'FB-21', under: '#3b412b' },
   city: { white: '#efece4', a1: '#a3151c', a2: '#f0b429', a3: '#5f0c10', name: 'HAWKLINE TOURS', reg: 'PS-H2C', under: '#a3151c' },
 };
 const COMMON = { dark: '#26292c', black: '#0b0c0e', rubber: '#1b1b1c', metal: '#a3a7aa', chrome: '#d6d9db', yellow: '#f0c419', grey: '#6a7076', skin: '#fff', red: '#b3261e', cabin: '#777', glass: '#10181e' };

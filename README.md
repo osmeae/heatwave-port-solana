@@ -6,7 +6,7 @@ An open-world driving, flying and crime game that runs in your browser. No downl
 
 [![A red sports car on the beach front of Port Solana](public/cover.jpg)](https://osmeae.github.io/heatwave-port-solana/)
 
-Drive through an art deco beach town, steal a police car, lose five stars, race a grand prix, fly a private jet, ride a roller coaster. 11 story jobs, 8 side jobs, day and night, rain, traffic and people who react to what you do.
+Drive through an art deco beach town, steal a police car, race a grand prix, fly a private jet, ride a roller coaster. Break into the army base and take a tank or a fighter jet, if you can live with five stars. 11 story jobs, 8 side jobs, day and night, rain, traffic and people who react to what you do.
 
 ## Full screen and offline
 
@@ -26,13 +26,19 @@ Drive through an art deco beach town, steal a police car, lose five stars, race 
 
 | | |
 |---|---|
-| On foot | WASD walk, Shift run, Space jump, E or F get in, use, buy, left click hit or shoot, right click aim, R reload, Q next weapon |
-| Car | W/S gas and brake, A/D steer, Space handbrake, H horn or siren, R radio, V camera, F get out |
+| On foot | WASD walk, Shift run, Space jump, Space again in the air climbs over a wall, E or F get in, use, buy, left click hit or shoot, right click aim, R reload, Q next weapon |
+| Car, boat | W/S gas and brake, A/D steer, Space handbrake, H horn or siren, R radio, V camera, F get out |
+| Tank | WASD drive, mouse turns the gun, left click fires, right click looks through the sight |
 | Plane | hold W to take off, mouse steers, A/D roll, Q/E rudder, F get out |
 | Helicopter | Space up, Shift down, W/S forward and back, mouse or A/D turn |
-| Always | M map, J jobs, N phone, L full screen, Esc menu |
+| Fighter jet, army helicopter | left click gun, Space (jet, in the air) or X (helicopter) missile |
+| Always | M map, J jobs, N phone, K cheats, L full screen, Esc menu |
 
 Controllers and touch screens work too. All controls are listed in the game menu.
+
+## Cheats
+
+Press **K** (or **`**), or open *Cheats* in the menu: pick one from the list or type its word. Cars, a helicopter, a tank, a fighter jet that is already in the air, full health, more or fewer stars, weapons, and trips to the places on the map. A game with cheats is still saved.
 
 ## Good to know
 

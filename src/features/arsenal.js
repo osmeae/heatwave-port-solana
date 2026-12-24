@@ -1428,6 +1428,11 @@ const HWW = (() => {
       u = ph.t;
       what = 'ped';
     }
+    const ty = HWX.tyreRay ? HWX.tyreRay(o, dir, u, p.vehicle) : null; // a wheel in the way (features/carshot.js)
+    if (ty && (what !== 'ped' || ty.t < u)) {
+      u = ty.t;
+      what = 'tyre';
+    }
     let pt = o.clone().addScaledVector(dir, u),
       fall = d.fo ? clamp(1 - ((u - d.fo[0]) / (d.fo[1] - d.fo[0])) * (1 - d.fo[2]), d.fo[2], 1) : 1,
       D = dmg * fall;
@@ -1457,6 +1462,8 @@ const HWW = (() => {
       if (pd.role === 'cop') {
         G.police.crime('assaultcop', pd.pos);
       }
+    } else if (what === 'tyre') {
+      HWX.shootTyre(ty.v, ty.i, pt, dir, p, D);
     } else if (what === 'world') {
       let v = G.vehicles.byCollider.get(hit.collider.handle),
         n = new V3(hit.nx, hit.ny, hit.nz);
@@ -1466,7 +1473,11 @@ const HWW = (() => {
         } else {
           G.fx.sparks(pt, d.pellets ? 3 : 6);
         }
-        v.health -= D * 1.4;
+        if (HWX.shootCar) {
+          HWX.shootCar(v, o, dir, pt, D, p);
+        } else {
+          v.health -= D * 1.4;
+        }
         v.lastShooter = p;
         if (fx) {
           snd('clink', pt, 0.6);
@@ -3240,6 +3251,7 @@ const HWW = (() => {
     W,
     ORDER,
     give,
+    model: (id) => [geoFor(id), material()], // for soldiers
     equip,
     S,
     meshFor,

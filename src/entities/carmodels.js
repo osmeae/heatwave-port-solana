@@ -17,6 +17,7 @@ class CarModel {
     this.bar = T.livery === 'police' ? { userData: { red: { emissiveIntensity: 0, dispose() {} }, blue: { emissiveIntensity: 0, dispose() {} } } } : null;
     this.steerPos = new THREE.Vector3(...K.wheelPos); this.seatX = K.seat[0]; this.seatY = K.seat[1]; this.seatZ = K.seat[2]; this.floorY = K.floorY; const x = T.W / 2 - 0.14; // the physics' wheels; drawn a little further in, see CarFleet.wheels
     this.wheels = [[x, T.wb / 2, 1], [-x, T.wb / 2, 1], [x, -T.wb / 2, 0], [-x, -T.wb / 2, 0]].map(([wx, z, front]) => { const pivot = new THREE.Group(), spin = new THREE.Group(); pivot.position.set(wx, T.r, z); pivot.add(spin); this.group.add(pivot); return { pivot, spin, front: !!front, x: wx, z, r: T.r, flip: wx < 0 }; });
+    if (T.axles === 3) for (const i of [2, 3]) { const w = this.wheels[i], pivot = new THREE.Group(), spin = new THREE.Group(); pivot.position.set(w.x, T.r, w.z - 1.22); pivot.add(spin); this.group.add(pivot); this.wheels.push({ ...w, pivot, spin, z: w.z - 1.22, of: i }); } // turns and springs like the wheel in front of it
   }
   // only a crash asks for it (game/chase.js bends its corners)
   get body() { if (!this.dentMesh && CarModel.fleet) { this.dentMesh = dentMesh(CarModel.fleet, this.kit); this.group.add(this.dentMesh); } return this.dentMesh; }
