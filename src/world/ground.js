@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 import { DECALS } from './decal-atlas.js';
 import { ROADTYPES } from './citygen.js';
 import { SITES } from './shopfronts.js';
@@ -66,7 +66,7 @@ const WALK = `#include <map_fragment>
 
 // kind: 0 road 1 pavement 2 kerb 3 concrete yards 4 pavers
 export function groundMaterial(m, kind, world, grime, old) {
-  const low = () => world.engine.qualityName === 'low' || hwPh();
+  const low = () => world.engine.qualityName === 'low' || hwPlain();
   m.name = 'ground' + kind; m.userData.hooks = [(sh) => {
     sh.uniforms.uGrime = { value: grime }; sh.uniforms.uKind = { value: kind }; if (!kind) sh.uniforms.uOld = { value: old };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aRoad; varying vec4 vRd; varying vec3 vGP;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvRd = aRoad; vGP = (modelMatrix * vec4(transformed, 1.0)).xyz;');

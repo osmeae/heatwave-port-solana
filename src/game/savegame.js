@@ -5,7 +5,8 @@
 // the player pauses, hides or leaves the page. The write to the browser comes first and is synchronous; the online copy follows.
 import { HWX } from '../core/hooks.js';
 import { clamp } from '../core/utils.js';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwLean, hwPh } from '../core/vendor-hooks.js';
+import { diary } from '../core/diary.js';
 import { districtOf, westPlace } from '../world/citygen.js';
 import { CAR_TYPES } from '../entities/carmodels.js';
 import {
@@ -95,6 +96,7 @@ export class SaveGame {
     addEventListener('pagehide', hide); document.addEventListener('freeze', hide);
     document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); else if (this.cloud.ref) this.cloud.look(); });
     addEventListener('online', () => this.cloud.kick()); addEventListener('offline', () => this.emit('status'));
+    if (hwLean() && !this.off) { const send = () => this.cloud.note('starts_' + this.device.id, { v: 1, name: this.device.name, list: JSON.stringify(diary.list) }); this.on('status', () => { if (!this.sent && this.cloud.known) send().then((ok) => { this.sent = ok; }); }); setInterval(() => { if (!document.hidden) send(); }, 120000); }
     addEventListener('storage', (e) => this.otherTab(e));
     HWX.tick.push((G, dt) => { try { this.tick(dt); } catch (e) { if (!this.tickErr) { this.tickErr = 1; console.error(e); } } });
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAP } from './citygen.js';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 import { SHORE_GLSL, WAVES_GLSL, bed } from './shore.js';
 import { FAR, ISLETS } from './farmap.js';
 
@@ -74,7 +74,7 @@ const COLOUR = `#include <map_fragment>
   diffuseColor.rgb = wc; }`;
 
 export async function makeWater(assets, world, { pool = false } = {}) {
-  const sea = await assets.texture('misc/sea.jpg', { srgb: false }), grime = await assets.texture('tex/grime.webp', { srgb: false }), low = () => world.engine.qualityName === 'low' || hwPh();
+  const sea = await assets.texture('misc/sea.jpg', { srgb: false }), grime = await assets.texture('tex/grime.webp', { srgb: false }), low = () => world.engine.qualityName === 'low' || hwPlain();
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0, envMapIntensity: 1, polygonOffset: !pool, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); m.name = pool ? 'pool' : 'sea';
   const far = (world.farTex ||= new THREE.DataTexture(new Uint16Array([0xc900, 0x4900, 0, 0x3c00]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType)); far.minFilter = far.magFilter = THREE.LinearFilter; far.needsUpdate = true; // open sea until the real map is worked out (world/faraway.js)
   world.boatSpots ||= Array.from({ length: 4 }, () => new THREE.Vector4());
@@ -122,7 +122,7 @@ function rings(first, near, far, n1, n2, sides) {
 }
 export const HORIZON = 24000;
 export function buildSea(world, mat) {
-  const low = world.engine.qualityName === 'low' || hwPh(), fine = low ? rings(1.2, 200, HORIZON, 44, 12, 72) : rings(0.7, 230, HORIZON, 84, 16, 144), flat = rings(60, 2000, HORIZON, 5, 6, 40);
+  const low = world.engine.qualityName === 'low' || hwPlain(), fine = low ? rings(1.2, 200, HORIZON, 44, 12, 72) : rings(0.7, 230, HORIZON, 84, 16, 144), flat = rings(60, 2000, HORIZON, 5, 6, 40);
   const m = new THREE.Mesh(fine, mat); m.position.set(MAP.shoreX, MAP.seaY, 0); m.receiveShadow = true; m.renderOrder = -1; m.frustumCulled = false; m.name = 'sea';
   m.userData.place = (cam) => { m.position.x = cam.x; m.position.z = cam.z; const g = cam.y > 90 ? flat : fine; if (m.geometry !== g) m.geometry = g; };
   return m;

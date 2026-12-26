@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hwPh, hwLean, hwRich } from './vendor-hooks.js';
 import { decodeBase64 } from './assets.js';
+import { diary } from './diary.js';
 
 function hwShrink(m, cap) {
   if (!cap || !m) {
@@ -25,7 +26,7 @@ function hwShrink(m, cap) {
         i.close();
       }
       x.image = c;
-      x.userData.hwS = 1;
+      x.userData.hwS = x.userData.hwOwn = 1;
       x.needsUpdate = true;
     } catch (e) {}
   }
@@ -58,11 +59,11 @@ function hwRZ(e) {
   };
 }
 
-function hwGZ(e) {
+function hwGZ(e, hero) {
   if (!hwPh() || !window.__hwRS) {
     return;
   }
-  let w = (/^props\//.test(e) ? 256 : 512) * (hwRich() ? (/^props\//.test(e) ? 2 : 1.5) : 1);
+  let w = (/^props\//.test(e) ? 256 : 512) * (hwRich() ? (/^props\//.test(e) ? 2 : hero ? 1.5 : 1) : 1); // (passers-by are never seen from as close as the player)
   return {
     resizeWidth: w,
     resizeHeight: w,
@@ -77,13 +78,13 @@ function hwFlat(n) {
   return d;
 }
 
-function hwStrip(t) {
+function hwStrip(t, folds) {
   if (!hwPh()) {
     return;
   }
   for (let m of t.materials || []) {
     let p = m.pbrMetallicRoughness || (m.pbrMetallicRoughness = {});
-    delete m.normalTexture;
+    if (!folds) delete m.normalTexture;
     delete m.occlusionTexture;
     if (p.metallicRoughnessTexture) {
       delete p.metallicRoughnessTexture;
@@ -99,7 +100,7 @@ function hwStrip(t) {
 }
 
 async function hwProbe() {
-  if (!hwPh()) {
+  if (!hwPh() || window.__hwRS !== undefined) {
     return;
   }
   try {
@@ -132,6 +133,7 @@ function hwBC(s) {
       return;
     }
     window.__hwLB = s;
+    diary.step(s);
     let L = localStorage,
       a = (L.getItem('hwBC') || ``).split('|').filter(Boolean);
     a.push(s + ' @' + (performance.now() / 1e3).toFixed(1) + 's');
@@ -149,7 +151,7 @@ function hwBoot0() {
     d.id = 'hwtag';
     d.style.cssText =
       'position:absolute;top:max(8px,env(safe-area-inset-top));right:10px;font:11px/1.4 system-ui,-apple-system,sans-serif;color:#a8a8a8;text-align:right;max-width:70vw;pointer-events:none;z-index:2';
-    d.textContent = 'v13b' + (b ? ' · Last start stopped at: ' + l : ``);
+    d.textContent = b ? 'Last start stopped at: ' + l : ``;
     (document.getElementById('loading') || document.body).appendChild(d);
     L.setItem('hwBC', b ? 'prev: ' + l.slice(0, 44) : ``);
     hwBC('boot' + (hwPh() ? ' phone' : ``));
@@ -185,10 +187,11 @@ function hwSafeQ(g, p) {
       hwBC('soft safe');
       return p || (q === 'high' || q === 'ultra' ? 'medium' : q);
     }
-    if (L.getItem('hwBoot')) {
+    // phones: the start after a lost one with the fine picture gets the plain one (hwRich sees to that); only when that one is lost too, the lightest
+    if (B0 && (D || !B0.startsWith('fine'))) {
       L.setItem('hwSafe', '1');
     }
-    L.setItem('hwBoot', `` + Date.now());
+    L.setItem('hwBoot', (!D && L.getItem('hwSafe') !== '1' && hwRich() ? 'fine' : ``) + Date.now());
     addEventListener('pagehide', () => hwLeft(g));
     if (L.getItem('hwSafe') === '1') {
       g.hwSafe = window.__hwSafe = 1;

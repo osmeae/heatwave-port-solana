@@ -121,7 +121,7 @@ export class CityLight {
     const W = this.world, P = W.physics, boxes = [];
     try { P.world.forEachCollider((c) => { const h = P.handles.get(c.handle); if (!h || h.kind !== 'building' || c.shapeType() !== 1) return; const t = c.translation(), e = c.halfExtents(), q = c.rotation(), k = Math.abs(2 * q.w * q.y), s = Math.abs(1 - 2 * q.y * q.y); boxes.push([t.x - e.x * s - e.z * k, t.x + e.x * s + e.z * k, t.z - e.z * s - e.x * k, t.z + e.z * s + e.x * k, t.y + e.y]); }); } catch (x) { console.warn('[game] light: boxes', x); }
     if (!boxes.length) for (const c of W.colliders) if (c.kind === 'building') boxes.push([c.x - c.hx, c.x + c.hx, c.z - c.hz, c.z + c.hz, c.y + c.hy]);
-    const walls = []; for (const o of W.group.children) { const A = o.userData.key === 'facade' && o.geometry.attributes; if (A && A.aFac && A.aFac3) walls.push({ pos: A.position.array, fac: A.aFac.array, fac2: A.aFac2.array, fac3: A.aFac3.array }); }
+    const walls = []; for (const o of W.group.children) { const A = o.userData.key === 'facade' && o.geometry.attributes; if (A && A.position && A.position.count && !A.position.array.length) console.warn('[game] light: the walls are gone already'); if (A && A.aFac && A.aFac3) walls.push({ pos: A.position.array, fac: A.aFac.array, fac2: A.aFac2.array, fac3: A.aFac3.array }); }
     fillBake(this.bake, { city: W.city, P: W.P, lamps: W.props.lamps, walls, boxes, extra: this.extra, districtOf });
   }
 

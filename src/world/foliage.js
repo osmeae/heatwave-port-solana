@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 import { LEAF_SIZE } from './leaf-atlas.js';
 import { LEAF_FAR } from './leaf-far.js';
 import { PLANTS, PALM_H } from './plants.js';
@@ -104,7 +104,7 @@ export class PlantField {
     this.L = { n: 0, c: new Int32Array(nc), near: new Float32Array(nc), far: new Float32Array(nc) }; this.ready = true;
   }
   mesh(geo, n, bit) {
-    const im = new THREE.InstancedMesh(geo, this.mat, Math.max(1, n)); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; im.frustumCulled = false; im.matrixAutoUpdate = false; im.receiveShadow = !hwPh(); im.castShadow = !!bit; im.customDepthMaterial = this.mat.userData.depth; im.layers.mask = bit || 1; im.hwOrd = 2; im.userData.kind = 'plants'; this.root.add(im); return im;
+    const im = new THREE.InstancedMesh(geo, this.mat, Math.max(1, n)); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.visible = false; im.frustumCulled = false; im.matrixAutoUpdate = false; im.receiveShadow = !hwPlain(); im.castShadow = !!bit; im.customDepthMaterial = this.mat.userData.depth; im.layers.mask = bit || 1; im.hwOrd = 2; im.userData.kind = 'plants'; this.root.add(im); return im;
   }
 
   main(v) {

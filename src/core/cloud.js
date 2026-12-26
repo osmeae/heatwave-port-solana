@@ -37,7 +37,7 @@ export class CloudSave {
       const [db, user] = await Promise.all([c.use('db'), c.use('user')]);
       const uid = db && user ? await user.id() : null;
       if (!uid) { this.off(!db ? 'no db' : 'no user'); return; }
-      this.ref = db.doc(`data/users/${uid}/save`); this.bak = db.doc(`data/users/${uid}/backup`);
+      this.ref = db.doc(`data/users/${uid}/save`); this.bak = db.doc(`data/users/${uid}/backup`); this.side = (name) => db.doc(`data/users/${uid}/${name}`);
     } catch (e) {
       const code = e && e.code; this.off('error ' + (code || (e && e.message)));
       if (!ENDED.has(code) && !REFUSED.has(code) && (this.tries = (this.tries || 0) + 1) < 4) { this.dead = this.starting = false; setTimeout(() => this.start(), this.tries * 20000 * this.pace); } // a hiccup at the start: try again quietly, the game goes on meanwhile
@@ -126,6 +126,12 @@ export class CloudSave {
     if (code === 'quota_exceeded') { this.retryAt = this.now() + 900000; this.set('full', code); }
     else if (code === 'resource_exhausted') this.retryAt = this.now() + 90000 + Math.random() * 30000;
     else { this.retryAt = this.now() + this.backoff(); this.set('offline', code); }
+  }
+
+  // a small document beside the save, at most one a minute; nothing depends on it
+  async note(name, data) {
+    if (this.dead || !this.side || !this.known || this.now() - (this.noted || -1e9) < 60000) return false; this.noted = this.now();
+    try { await this.side(name).set({ t: this.now(), ...data }); return true; } catch { return false; }
   }
 
   // ---------------- games kept in reserve ----------------

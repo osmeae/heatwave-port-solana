@@ -2,15 +2,15 @@
 // What a spot is made of comes with the vertices (carbuild.js MAT), what differs from car to car (colour, dirt, which lamps are on) with
 // the instance, so a whole street of cars needs two shaders and a handful of draw calls.
 import * as THREE from 'three';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPh, hwPlain } from '../core/vendor-hooks.js';
 import { makeAtlas } from './caratlas.js';
 
 let atlas = null, tex = null;
-export function carAtlas() { return (atlas ||= makeAtlas(typeof document === 'undefined' || !document.createElement ? null : (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, hwPh() ? 0.5 : 1)); }
+export function carAtlas() { return (atlas ||= makeAtlas(typeof document === 'undefined' || !document.createElement ? null : (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, hwPlain() ? 0.5 : 1)); }
 function textures() {
   if (tex) return tex; const A = carAtlas(), L = A.lines, flip = new Uint8Array(L.data.length), row = L.width * 4; for (let y = 0; y < L.height; y++) flip.set(L.data.subarray(y * row, y * row + row), (L.height - 1 - y) * row);
   const lines = new THREE.DataTexture(flip, L.width, L.height); lines.minFilter = lines.magFilter = THREE.LinearFilter; lines.needsUpdate = true; lines.name = 'car lines';
-  const pic = (cv, srgb) => { const t = cv ? new THREE.CanvasTexture(cv) : new THREE.DataTexture(new Uint8Array([90, 90, 90, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = hwPh() ? 2 : 8; t.needsUpdate = true; t.name = 'car pictures'; t.userData.hwS = 1; return t; };
+  const pic = (cv, srgb) => { const t = cv ? new THREE.CanvasTexture(cv) : new THREE.DataTexture(new Uint8Array([90, 90, 90, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = hwPlain() ? 2 : hwPh() ? 4 : 8; t.needsUpdate = true; t.name = 'car pictures'; t.userData.hwS = t.userData.hwOwn = 1; return t; };
   return (tex = { lines: { value: lines }, color: { value: pic(A.color, true) }, light: { value: pic(A.light, false) }, plate: { value: A.plateStep } });
 }
 // the street around the camera as a small cube picture (carmirror.js); x = how much of it to use, y = brightness correction

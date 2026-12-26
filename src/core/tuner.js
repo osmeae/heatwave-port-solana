@@ -10,7 +10,7 @@
 // pictures really come late for more than a second, never because a card merely looks busy. TASTE holds the numbers of that rule.
 // The rhythm (`div`: draw every n-th picture of the screen) is slowed down only when the cheapest picture is still too much: a steady 30 is better
 // than a wobbling 40, and 72 on a 144 Hz screen better than something between 80 and 140.
-import { LIGHT_TOP, QUALITY, cpuCost, effectsLoss, gpuCost, knobsOf, ladder, loss, merge, nameOf, preset } from './quality.js';
+import { cpuCost, effectsLoss, gpuCost, knobsOf, ladder, loss, merge, nameOf, preset, topOf } from './quality.js';
 
 const RATES = [30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 165, 180, 200, 240, 360], WAIT = 18, LONGEST = 600; // seconds before a failed step is tried again
 // late: share of late pictures that one notices · start / again: share of the time of a picture that the first start and later ones may fill · keep: what a step down leaves filled · fill: how far a step up may go
@@ -30,7 +30,7 @@ export class Tuner {
 
   // ---------- where we are ----------
   build() {
-    const { env, mode } = this, auto = mode === 'auto', best = auto ? (env.lean ? (env.phone ? preset('ultra', env.phone) : { ...preset('low'), ...LIGHT_TOP }) : QUALITY.ultra) : preset(mode, env.phone), top = knobsOf(best), free = auto ? null : ['pr', 'out', 'shadowRate']; // a quality the player chose stays: only the size of the picture and the rhythm of far shadows follow
+    const { env, mode } = this, auto = mode === 'auto', best = auto ? topOf(env) : preset(mode, env.phone), top = knobsOf(best), free = auto ? null : ['pr', 'out', 'shadowRate']; // a quality the player chose stays: only the size of the picture and the rhythm of far shadows follow
     this.G = ladder(top, env, 'gpu', free); this.C = ladder(top, env, 'cpu', free); this.fine = 0; for (let i = 0; i < this.G.length && loss(this.G[i], env) < loss(this.G[0], env) + 1.3; i++) this.fine = i; this.gi = Math.min(this.gi || 0, this.G.length - 1); this.ci = Math.min(this.ci || 0, this.C.length - 1);
   }
   rhythm() { let b = 1; while (1000 / (this.period * (b + 1)) >= 54) b++; this.base = b; this.slowest = Math.max(1, Math.floor(36 / this.period)); this.crawl = Math.max(1, Math.floor(52 / this.period)); this.div = Math.min(this.div, this.crawl); }

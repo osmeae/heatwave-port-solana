@@ -8,7 +8,7 @@ Common: --dist DIR  --size 640x360  --touch  --timeout SEC
 """
 import argparse, asyncio, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import Slot, serve, HELPERS, wrap
+from kit import IPHONE, Slot, serve, HELPERS, wrap
 from playwright.async_api import async_playwright
 
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--js-flags=--max-old-space-size=3000', '--enable-precise-memory-info']
@@ -125,6 +125,7 @@ HIDDEN = """let hid = true; Object.defineProperty(document, 'hidden', { get: () 
   const raf = window.requestAnimationFrame.bind(window), st = window.setTimeout.bind(window), wait = []; window.requestAnimationFrame = (f) => (hid ? (wait.push(f), 1e6 + wait.length) : raf(f)); window.setTimeout = (f, ms, ...a) => st(f, hid ? Math.max(1000, ms || 0) : ms, ...a);
   window.__show = () => { hid = false; document.dispatchEvent(new Event('visibilitychange')); for (const f of wait.splice(0)) raf(f); };"""
 LOSE = """const go = setInterval(() => { const c = document.getElementById('gl'), s = document.getElementById('lstat'); if (sessionStorage.lost || !c || !s || !/Parking|Filling|Preparing/.test(s.textContent)) return; const g = c.getContext('webgl2'); if (!g) return; sessionStorage.lost = 1; clearInterval(go); g.getExtension('WEBGL_lose_context').loseContext(); }, 20);"""
+def once(marks): return "if (!sessionStorage.n) { sessionStorage.n = 1; const L = localStorage; " + '; '.join('L.' + m.strip() for m in re.split(r", (?=hw)", marks)) + '; }'
 CASES = {
   'normal': dict(note='nothing wrong', check=lambda r: r['ready'] and not r['help']),
   'missing files': dict(route=[('asphalt_01_diff', 404), ('fire_hydrant', 404), ('Sports_Male_01', 404), ('waternormals', 404)], check=lambda r: r['ready']),
@@ -147,13 +148,21 @@ CASES = {
   'hidden tab': dict(init=HIDDEN, limit=200, check=lambda r: r['ready']),
   'phone': dict(touch=True, size='390x844', check=lambda r: r['ready'] and r['quality'] == 'low'),
   'phone, storage blocked': dict(touch=True, size='844x390', init=STORE_OFF, check=lambda r: r['ready']),
+  # iPhones and the like: the fine picture first; after a start that was lost the plain one, and the lightest only when that is lost too
+  'iphone': dict(phone=True, check=lambda r: r['ready'] and r['rich'] and not r['safe'] and r['quality'] == 'high'),
+  'iphone, first start lost': dict(phone=True, init=once("hwGen='3', hwBoot='fine1', hwRich='open:0'"), check=lambda r: r['ready'] and not r['rich'] and not r['safe'] and r['quality'] == 'low'),
+  'iphone, closed while playing': dict(phone=True, init=once("hwGen='3', hwRich='open:0'"), check=lambda r: r['ready'] and not r['rich'] and not r['safe']),
+  'iphone, second start lost as well': dict(phone=True, init=once("hwGen='3', hwBoot='1', hwRich='no:1:' + Date.now()"), check=lambda r: r['ready'] and r['safe'] and not r['rich'] and 'did not finish' in r['note']),
+  'iphone, marks of an older version': dict(phone=True, init=once("hwSafe='1', hwRich='no:3:' + Date.now(), hwBoot='1'"), check=lambda r: r['ready'] and r['rich'] and not r['safe']),
+  'iphone, shader refused': dict(phone=True, limit=200, reloads2=True, init="const G = WebGL2RenderingContext.prototype.getProgramParameter; let n = 0; WebGL2RenderingContext.prototype.getProgramParameter = function (p, k) { if (k === 35714 && ++n === 7) return false; return G.call(this, p, k); };", check=lambda r: r['ready'] and not r['rich'] and not r['safe']),
+  'iphone, picture stays black': dict(phone=True, limit=200, init="const R = WebGL2RenderingContext.prototype.readPixels; WebGL2RenderingContext.prototype.readPixels = function (x, y, w, h, f, t, d) { const r = R.apply(this, arguments); if (d && d.length === 4) d.fill(0); return r; }; if (window === top) sessionStorage.k = 1 + (+sessionStorage.k || 0);", reloads2=True, check=lambda r: r['ready'] and not r['rich'] and r['starts'] == 2),
 }
 LOOK = """() => { const t = (id) => (document.getElementById(id) || {}).textContent || '', h = document.getElementById('lhelp'), on = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && !h.hidden; }, g = window.__game; return { ready: !!window.__ready, err: window.__err || '', text: t('lstat'), msg: t('lmsg'), note: t('lnote'), help: !!h && !h.hidden, again: on('lagain'), light: on('llight'), texts: window.__T || [],
-  quality: g && g.engine.qualityName, safe: !!window.__hwSafe, soft: !!(g && g.hwSoft), me: g && g.startAs, wasm: window.__wasmWay || '', failed: g && g.assets ? [...g.assets.failed] : [] } }"""
+  quality: g && g.engine.qualityName, safe: !!window.__hwSafe, rich: !!window.__hwRich, starts: +(() => { try { return sessionStorage.k; } catch { return 0; } })() || 0, soft: !!(g && g.hwSoft), me: g && g.startAs, wasm: window.__wasmWay || '', failed: g && g.assets ? [...g.assets.failed] : [] } }"""
 
 async def case(b, port, name, c, a):
-    touch = bool(c.get('touch')); W, H = [int(x) for x in c.get('size', a.size).split('x')]; q = c.get('q', '' if touch else 'low'); errs = []; texts = []; r = None; step = 0; end = c.get('limit', 90); off = c.get('offline')
-    cx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=touch, is_mobile=touch); pg = await cx.new_page(); pg.set_default_timeout(90000)
+    touch = bool(c.get('touch') or c.get('phone')); W, H = [int(x) for x in c.get('size', '844x390' if c.get('phone') else a.size).split('x')]; q = c.get('q', '' if touch else 'low'); errs = []; texts = []; r = None; step = 0; end = c.get('limit', 90); off = c.get('offline')
+    cx = await b.new_context(viewport={'width': W, 'height': H}, has_touch=touch, is_mobile=touch, **({'user_agent': IPHONE, 'device_scale_factor': 1} if c.get('phone') else {})); pg = await cx.new_page(); pg.set_default_timeout(90000)
     pg.on('pageerror', lambda e: errs.append('[pageerror] ' + str(e)[:200])); pg.on('console', lambda m: m.type == 'error' and 'Failed to load resource' not in m.text and errs.append('[error] ' + m.text[:200]))
     await pg.add_init_script("window.__T = []; new MutationObserver(() => { const s = document.getElementById('lstat'); if (s && s.textContent !== window.__T.at(-1)) window.__T.push(s.textContent); }).observe(document, { subtree: true, childList: true, characterData: true });")
     if c.get('init'): await pg.add_init_script('(() => {' + c['init'] + '})();')
@@ -177,9 +186,9 @@ async def case(b, port, name, c, a):
         try: r = await asyncio.wait_for(pg.evaluate(LOOK), 60)
         except Exception: await asyncio.sleep(0.3); continue
         texts += [t for t in r['texts'] if t not in texts]
-        if (r['ready'] and not (c.get('reloads') and not r['safe'])) or ((c.get('message') or c.get('peek')) and r['help']): break
+        if (r['ready'] and not (c.get('reloads') and not r['safe']) and not (c.get('reloads2') and r['rich'])) or ((c.get('message') or c.get('peek')) and r['help']): break
         await asyncio.sleep(0.25)
-    took = time.time() - t0; r = r or dict(ready=False, text='(no answer)', texts=[], help=False, msg='', note='', again=False, light=False, wasm='', me=None, safe=False, soft=False, quality=None, failed=[])
+    took = time.time() - t0; r = r or dict(ready=False, text='(no answer)', texts=[], help=False, msg='', note='', again=False, light=False, wasm='', me=None, safe=False, rich=False, starts=0, soft=False, quality=None, failed=[])
     if name == 'hidden tab' and r['ready']: await pg.evaluate("() => window.__show()")
     if r['ready']:  # really playable? start it and see whether frames go by
         try: r['played'] = await pg.evaluate("async () => { const g = window.__game, I = g.engine.renderer.info, f = I.render.frame; g.start(); await new Promise((r) => setTimeout(r, 4000)); return [I.render.frame - f, g.state, g.peds.list.length, g.traffic.cars.length]; }")
@@ -188,7 +197,7 @@ async def case(b, port, name, c, a):
     print(f"{'PASS' if ok else 'FAIL'}  {name:28} {took:5.1f}s  " + (f"playable: {r['played'][0]} draws passes in 4 s, {r['played'][2]} people, {r['played'][3]} cars, {r['quality']}{' safe' if r['safe'] else ''}" if r['ready'] else f'"{r["text"]}" / "{r["msg"]}"') + (f' | note "{r["note"]}"' if r['note'] else '') + (f" | did without: {', '.join(r['failed'][:5])}" if r.get('failed') else ''), flush=True)
     bad = [e for e in dict.fromkeys(errs) if 'context lost' not in e.lower() and not c.get('message')]
     if bad: print('      ' + '\n      '.join(bad[:4]), flush=True)
-    if not ok: print('      texts: ' + ' > '.join(texts[-8:]), '|', r.get('err', '')[:200], flush=True)
+    if not ok: print('      starts', r.get('starts'), 'fine', r.get('rich')); print('      texts: ' + ' > '.join(texts[-8:]), '|', r.get('err', '')[:200], flush=True)
     await cx.close(); return ok
 
 async def cases(a):

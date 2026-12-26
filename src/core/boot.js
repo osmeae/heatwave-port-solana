@@ -1,6 +1,7 @@
 // Start-up helpers: small slices with pauses (so the page always answers), named steps with time limits, and the numbers
 // behind the progress bar. The loading screen itself lives in index.html and works even when this file never arrives.
 import { hwBC } from './device.js';
+import { hwLean } from './vendor-hooks.js';
 
 const SLICE = 20; // ms of work in one go before the browser gets a turn
 const screen = () => window.__load || { bar() {}, say() {}, note() {}, stop() {}, done() {} };
@@ -12,6 +13,19 @@ export function pause() { return new Promise((r) => { queue.push(r); if (queue.l
 // call often inside long loops: `await tick()` pauses only when the current slice is used up
 export function tick(ms = SLICE) { return performance.now() - began > ms ? pause() : undefined; }
 export const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Safari lets rubbish pile up until it is as big as everything in use together, and on a phone that is where the page gets closed. There is no way to ask for a
+// tidy-up, but a window that goes away makes the browser do one soon after (about twenty times as long as the last one took), in the next free moment.
+// `tidySoon` only asks and goes on: for loops that pause now and then. `tidyUp` also waits: something that has been around for a while and that nobody holds
+// any more (`old`) is only thrown away by a complete tidy-up. (Looking at it through a WeakRef while waiting would keep it alive; a registry only reports.)
+let old = { a: 1 }, turn = 0, gone = null, asked = -1e9; const registry = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry((k) => { if (gone && k === turn - 1) gone(); }) : null; if (registry) registry.register(old, 0);
+const piles = () => hwLean() && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent);
+function windows(n) { asked = performance.now(); try { for (let i = 0; i < n; i++) { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.append(f); try { void f.contentWindow.length; } catch { /* closed off */ } f.remove(); } return true; } catch { return false; } }
+export function tidySoon(every = 300) { if (performance.now() - asked > every && piles()) windows(8); }
+export async function tidyUp(ms = 900) {
+  if (!piles()) return; const t0 = performance.now(), done = new Promise((r) => { gone = r; }); old = { a: 1 }; turn++; if (registry) registry.register(old, turn);
+  if (!windows(8)) return; await Promise.race([done, nap(registry ? ms : 450)]); gone = null; (window.__tidy ||= []).push(Math.round(performance.now() - t0));
+}
 
 // waits for a promise, but never longer than ms
 export function limit(promise, ms, what = 'step') {

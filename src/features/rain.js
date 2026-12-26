@@ -3,13 +3,13 @@
 // The wet look itself is part of the shared shader (WET in world/citylight.js); here is only the weather. HWX.rain.now(seconds) starts one.
 import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 import { TOP_MAX } from '../world/citylight-bake.js';
 
 const FIRST = 260, GAP = [420, 1100], LAST = [70, 120]; // seconds of play: until the first shower, between showers, how long one lasts
 const R = (HWX.rain = { level: 0, wet: 0, left: 0, wait: FIRST, t: 0, now(sec = 90) { R.left = sec; }, stop() { R.left = 0; R.wait = GAP[0]; } });
 let drops = null, sound = null;
-const off = (g) => g.engine.qualityName === 'low' || hwPh(), rnd = (a) => a[0] + Math.random() * (a[1] - a[0]);
+const off = (g) => g.engine.qualityName === 'low' || hwPlain(), rnd = (a) => a[0] + Math.random() * (a[1] - a[0]);
 
 function build(g) {
   const N = g.engine.qualityName === 'medium' ? 1300 : 2200, p = new Float32Array(N * 6), e = new Float32Array(N * 2);

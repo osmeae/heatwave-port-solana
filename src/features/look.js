@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 import { HWX } from '../core/hooks.js';
 import { membership, GROUPS } from '../world/physics.js';
 import { rng } from '../core/utils.js';
@@ -38,7 +38,7 @@ import { districtOf } from '../world/citygen.js';
     QT = THREE.Quaternion;
   const PH = () => {
     try {
-      return hwPh();
+      return hwPlain();
     } catch (e) {
       return false;
     }

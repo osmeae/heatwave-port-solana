@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 
 // ---------------- facade shader ----------------
 // Every wall, shop window, fascia and shutter of the city is a plain rectangle with this one material; the shader draws the rest:
@@ -203,7 +203,7 @@ const tag = (low) => 'facade-v2' + (low ? '-low' : '');
 
 export function makeFacadeMaterial(tex, world) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }); m.name = 'facade';
-  const low = () => world.engine.qualityName === 'low' || hwPh();
+  const low = () => world.engine.qualityName === 'low' || hwPlain();
   const U = { uWallD: { value: tex.wallD }, uWallN: { value: tex.wallN }, uRooms: { value: tex.rooms }, uGrime: { value: tex.grime }, uNight: world.uniforms.uNight, uDay: world.uniforms.uDay, uHour: world.uniforms.uHour };
   m.userData.hooks = [(sh) => {
     Object.assign(sh.uniforms, U);

@@ -9,6 +9,7 @@ import { PAINT_UV, ROAD_ATTR, groundRect } from '../../world/ground.js';
 export const Y = 0.05, PY = Y + 0.016, TAU = Math.PI * 2;
 export const WH = [0.88, 0.88, 0.86], YE = [0.95, 0.74, 0.12], RD = [0.78, 0.13, 0.1], BK = [0.07, 0.07, 0.075];
 const SG = membership(GROUPS.STATIC, 65535);
+const UV8 = [0, 0, 0, 0, 0, 0, 0, 0], PA = [0, 0, 0], PB = [0, 0, 0], PC = [0, 0, 0], PD = [0, 0, 0]; // corners on their way into the builder: used again and again, a shape has thousands of them
 export const dice = (e) => { let s = e | 0; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
 
 // one picture for all signs; every sign gets its own corner of it
@@ -17,7 +18,7 @@ export class Sheet {
   add(name, w, h, draw) { if (this.x + w > this.w) { this.x = 0; this.y += this.row + 4; this.row = 0; } const x = this.x, y = this.y, q = this.q; this.x += w + 4; this.row = Math.max(this.row, h); q.save(); q.beginPath(); q.rect(x, y, w, h); q.clip(); q.translate(x, y); draw(q, w, h); q.restore(); if (y + h > this.h) console.warn('[west] the sign sheet is full:', name); return (this.cells[name] = [x / this.w, 1 - (y + h) / this.h, (x + w) / this.w, 1 - y / this.h]); }
   // a line of text on a coloured plate
   text(name, t, w, h, { bg = '#14202f', fg = '#fff', size = h * 0.62, font = '800', face = 'Inter, Arial, sans-serif', skew = 0, rim } = {}) { return this.add(name, w, h, (q) => { if (bg) { q.fillStyle = bg; q.fillRect(0, 0, w, h); } if (rim) { q.strokeStyle = rim; q.lineWidth = h * 0.05; q.strokeRect(h * 0.06, h * 0.06, w - h * 0.12, h - h * 0.12); } q.fillStyle = fg; q.font = `${font} ${size}px ${face}`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.translate(w / 2, h / 2 + size * 0.05); if (skew) q.transform(1, 0, -skew, 1, 0, 0); q.fillText(t, 0, 0, w * 0.94); }); }
-  texture() { const t = new THREE.CanvasTexture(this.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+  texture() { const t = new THREE.CanvasTexture(this.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.userData.hwS = t.userData.hwOwn = 1; return t; }
 }
 
 // materials: those of the town, and a few of our own that change with the hour
@@ -48,21 +49,21 @@ export class Kit {
   obox(k, x, y, z, w, h, d, yaw, c) { this.at(x, z, k).obox(x, y, z, w / 2, h / 2, d / 2, yaw, c); }
   // four corners, facing `out`
   quad(k, a, b, c, d, out, col, uv) {
-    let n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])];
-    if (out && n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0) { const t = b; b = d; d = t; if (uv) uv = [uv[0], uv[1], uv[6], uv[7], uv[4], uv[5], uv[2], uv[3]]; }
-    const ay = Math.abs(n[1]) > Math.max(Math.abs(n[0]), Math.abs(n[2])), ax = Math.abs(n[0]) > Math.abs(n[2]), u = (p) => (ay ? [p[0], -p[2]] : ax ? [p[2], p[1]] : [p[0], p[1]]);
-    this.at((a[0] + c[0]) / 2, (a[2] + c[2]) / 2, k).quad(a, b, c, d, uv || (k === 'paint' ? PAINT_UV : [...u(a), ...u(b), ...u(c), ...u(d)]), col);
+    const nx = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), ny = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), nz = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+    if (out && nx * out[0] + ny * out[1] + nz * out[2] < 0) { const t = b; b = d; d = t; if (uv) uv = [uv[0], uv[1], uv[6], uv[7], uv[4], uv[5], uv[2], uv[3]]; }
+    if (!uv && k === 'paint') uv = PAINT_UV; if (!uv) { uv = UV8; const ay = Math.abs(ny) > Math.max(Math.abs(nx), Math.abs(nz)), ax = !ay && Math.abs(nx) > Math.abs(nz), i = ax ? 2 : 0, j = ay ? 2 : 1, s = ay ? -1 : 1; uv[0] = a[i]; uv[1] = s * a[j]; uv[2] = b[i]; uv[3] = s * b[j]; uv[4] = c[i]; uv[5] = s * c[j]; uv[6] = d[i]; uv[7] = s * d[j]; }
+    this.at((a[0] + c[0]) / 2, (a[2] + c[2]) / 2, k).quad(a, b, c, d, uv, col);
   }
   prism(k, x, z, r, y0, y1, n, c, cap = true, r1 = r, rot = 0) {
-    const b = this.at(x, z, k), P = (a, q, y) => [x + Math.cos(a) * q, y, z + Math.sin(a) * q]; for (let i = 0; i < n; i++) { const a0 = rot + (i / n) * TAU, a1 = rot + ((i + 1) / n) * TAU; b.quad(P(a1, r, y0), P(a0, r, y0), P(a0, r1, y1), P(a1, r1, y1), [i * r, y0, (i + 1) * r, y0, (i + 1) * r, y1, i * r, y1], c); }
-    if (cap) { const o = b.vc; b.vert(x, y1, z, 0, 1, 0, x, -z, c); for (let i = 0; i <= n; i++) { const p = P(rot + (i / n) * TAU, r1, y1); b.vert(p[0], y1, p[2], 0, 1, 0, p[0], -p[2], c); } for (let i = 0; i < n; i++) b.tri(o, o + i + 2, o + i + 1); }
+    const b = this.at(x, z, k), P = (p, a, q, y) => { p[0] = x + Math.cos(a) * q; p[1] = y; p[2] = z + Math.sin(a) * q; return p; }; for (let i = 0; i < n; i++) { const a0 = rot + (i / n) * TAU, a1 = rot + ((i + 1) / n) * TAU, u = UV8; u[0] = u[6] = i * r; u[1] = u[3] = y0; u[2] = u[4] = (i + 1) * r; u[5] = u[7] = y1; b.quad(P(PA, a1, r, y0), P(PB, a0, r, y0), P(PC, a0, r1, y1), P(PD, a1, r1, y1), u, c); }
+    if (cap) { const o = b.vc; b.vert(x, y1, z, 0, 1, 0, x, -z, c); for (let i = 0; i <= n; i++) { const p = P(PA, rot + (i / n) * TAU, r1, y1); b.vert(p[0], y1, p[2], 0, 1, 0, p[0], -p[2], c); } for (let i = 0; i < n; i++) b.tri(o, o + i + 2, o + i + 1); }
   }
   cone(k, x, z, r, y0, y1, n, c) { this.prism(k, x, z, r, y0, y1, n, c, false, 0.02); }
   // a pipe along points; round enough with 6 sides
   pipe(k, pts, r, n = 6, c, closed = false) {
     const T = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(), B = new THREE.Vector3(), L = pts.length, R = []; let v = 0;
-    for (let i = 0; i < L; i++) { const a = pts[closed ? (i + L - 1) % L : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % L : Math.min(L - 1, i + 1)], p = pts[i]; T.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); if (Math.abs(T.y) > 0.97) up.set(1, 0, 0); else up.set(0, 1, 0); A.crossVectors(T, up).normalize(); B.crossVectors(A, T); const q = []; for (let j = 0; j <= n; j++) { const w = (j / n) * TAU, cs = Math.cos(w), sn = Math.sin(w); q.push([p[0] + (A.x * cs + B.x * sn) * r, p[1] + (A.y * cs + B.y * sn) * r, p[2] + (A.z * cs + B.z * sn) * r]); } R.push(q); }
-    for (let i = 0; i < (closed ? L : L - 1); i++) { const a = R[i], b = R[(i + 1) % L], p = pts[i], g = this.at(p[0], p[2], k), l = Math.hypot(...pts[(i + 1) % L].map((x, q) => x - p[q])); for (let j = 0; j < n; j++) { const M = [(a[j][0] + a[j + 1][0]) / 2 - p[0], (a[j][1] + a[j + 1][1]) / 2 - p[1], (a[j][2] + a[j + 1][2]) / 2 - p[2]], s = [a[j], a[j + 1], b[j + 1], b[j]], e1 = s[1].map((x, q) => x - s[0][q]), e2 = s[3].map((x, q) => x - s[0][q]), d = (e1[1] * e2[2] - e1[2] * e2[1]) * M[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * M[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * M[2]; if (d < 0) g.quad(s[1], s[0], s[3], s[2], [0, v, 1, v, 1, v + l, 0, v + l], c); else g.quad(s[0], s[1], s[2], s[3], [0, v, 1, v, 1, v + l, 0, v + l], c); } v += l; }
+    for (let i = 0; i < L; i++) { const a = pts[closed ? (i + L - 1) % L : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % L : Math.min(L - 1, i + 1)], p = pts[i]; T.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); if (Math.abs(T.y) > 0.97) up.set(1, 0, 0); else up.set(0, 1, 0); A.crossVectors(T, up).normalize(); B.crossVectors(A, T); const q = new Float64Array(n * 3 + 3); for (let j = 0; j <= n; j++) { const w = (j / n) * TAU, cs = Math.cos(w), sn = Math.sin(w); q[j * 3] = p[0] + (A.x * cs + B.x * sn) * r; q[j * 3 + 1] = p[1] + (A.y * cs + B.y * sn) * r; q[j * 3 + 2] = p[2] + (A.z * cs + B.z * sn) * r; } R.push(q); }
+    for (let i = 0; i < (closed ? L : L - 1); i++) { const a = R[i], b = R[(i + 1) % L], p = pts[i], e = pts[(i + 1) % L], g = this.at(p[0], p[2], k), l = Math.hypot(e[0] - p[0], e[1] - p[1], e[2] - p[2]), u = UV8; u[0] = u[6] = 0; u[2] = u[4] = 1; u[1] = u[3] = v; u[5] = u[7] = v + l; for (let j = 0; j < n; j++) { const q = j * 3; for (let m = 0; m < 3; m++) { PA[m] = a[q + m]; PB[m] = a[q + 3 + m]; PC[m] = b[q + 3 + m]; PD[m] = b[q + m]; } const x1 = PB[0] - PA[0], y1 = PB[1] - PA[1], z1 = PB[2] - PA[2], x2 = PD[0] - PA[0], y2 = PD[1] - PA[1], z2 = PD[2] - PA[2], d = (y1 * z2 - z1 * y2) * ((PA[0] + PB[0]) / 2 - p[0]) + (z1 * x2 - x1 * z2) * ((PA[1] + PB[1]) / 2 - p[1]) + (x1 * y2 - y1 * x2) * ((PA[2] + PB[2]) / 2 - p[2]); if (d < 0) g.quad(PB, PA, PD, PC, u, c); else g.quad(PA, PB, PC, PD, u, c); } v += l; }
   }
   // flat area with holes, seen from above
   area(k, shape, holes = [], y = Y, c) {

@@ -1,6 +1,6 @@
 // Handing the picture to the graphics card in small pieces: vertex data, textures and shader programs. Done in one go this is the longest
 // freeze of the whole start, because the browser stands still until the driver has swallowed everything.
-import { pause, nap } from './boot.js';
+import { pause, nap, tidySoon } from './boot.js';
 
 // the next drawn frame; hidden tabs draw none, so a timer helps out
 export const nextFrame = () => new Promise((r) => { let t = 0; const id = requestAnimationFrame(() => { clearTimeout(t); r(); }); t = setTimeout(() => { cancelAnimationFrame(id); r(); }, 120); });
@@ -28,9 +28,9 @@ export async function uploadTextures(renderer, textures, { mb = 24, on, stop, ge
   const list = [...textures].filter((t) => { const p = renderer.properties.get(t); return p.__version !== t.version && !(t.source && t.source.hwR); }); let sum = 0, k = 0, last = null;
   list.sort((a, b) => (a.source.id || 0) - (b.source.id || 0));
   for (const t of list) {
-    if (stop && stop()) return; try { renderer.initTexture(t); } catch (x) { console.warn('[game] texture upload', x); } k++;
+    if (stop && stop()) return; try { renderer.initTexture(t); } catch (x) { console.warn('[game] texture upload', x); } k++; if (renderer.hwTight) await renderer.hwTight(t); // phones pack it at once
     if (t.source !== last) sum += bytesOf(t); last = t.source;
-    if (sum > mb * 1e6) { sum = 0; if (on) on(k, list.length); await caughtUp(renderer); if (gentle) await nextFrame(); }
+    if (sum > mb * 1e6) { sum = 0; if (on) on(k, list.length); await caughtUp(renderer); if (gentle) await nextFrame(); else tidySoon(); }
   }
   if (on) on(1, 1);
 }
@@ -43,9 +43,10 @@ export async function uploadMeshes(renderer, meshes, { mb = 12, on } = {}) {
     // An index buffer is part of whichever vertex array is bound right now. Without letting go of the last drawn mesh first, that mesh would
     // keep this index buffer for good (it turned the sky light black: the last thing drawn was the box that computes it).
     if (!free) { renderer.resetState(); free = true; }
+    if (!done.has(g)) { for (const a in g.attributes) sum += (g.attributes[a].array || []).byteLength || 0; if (g.index) sum += g.index.array.byteLength; }
     try { renderer.hwObjects.update(o); if (g.index && !done.has(g)) renderer.hwAttributes.update(g.index, gl.ELEMENT_ARRAY_BUFFER); } catch (x) { console.warn('[game] mesh upload', x); }
-    if (!done.has(g)) { done.add(g); for (const a in g.attributes) sum += (g.attributes[a].array || []).byteLength || 0; if (g.index) sum += g.index.array.byteLength; }
+    done.add(g);
     if (o.isInstancedMesh) sum += o.instanceMatrix.array.byteLength;
-    if (sum > mb * 1e6) { sum = 0; if (on) on(k, meshes.length); await caughtUp(renderer); free = false; }
+    if (sum > mb * 1e6) { sum = 0; if (on) on(k, meshes.length); await caughtUp(renderer); free = false; tidySoon(); }
   }
 }

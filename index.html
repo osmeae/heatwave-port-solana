@@ -32,6 +32,8 @@
   const $ = (id) => document.getElementById(id), now = () => performance.now(), SLOW = 40000;
   const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  // phones: what an older version noted about broken starts says nothing about this one, which needs far less memory
+  try { if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent))) if (get('hwGen') !== '3') { for (const k of ['hwBoot', 'hwSafe', 'hwRich', 'hwTune', 'hwBC']) localStorage.removeItem(k); put('hwGen', '3'); } } catch {}
   // the lighter start is remembered in storage; when storage is blocked, in the window's name (it survives a reload)
   const tag = String(window.name || ''), lighter = get('hwSafe') === '1' || /heatwave-lighter/.test(tag);
   let full = 0, text = '', stopped = false, ready = false, awake = 0, last = now(), moved = 0, asked = false, resets = +(/resets(\d+)/.exec(tag) || [0, 0])[1];
@@ -45,7 +47,7 @@
     // the start cannot go on: say why in plain words and offer what may help
     stop(title, msg, { again = true, light = true } = {}) { if (ready) return; stopped = true; const e = $('lstat'); if (e) { e.textContent = title; help(msg, again, light); } },
     done() { ready = true; window.name = tag.replace(/heatwave-\S*/g, '').trim(); },
-    restart(light) { if (light) { put('hwSafe', '1'); } window.name = 'heatwave-' + (light ? 'lighter ' : '') + 'resets' + resets; location.reload(); },
+    restart(light, kind) { if (light) { put('hwSafe', '1'); } window.name = 'heatwave-' + (light ? 'lighter ' : '') + 'resets' + resets + (kind ? ' heatwave-' + kind : ''); location.reload(); },
     // the graphics driver gave up while loading: start again by itself with less, at most twice, then ask
     driverReset() {
       if (ready) return; if (resets >= 2) return L.stop('The graphics driver keeps stopping', 'Close other tabs and programs that use 3D graphics, restart the browser, then try again.', { light: true });
@@ -61,11 +63,11 @@
   }, 500);
   addEventListener('error', (e) => { if (!ready && e.message && /SyntaxError/.test(e.message)) L.stop('This browser is too old for the game', 'Update it, or open the game in a current Chrome, Edge, Firefox or Safari.', { light: false }); });
   // downloads that every start needs begin right here, while the game code is still on its way
-  const E = window.__hwEarly = {}, F = /*early*/{ all: [], full: [], men: {}, ids: {} }/*early*/;
+  const E = window.__hwEarly = {}, F = /*early*/{ all: [], lean: [], full: [], men: {}, ids: {} }/*early*/;
   let lean = lighter; try { lean = lean || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || matchMedia('(pointer: coarse)').matches; } catch {}
   let who; try { who = JSON.parse(get('heatwave2')).settings.avatar; } catch {}
   for (const k of ['heatwave3.a', 'heatwave3.b']) { const m = /"look":"(\w+)"/.exec(get(k) || ''); if (m) who = m[1]; } // the save says who is played
-  for (const p of [...F.all, ...(lean ? [] : F.full), F.men[who] || F.men.first]) if (p) { const c = new AbortController(), r = fetch('./assets/' + p + (F.ids[p] || ''), { signal: c.signal, priority: 'low' }); r.catch(() => {}); E[p] = { c, r }; }
+  for (const p of [...F.all, ...(lean ? F.lean : F.full), F.men[who] || F.men.first]) if (p) { const c = new AbortController(), r = fetch('./assets/' + p + (F.ids[p] || ''), { signal: c.signal, priority: 'low' }); r.catch(() => {}); E[p] = { c, r }; }
 })();
 </script>
 <script type="module" src="./src/main.js"></script>

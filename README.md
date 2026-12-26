@@ -22,6 +22,7 @@ Drive through an art deco beach town, steal a police car, race a grand prix, fly
 | Android (Chrome) | *Get the app*, then *Install* |
 | iPhone and iPad (Safari) | Share, then *Add to Home Screen* |
 
+- **On a phone:** hold it sideways. Newer phones get the fine picture, older ones a lighter one; the game decides by itself and takes the lighter one after a start that went wrong.
 - **Without internet:** on a computer the game saves itself for offline play while you are on the page (about 41 MB). On a phone, open *Get the app* once. When it says *Ready*, you can play without internet. Updates come by themselves the next time you are online.
 
 ## Controls

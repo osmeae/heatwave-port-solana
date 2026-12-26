@@ -1,6 +1,6 @@
 // Turns the car meshes of carbuild.js into graphics-card buffers: every kind of car is built once in three levels of detail and shared by all cars.
 import * as THREE from 'three';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain, drop } from '../core/vendor-hooks.js';
 import { buildCar, buildWheel, buildSteering, RIMS, WHEEL } from './carbuild.js';
 import { DESIGNS, TYPES } from './cardesign.js';
 import { carAtlas } from './carpaint.js';
@@ -12,12 +12,14 @@ export function geometryOf(K) { // Skin -> BufferGeometry, group 0 solid, group 
   g.setAttribute('position', new THREE.BufferAttribute(K.P.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2, true)); g.setAttribute('cCol', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('cMat', new THREE.BufferAttribute(M, 4, true));
   const I = new Uint16Array(K.I.length + K.G.length); I.set(K.I); I.set(K.G, K.I.length); g.setIndex(new THREE.BufferAttribute(I, 1)); g.addGroup(0, K.I.length, 0); if (K.G.length) g.addGroup(K.I.length, K.G.length, 1); g.computeBoundingSphere(); return g;
 }
+// the work space of a finished mesh (1.5 MB each) goes back at once; of the far model only the part in use is kept
+const done = (K) => { for (const k of ['P', 'N', 'C', 'M', 'T']) drop(K[k]); }, trim = (K) => { for (const [k, s] of [['P', 3], ['N', 3], ['C', 4], ['M', 4], ['T', 2]]) { const a = K[k]; K[k] = a.slice(0, K.n * s); drop(a); } K.cap = K.n; return K; }, once = (K) => { const g = geometryOf(K); done(K); return g; };
 const kits = new Map(), rims = new Map(); let steer = null;
 export function carKit(type) {
-  let k = kits.get(type); if (k) return k; if (TYPES[type].tank) { kits.set(type, (k = tankKit(TYPES[type], geometryOf, hwPh()))); return k; } const T = TYPES[type], D = DESIGNS[type], tiles = carAtlas().tiles(type), lean = hwPh(), A = lean ? null : buildCar(T, D, 0, tiles), B = buildCar(T, D, 1, tiles), C = buildCar(T, D, 2, tiles), I = A || B, mid = geometryOf(B.skin);
-  k = { type, T, D, lods: [A ? geometryOf(A.skin) : mid, mid, geometryOf(C.skin)], seat: I.seat, floorY: I.floor, wheelPos: I.wheel, lampF: I.lampF, lampR: I.lampR, rim: D.wheels || 'five', rimColor: new THREE.Color(D.rim || '#b4b7bb'), tyre: D.tyre || 0.225, inset: 0.03 + (D.tuck ?? 0.025) + (D.tyre || 0.225) / 2, far: C.skin }; kits.set(type, k); return k;
+  let k = kits.get(type); if (k) return k; if (TYPES[type].tank) { kits.set(type, (k = tankKit(TYPES[type], geometryOf, hwPlain()))); return k; } const T = TYPES[type], D = DESIGNS[type], tiles = carAtlas().tiles(type), lean = hwPlain(), A = lean ? null : buildCar(T, D, 0, tiles), B = buildCar(T, D, 1, tiles), C = buildCar(T, D, 2, tiles), I = A || B, mid = geometryOf(B.skin);
+  k = { type, T, D, lods: [A ? geometryOf(A.skin) : mid, mid, geometryOf(C.skin)], seat: I.seat, floorY: I.floor, wheelPos: I.wheel, lampF: I.lampF, lampR: I.lampR, rim: D.wheels || 'five', rimColor: new THREE.Color(D.rim || '#b4b7bb'), tyre: D.tyre || 0.225, inset: 0.03 + (D.tuck ?? 0.025) + (D.tyre || 0.225) / 2, far: trim(C.skin) }; if (A) done(A.skin); done(B.skin); kits.set(type, k); return k;
 }
 // wheels are shared by all cars with the same rim: 0 close up, 1 from across the street, 2 close up and spinning fast
-export function wheelKit(name) { let w = rims.get(name); if (!w) rims.set(name, (w = [geometryOf(buildWheel(name, hwPh() ? 1 : 0)), geometryOf(buildWheel(name, 1)), geometryOf(buildWheel(name, hwPh() ? 1 : 0, true))])); return w; }
-export const steeringKit = () => (steer ||= geometryOf(buildSteering()));
+export function wheelKit(name) { let w = rims.get(name); if (!w) rims.set(name, (w = [once(buildWheel(name, hwPlain() ? 1 : 0)), once(buildWheel(name, 1)), once(buildWheel(name, hwPlain() ? 1 : 0, true))])); return w; }
+export const steeringKit = () => (steer ||= once(buildSteering()));
 export { WHEEL, RIMS };

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -19,6 +20,9 @@ const PATCHES = [
       [`const program = setProgram( camera, scene, geometry, material, object );`, `const program = setProgram( camera, scene, geometry, material, object ); if ( program === null ) return;`, 1],
       [`let program = materialProperties.currentProgram;\n\n\t\t\tif ( needsProgramChange === true || needsProgramVariant === true ) {`, `let program = materialProperties.currentProgram; const hwOld = program;\n\t\t\tif ( hwG.slow && hwHold( materialProperties ) ) { materialProperties.__version = - 1; return null; }\n\t\t\tif ( materialProperties.hwNext && hwDue( materialProperties ) ) needsProgramChange = true;\n\n\t\t\tif ( needsProgramChange === true || needsProgramVariant === true ) {`, 1],
       [`let refreshProgram = false;`, `if ( hwG.slow || program.hwDrawn !== 1 ) { program = hwGate( program, hwOld, materialProperties, material, object, scene ); if ( program === null ) return null; }\n\n\t\t\tlet refreshProgram = false;`, 1],
+      // four values per vertex colour do not have to mean transparency (Tint in world/geom.js: three bytes and a spare one)
+      [`!! geometry.attributes.color && geometry.attributes.color.itemSize === 4,`, `!! geometry.attributes.color && geometry.attributes.color.itemSize === 4 && ! geometry.attributes.color.isTint,`, 1],
+      [`!! geometry.attributes.color && geometry.attributes.color.itemSize === 4;`, `!! geometry.attributes.color && geometry.attributes.color.itemSize === 4 && ! geometry.attributes.color.isTint;`, 1],
       // flags without effect no longer make extra variants of the same shader
       [`const parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray );`, `const parameters = hwSame( programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray ), material );`, 1],
       // loading hands vertex data over in small pieces (core/gpu.js)
@@ -167,8 +171,8 @@ const assetFiles = {
     order: 'post',
     handler(html, ctx) {
       const has = (p) => existsSync(join(ASSETS, served(p))), bundle = ctx.bundle || {}, wasm = Object.keys(bundle).find((f) => f.endsWith('.wasm'));
-      const early = { all: [...(wasm ? [wasm.replace(/^assets\//, '')] : []), ...[...START_SKIES, ANIMS].filter(has).map(served)], full: [...NEAR_TEX.map((p) => (has(p.replace(/\.webp$/, '.small.webp')) ? p.replace(/\.webp$/, '.small.webp') : p)), ...PROPS].filter(has).map(served), men: Object.fromEntries([['first', served(person(AVATARS[0]))], ...AVATARS.map((n) => [n, served(person(n))])]) };
-      if (web) { const F = scanAssets(); early.ids = Object.fromEntries([...early.all, ...early.full, ...Object.values(early.men)].flatMap((p) => { const f = F[p.replace(/\.gltf\.json$/, '.glb')]; return f ? [[p, '?id=' + f[1]]] : []; })); } else early.ids = {};
+      const early = { all: [...(wasm ? [wasm.replace(/^assets\//, '')] : []), ...[ANIMS].filter(has).map(served)], lean: START_SKIES.map((p) => p.replace(/\.jpg$/, '.small.jpg')).filter(has), full: [...START_SKIES, ...NEAR_TEX.map((p) => (has(p.replace(/\.webp$/, '.small.webp')) ? p.replace(/\.webp$/, '.small.webp') : p)), ...PROPS].filter(has).map(served), men: Object.fromEntries([['first', served(person(AVATARS[0]))], ...AVATARS.map((n) => [n, served(person(n))])]) };
+      if (web) { const F = scanAssets(); early.ids = Object.fromEntries([...early.all, ...early.lean, ...early.full, ...Object.values(early.men)].flatMap((p) => { const f = F[p.replace(/\.gltf\.json$/, '.glb')]; return f ? [[p, '?id=' + f[1]]] : []; })); } else early.ids = {};
       const n = html.length; html = html.replace(/\/\*early\*\/[\s\S]*?\/\*early\*\//, () => JSON.stringify(early)); if (n === html.length) throw new Error('index.html: no place for the early downloads');
       // the few kB of styles go into the page itself: one request less, and a style file that hangs cannot hold up the start
       html = html.replace(/\s*<link rel="stylesheet"[^>]*href="\.\/(assets\/[^"]+\.css)"[^>]*>/g, (m, f) => { const css = bundle[f]; if (!css) return m; delete bundle[f]; return '\n<style>' + String(css.source).replace(/url\((["']?)(?:\.\/)?([^)"']+\.woff2)\1\)/g, 'url(./assets/$2)') + '</style>'; });
@@ -188,8 +192,12 @@ const groups = [
   { name: 'game', test: /[\\/]src[\\/](core|world|entities|game)[\\/]|virtual:hw-files/, priority: 30 },
 ];
 
+// which version this is, for the diary of starts (src/core/diary.js)
+const version = () => { try { return execSync('git rev-parse --short HEAD', { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
+
 export default defineConfig(({ mode }) => ({
   base: './',
+  define: { __HW_BUILD__: JSON.stringify(version()) },
   plugins: [vendorPatches, { ...assetFiles, enforce: 'pre' }, ...(mode === 'web' ? [webApp(scanAssets)] : [])],
   build: { outDir: mode === 'web' ? 'dist-web' : 'dist', assetsInlineLimit: 0, chunkSizeWarningLimit: 9000, target: 'es2022', sourcemap: false, modulePreload: { polyfill: false }, rolldownOptions: { output: { codeSplitting: { groups } } } },
   server: { host: true },

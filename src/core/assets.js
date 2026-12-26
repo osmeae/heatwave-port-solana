@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { FILES, SKY_META } from 'virtual:hw-files';
 import { hwStrip, hwBC, hwGZ, hwShrink, hwFlat, hwRZ } from './device.js';
-import { hwPh } from './vendor-hooks.js';
+import { hwCounts, hwPh, hwRich } from './vendor-hooks.js';
 import { limit, nap, tick } from './boot.js';
 import { LATER_TEX, SPARE_TEX } from './asset-plan.js';
 import { texturesOf, uploadMeshes, uploadTextures } from './gpu.js';
@@ -125,7 +125,7 @@ export class AssetStore {
         } else { buf = await res.arrayBuffer(); d.got = buf.byteLength; }
         clearTimeout(timer);
         if (FILES[d.path] && buf.byteLength !== FILES[d.path][0] && tries < 2) throw new Error('old or cut-off copy'); // an outdated copy in the browser cache
-        this.waitingForNet = false; if (store.box !== null && store.fresh.length < 400) store.fresh.push([d.path, buf]); return buf;
+        this.waitingForNet = false; if (store.box !== null && store.fresh.length < 400) store.fresh.push([d.path, hwPh() ? new Blob([buf]) : buf]); return buf; // (a blob lives outside the page's own memory)
       } catch (x) {
         clearTimeout(timer); d.got = 0;
         if (missing > 1 || tries >= 5) throw new Error('Could not download ' + d.path + ' (' + (x && x.message) + ')');
@@ -152,6 +152,16 @@ export class AssetStore {
   }
   // hand a texture to the packer (core/squeeze.js): a quarter of the memory on the graphics card
   pack(t, normal = false) { t.source.hwNormal = normal; if (this.packer) this.packer.add(t, normal); else (this.toPack ||= []).push(t); }
+  // Phones: straight onto the graphics chip, packed there, and the full picture given back, one after the other. For pictures that never change: those that came
+  // through here and those marked as drawn once (userData.hwS). `packer` is the same machine as on computers, only its blocks are of another kind.
+  // Where the browser counts graphics memory (hwCounts), they only go over to the chip while the game loads, and the packing waits for the title screen: packed early, the page
+  // itself grew by 350 MB.
+  async squeeze(t, normal = t.source && t.source.hwNormal) {
+    const P = this.tight, R = this.renderer, s = t && t.source, i = t && t.image; if (!P || !R || P.ok === false || !i || t.isCompressedTexture || t.isDataTexture || t.isCubeTexture || t.isRenderTargetTexture || !(s.hwFamily || t.userData.hwS)) return;
+    if (!this.live && hwCounts()) { if (!R.properties.get(t).__webglInit) try { R.initTexture(t); } catch (x) { console.warn('[game] picture not uploaded', x); } this.pack(t, normal); return; }
+    if (P.ok === null) await (P.trial ||= P.test().catch(() => (P.ok = false))); if (!P.ok || i.width % 4 || i.height % 4 || i.width * i.height < 60000 || s.hwSoon) return;
+    try { R.initTexture(t); if (R.properties.get(t).__webglInit) await P.pack(t, !!normal); } catch (x) { console.warn('[game] picture not packed', x); }
+  }
   startPacking(packer, calm) { this.packer = packer; for (const t of this.toPack || []) packer.add(t, t.source.hwNormal); this.toPack = null; packer.run(calm); }
   // waits until the pictures that are on their way have arrived (or ms are over: the average colours stand in, the pictures still come)
   async settled(ms) { const end = performance.now() + ms; while (this.pending.size && performance.now() < end) await limit(Promise.all(this.pending.values()), Math.max(1, end - performance.now()), 'pictures').catch(() => {}); return !this.pending.size; }
@@ -162,11 +172,11 @@ export class AssetStore {
     const { srgb = true, repeat = true, flip = true, aniso = true } = opts, key = path + (srgb ? '|s' : '|l');
     const have = this.textures.get(key); if (have) { if (have.source && have.source.hwR) await this.refill(have.source); return have; }
     if (hwPh() && !hw) {
-      if (/^tex\/.*_(nor|arm)\.webp$/.test(path)) { const d = hwFlat(/_nor\./.test(path)); this.textures.set(key, d); return d; }
+      if (!hwRich() && /^tex\/.*_(nor|arm)\.webp$/.test(path)) { const d = hwFlat(/_nor\./.test(path)); this.textures.set(key, d); return d; }
       return this.hwLk(() => this.texture(path, opts, 1));
     }
     if (hw) hwBC(path);
-    const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg', f = FILES[path] || [], small = path.replace(/\.webp$/, '.small.webp'), cap = /^tex\//.test(path) ? this.cap : 0, tall = /^tex\/(walls_|signs|rooms|decals|leaves)/.test(path); // tall: many pictures in one, must keep its shape
+    const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg', f = FILES[path] || [], small = path.replace(/\.webp$/, '.small.webp').replace(/^(sky\/.*)\.jpg$/, hw ? '$1.small.jpg' : '$1.jpg'), cap = /^tex\//.test(path) ? (hw && !/signs/.test(path) ? 1024 : this.cap) : 0, tall = /^tex\/(walls_|signs|rooms|decals|leaves)/.test(path); // tall: many pictures in one, must keep its shape
     const load = async (p, rank) => { const b = await this.bytes(p, rank); try { return (await decodePicture(b, type, { flip, cap: tall ? 0 : cap, size: hw ? hwRZ(path) : null }))[0]; } finally { this.drop(p); } };
     const t = new THREE.Texture(flat(f[4] || (/_nor\./.test(path) ? '8080ff' : /_arm\./.test(path) ? 'ffc000' : '9a968e')));
     const show = (pic, from) => { t.flipY = flip && !isBitmap(pic); this.swap(t, pic, from); };
@@ -174,14 +184,15 @@ export class AssetStore {
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = aniso ? this.maxAniso : 1; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.source.hwFamily = [t]; t.source.hwEager = /^tex\//.test(path); if (/^(tex|sky)\//.test(path) && !/walls_nor/.test(path)) this.pack(t, /_nor\./.test(path));
     // which file first, and which one afterwards
-    const weak = cap && cap <= 1024 && FILES[small], first = FILES[small] && (this.patient || weak) ? small : path, last = weak ? small : path, late = this.patient && LATER_TEX.includes(path);
-    const again = (p) => () => load(p), get = async (p, rank) => { const pic = await load(p, rank); return () => show(pic, again(p)); };
+    const weak = FILES[small] && small !== path && (hw ? cap || /^sky\//.test(path) : cap && cap <= 1024), first = FILES[small] && small !== path && (this.patient || weak) ? small : path, last = weak ? small : path, late = this.patient && LATER_TEX.includes(path);
+    const again = (p) => () => load(p), nor = /_nor\./.test(path), get = async (p, rank) => { const pic = await load(p, rank); return () => { show(pic, again(p)); if (hw && this.live) this.squeeze(t, nor); }; };
     const wait = hw || !/^tex\/|^misc\//.test(path); // skies: the caller keeps the old sky until the new one is here
     if (SPARE_TEX.includes(path)) { this.textures.set(key, t); t.onUpdate = () => { for (const x of t.source.hwFamily) x.onUpdate = null; get(last, RANK.ASKED).then((put) => put(), () => {}); }; return t; }
     const job = late ? null : get(first, RANK.ASKED).then((put) => put(), (x) => { console.warn('[game] ' + x.message); this.later.push({ path, rank: 2, run: () => get(last, RANK.LATER) }); });
     if (late || first !== last) { t.source.hwSoon = 1; this.later.push({ path, rank: late ? 1 : 0, run: () => get(last, RANK.SOON) }); }
     this.textures.set(key, t); if (job) { this.pending.set(path, job); job.then(() => this.pending.delete(path)); } if (wait) await job;
     if (hw && !window.__hwRS) hwShrink({ map: t }, /^sky\//.test(path) ? 1536 : tall ? 2048 : 512);
+    if (hw && !late && !/^sky\//.test(path)) await this.squeeze(t, nor); // (the sky sets its own way of sampling first)
     return t;
   }
 
@@ -203,10 +214,10 @@ export class AssetStore {
       const json = JSON.parse(new TextDecoder().decode(await this.bytes(path))), b = json.buffers && json.buffers[0]; let bin = new Uint8Array(0);
       if (b && typeof b.uri === 'string' && b.uri.startsWith('data:')) { bin = decodeBase64(b.uri.slice(b.uri.indexOf(',') + 1)); delete b.uri; } this.drop(path); return { json, bin };
     };
-    await tick(); const { json, bin } = await open();
+    await tick(); let { json, bin } = await open();
     if (json.clipPack) { await limit(MeshoptDecoder.ready, 15000, 'the unpacker'); const c = unpackMotion(json, decodeBase64, MeshoptDecoder); this.gltfs.set(path, c); return c; }
-    hwStrip(json); await tick();
-    const dir = BASE + path.slice(0, path.lastIndexOf('/') + 1), size = hw ? hwGZ(path) : null, cap = !hw && this.lean ? (/^chars\//.test(path) ? (/_Adult_(04|12)\.glb$/.test(path) ? 1024 : 512) : 0) : 0;
+    hwStrip(json, hwRich() && path === this.hero); await tick(); // (the one who is always in the middle of the picture keeps the folds of the clothes)
+    const dir = BASE + path.slice(0, path.lastIndexOf('/') + 1), size = hw ? hwGZ(path, path === this.hero) : null, cap = !hw && this.lean ? (/^chars\//.test(path) ? (/_Adult_(04|12)\.glb$/.test(path) ? 1024 : 512) : 0) : 0;
     const picture = async (i, from) => { const im = from.json.images[i], v = from.json.bufferViews[im.bufferView], o = v.byteOffset || 0; return (await decodePicture(from.bin.subarray(o, o + v.byteLength), im.mimeType || 'image/webp', { cap, size }))[0]; };
     const mine = (parser) => {
       (json.images || []).forEach((im, i) => {
@@ -221,7 +232,8 @@ export class AssetStore {
     if (hw) { g.parser = null; if (!window.__hwRS) g.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) hwShrink(m, /^props\//.test(path) ? 256 : 512); }); }
     // hand it to the graphics card in small pieces: during play before anyone sees it, while loading beside the other work
     if (this.renderer && !hw) { const p = this.polish(g.scene); if (this.live) await p; else this.uploads.push(p); }
-    this.gltfs.set(path, g);
+    if (hw && /^chars\//.test(path)) { const T = new Set(); g.scene.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) texturesOf(m, null, T); }); for (const t of T) await this.squeeze(t); } // (their pictures are finished here; waiting for the first look at them would keep them in full size)
+    json = bin = null; this.gltfs.set(path, g); // (the way back to a picture, `again`, would hold on to them for good)
     return g;
   }
   // the player's own pictures exist in double size as files of their own; they follow when the game is running

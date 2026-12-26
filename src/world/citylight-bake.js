@@ -4,6 +4,7 @@
 //   layer 2  where that light comes from, so walls, cars and people are lit from the right side; and how high the roof above a spot is (rain)
 // and, again and again while the sun moves: up to which height every spot lies in the shadow of the buildings, and how much light the
 // sunlit ground and walls around it throw back. Plain arrays, no three.js: tests/citylight-node.mjs draws the maps without a browser.
+import { drop } from '../core/vendor-hooks.js';
 // inner loops of the sun map, kept apart so that they compile well
 function first(S, C, line, o, dN, N) { for (let q = 0; q < N; q++) { const p = o + q * dN; S[p] = -2.5; line[q + 1] = C[p] > 0 ? C[p] : -2.5; } line[0] = line[N + 1] = -2.5; }
 function sweep(S, C, line, o, dN, N, side, drop) {
@@ -51,7 +52,8 @@ export class LightBake {
   }
 
   // everything that never changes; yields often, the caller decides how long it may go on
-  *run() { yield* this.edges(); yield* this.sky(); this.ready = 1; yield 'sky'; yield* this.lamps(); this.ready = 2; yield 'lamps'; }
+  *run() { yield* this.edges(); yield* this.sky(); this.ready = 1; yield 'sky'; yield* this.lamps(); this.ready = 2; yield 'lamps'; this.tidy(); }
+  tidy() { if (!this.C) this.coarse(); for (const k of ['H', 'roof', 'veil', 'ring', 'queue']) { drop(this[k]); this[k] = null; } this.nLights = this.lights.length; this.lights = this.trees = []; } // only the maps are needed from now on
 
   // Cells under houses borrow the values of the open ground next to them, from the outside in: then a wall never picks up a wrong value.
   *edges() {
@@ -103,6 +105,7 @@ export class LightBake {
     for (const [x, z, h, r, share] of this.trees) this.each(x - r, x + r, z - r, z + r, (c) => { const dx = this.x0 + ((c % w) + 0.5) * cell - x, dz = this.z0 + (((c / w) | 0) + 0.5) * cell - z, f = share * sat(1.15 - (dx * dx + dz * dz) / (r * r)); if (f <= 0) return; V[c] *= 1 - f; AX[c] *= 1 - f; AZ[c] *= 1 - f; HS[c] = Math.max(HS[c], h); });
     yield; yield* this.fill([V, AX, AZ, HS], 254); for (const A of [V, AX, AZ, HS]) yield* this.blur(A);
     const D = this.data; for (let c = 0, q = 0; c < n; c++, q += 4) { D[q] = sat(V[c]) * 255 + 0.5; D[q + 1] = sat(AX[c] * 0.5 + 0.5) * 255 + 0.5; D[q + 2] = sat(AZ[c] * 0.5 + 0.5) * 255 + 0.5; D[q + 3] = Math.sqrt(sat(4 / HS[c])) * 255 + 0.5; if (c % 60000 === 0) yield; }
+    for (const A of [V, AX, AZ, HS, ...L.slice(1)]) drop(A);
   }
 
   // a light: [x, y, z, r, g, b (strength), reach, kind, nx, nz]
@@ -132,6 +135,7 @@ export class LightBake {
       D[o1 + q] = cube(R[c], r); D[o1 + q + 1] = cube(G[c], r); D[o1 + q + 2] = cube(B[c], r); D[o1 + q + 3] = sat(WH[c] / u / HIGH_MAX) * 255 + 0.5;
       D[o2 + q] = sat(WX[c] / u / (2 * OFF_MAX) + 0.5) * 255 + 0.5; D[o2 + q + 1] = sat(WZ[c] / u / (2 * OFF_MAX) + 0.5) * 255 + 0.5; D[o2 + q + 2] = sat(Math.hypot(DX[c], DY[c], DZ[c]) / u) * 255 + 0.5;
     }
+    for (const A of F) drop(A);
   }
 
   // height map in the coarse grid of the sun map, once

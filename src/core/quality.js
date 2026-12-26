@@ -13,12 +13,18 @@ export const QUALITY = {
   low: { pixelRatio: 1, shadowSize: 1024, shadowRate: 0, reach: 1, cascades: 2, ao: 0, bloom: 0, mirror: 0, blades: 0, drawDist: 0.6, detail: 1.3, peds: 24, traffic: 22, lampLights: 3, smaa: false, sharpen: 1, lean: 1 },
 };
 const PHONE = { pixelRatio: 1.5, shadowSize: 1024, cascades: 1, ao: 0, bloom: 0, mirror: 0, blades: 0, smaa: false, drawDist: 0.5, detail: 1.3, peds: 14, traffic: 13, lampLights: 2, lean: 1, hwPh: 1 };
-// phones and tablets with enough memory (hwRich in core/vendor-hooks.js); passed as phone = 2
+// Phones and tablets with enough memory (hwRich in core/vendor-hooks.js; passed as phone = 2) get the shaders of a computer with a smaller top: contact shade,
+// glow, smooth edges, surface detail, two shadow maps, grass. RICH: the same phones when they turned out too slow for that (light shaders, but sharp and full).
+const FINE = { pixelRatio: 2, shadowSize: 2048, shadowRate: 1, reach: 1, cascades: 2, ao: 16, bloom: 1, mirror: 128, blades: 1, smaa: true, drawDist: 0.82, detail: 1, peds: 28, traffic: 24, lampLights: 4, hwPh: 1 };
+const LESS = { medium: { pixelRatio: 1.4, shadowSize: 1536, ao: 8, mirror: 0, blades: 0.55, drawDist: 0.68, detail: 1.15, peds: 20, traffic: 18 }, high: { pixelRatio: 1.7, peds: 24, traffic: 20, drawDist: 0.75 } };
 const RICH = { shadowSize: 2048, drawDist: 0.7, detail: 1.15, peds: 22, traffic: 20 };
 // the best that the light kind of picture can do on a computer: how much of it a machine gets is measured
 export const LIGHT_TOP = { pixelRatio: 2, shadowSize: 2048, drawDist: 0.8, detail: 1, peds: 36, traffic: 30 };
 // the settings of a quality; phones (and the safe start) get their own light set whatever is chosen
-export function preset(name, phone) { const q = { ...(QUALITY[name] || QUALITY.high) }; if (!phone) return q; const n = { low: 0, medium: 1, high: 2, ultra: 3 }[name] || 0, T = phone === 2 && n > 0 ? { ...PHONE, ...RICH } : PHONE; return { ...q, ...T, pixelRatio: [1.25, 1.5, 1.75, 2][n], drawDist: Math.min(q.drawDist, T.drawDist), peds: Math.min(q.peds, T.peds), traffic: Math.min(q.traffic, T.traffic), shadowRate: 0, reach: 1 }; }
+export function preset(name, phone) { const q = { ...(QUALITY[name] || QUALITY.high) }; if (!phone) return q; if (phone === 2 && name !== 'low') return { ...q, ...FINE, ...LESS[name] }; const n = { low: 0, medium: 1, high: 2, ultra: 3 }[name] || 0; return { ...q, ...PHONE, pixelRatio: [1.25, 1.5, 1.75, 2][n], drawDist: Math.min(q.drawDist, PHONE.drawDist), peds: Math.min(q.peds, PHONE.peds), traffic: Math.min(q.traffic, PHONE.traffic), shadowRate: 0, reach: 1 }; }
+// the most that "Auto" may ask of a device
+export const topOf = (env) => (env.phone ? (env.lean ? { ...preset('ultra', true), ...(env.phone === 2 ? RICH : {}) } : preset('ultra', 2)) : env.lean ? { ...preset('low'), ...LIGHT_TOP } : QUALITY.ultra);
+const PASSES = (k, env) => (env.lean ? (env.phone ? 1 : 2) : (env.phone ? [1.8, 1.45, 1.25] : [2.5, 1.75, 1.4])[k.shadowRate]); // shadow maps drawn per picture
 
 const KEYS = { pixelRatio: 'pr', shadowSize: 'shadow' }, NAMES = ['pixelRatio', 'ao', 'shadowSize', 'shadowRate', 'reach', 'bloom', 'mirror', 'blades', 'drawDist', 'detail', 'peds', 'traffic'];
 export function knobsOf(q) { const k = { out: 2 }; for (const n of NAMES) k[KEYS[n] || n] = q[n]; return k; }
@@ -46,13 +52,13 @@ export const effectsLoss = (k, env) => loss(k, env) - loss(k, env, true);
 // ---- what a frame costs, in ms on the yardstick machine (graphics: Radeon Pro 5300M; processor: its Intel i7). Only the proportions matter,
 // the speed of the real machine is measured while playing.
 export function gpuCost(k, env) {
-  const A = (env.w * env.h) / 1e6, M = A * k.pr * k.pr, O = A * k.out * k.out, L = env.lean, passes = L ? (env.phone ? 1 : 2) : [2.5, 1.75, 1.4][k.shadowRate];
+  const A = (env.w * env.h) / 1e6, M = A * k.pr * k.pr, O = A * k.out * k.out, L = env.lean, passes = PASSES(k, env);
   let ms = 0.35 + 0.35 * k.drawDist + 0.3 / k.detail + (L ? 1.5 : 2.3) * M + passes * (0.08 + 0.14 * k.reach + 0.28 * (k.shadow / 2048) ** 2) + 0.012 * (k.peds + k.traffic) + 0.25 * k.blades;
   if (k.ao) ms += M * (0.35 + 0.25 * (0.55 + 0.075 * k.ao)); if (k.bloom) ms += M * (k.bloom > 1 ? 0.16 : 0.07); if (k.mirror) ms += k.mirror > 128 ? 0.25 : 0.12;
   return ms + M * (L ? 0.2 : 0.45) + O * (k.pr < k.out * 0.985 ? (L ? 0.15 : 0.2) : 0.07);
 }
 export function cpuCost(k, env) {
-  const passes = env.lean ? (env.phone ? 1 : 2) : [2.5, 1.75, 1.4][k.shadowRate];
+  const passes = PASSES(k, env);
   return 2.1 + 1.0 * k.drawDist + 0.35 / k.detail + passes * (0.12 + 0.12 * k.reach) + 0.024 * k.peds + 0.03 * k.traffic + (k.ao ? 0.35 : 0) + (k.mirror ? 0.08 : 0) + 0.1 * k.blades + (env.lean ? 0 : 0.5);
 }
 
@@ -76,7 +82,7 @@ export function ladder(top, env, kind, free) {
 export function merge(a, b) { const k = {}; for (const n in a) k[n] = rising(n) ? Math.max(a[n], b[n]) : Math.min(a[n], b[n]); return k; }
 
 // which of the four names fits a set of knobs best (for the settings screen)
-export function nameOf(k, env) { if (env.lean) return 'low'; const l = effectsLoss(k, env), at = (n) => effectsLoss(knobsOf(QUALITY[n]), env); return l < (at('ultra') + at('high')) / 2 ? 'ultra' : l < (at('high') + at('medium')) / 2 ? 'high' : l < at('medium') * 2 ? 'medium' : 'low'; }
+export function nameOf(k, env) { if (env.lean) return 'low'; const l = effectsLoss(k, env), at = (n) => effectsLoss(knobsOf(env.phone ? preset(n, env.phone) : QUALITY[n]), env); return l < (at('ultra') + at('high')) / 2 ? 'ultra' : l < (at('high') + at('medium')) / 2 ? 'high' : l < at('medium') * 2 ? 'medium' : 'low'; }
 
 // ---- what the name of a graphics card promises: how many yardstick-ms it does per real ms. Only the first guess, measuring decides.
 const CARDS = [

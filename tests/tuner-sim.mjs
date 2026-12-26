@@ -15,7 +15,10 @@ export const MACHINES = [
   { name: 'old laptop, Intel HD 4000, 1366x768', w: 1366, h: 650, dpr: 1, hz: 60, card: 'ANGLE (Intel, Intel(R) HD Graphics 4000 Direct3D11 vs_5_0 ps_5_0)', g: 0.08, c: 0.42, cores: 4, timer: true, px: 1.2, geo: 1 },
   { name: 'gaming PC, GTX 1660, 144 Hz, 1080p', w: 1920, h: 970, dpr: 1, hz: 144, card: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Direct3D11 vs_5_0 ps_5_0, D3D11)', g: 1.5, c: 1.25, cores: 12, timer: true, px: 0.9, geo: 0.9 },
   { name: 'mid-range phone that gets hot (90 Hz)', w: 851, h: 393, dpr: 2.75, hz: 90, card: 'phone', phone: true, lean: true, g: 0.17, c: 0.5, cores: 8, timer: false, px: 1.1, geo: 1, heat: (t) => 1 + 0.6 * Math.min(1, Math.max(0, t - 60) / 300) },
-  { name: 'new phone with memory (120 Hz)', w: 393, h: 760, dpr: 3, hz: 120, card: 'phone', phone: 2, lean: true, g: 0.55, c: 1.1, cores: 8, timer: false, px: 0.8, geo: 1 },
+  { name: 'new phone with memory (120 Hz)', w: 393, h: 760, dpr: 3, hz: 120, card: 'phone', phone: 2, lean: false, g: 0.55, c: 1.1, cores: 8, timer: false, px: 0.8, geo: 1 },
+  { name: 'iPhone 14 held sideways (60 Hz), gets warm', w: 750, h: 340, dpr: 3, hz: 60, card: 'phone', phone: 2, lean: false, g: 0.42, c: 1.1, cores: 6, timer: false, px: 0.8, geo: 1, heat: (t) => 1 + 0.35 * Math.min(1, Math.max(0, t - 240) / 400) },
+  { name: 'good phone from some years ago (60 Hz)', w: 800, h: 360, dpr: 3, hz: 60, card: 'phone', phone: 2, lean: false, g: 0.2, c: 0.6, cores: 8, timer: false, px: 1, geo: 1 },
+  { name: 'the same with the light shaders', w: 800, h: 360, dpr: 3, hz: 60, card: 'phone', phone: 2, lean: true, g: 0.2, c: 0.6, cores: 8, timer: false, px: 1, geo: 1 },
   { name: 'office PC, Iris Xe, 4K screen at 150%', w: 2560, h: 1300, dpr: 1.5, hz: 60, card: 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)', g: 0.3, c: 1.1, cores: 8, timer: true, px: 1, geo: 1 },
   { name: 'fast card, slow processor (1440p)', w: 2560, h: 1300, dpr: 1, hz: 60, card: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070)', g: 3, c: 0.5, cores: 4, timer: true, px: 1, geo: 1 },
 ];

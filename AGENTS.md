@@ -16,7 +16,7 @@ the hosted page, and the web version (`npm run build:web` -> `dist-web/`), which
 
 ## Hardware targets (the tests run without a graphics card: their frame rates mean nothing, so count work instead)
 - MacBook Pro 2019 (Radeon Pro 5300M/5500M, or Intel UHD 630 when macOS switches): 60 fps at High. Ordinary laptops with built-in graphics:
-  30-60 at Medium. Old machines and phones: playable at Low / phone mode (`hwPh()`, `hwLean()` in core/vendor-hooks.js).
+  30-60 at Medium. Old machines: playable at Low. Phones: see "Phones" at the end; there memory is the limit, not speed.
 - Budget at High for a street view: at most ~1,000 draw calls, ~3 M triangles (now 1,250 and 5.8 M: go down, never up), ~90 shader programs.
   Every new shader variant costs start-up time (the game froze at loading because of too many): share materials, use vertex colours, atlases and
   uniforms instead of new materials or `onBeforeCompile` variants. Instancing or merging for anything repeated. No new full-screen pass
@@ -131,3 +131,18 @@ Before you finish: `npx vite build` clean, `kit.py boot` reaches READY with no c
 - `tests/monkey.js` also takes tanks and jets, climbs, cheats, drifts, swims ashore, and looks for impossible things in every frame. `kit.py shot --settle 0` for strips of a movement.
 - Automatic graphics (core/tuner.js, `TASTE`): the picture comes first, less only when pictures really come late. `node tests/tuner-sim.mjs` after every change there. Phones with memory: `hwRich()` in core/vendor-hooks.js (phone = 2), with a net for lost pages.
 - features/unstick.js frees whoever is inside something solid. The game's author, Syed Usman Ahmed, is named on the loading and title screens, in the credits, README, page and app info: keep it there.
+
+## Phones (26 December 2026): "bad graphics, and it will not open"
+Never tried on a real phone from here. What is known comes from WebKit (`tests/iphone.py`), from its source, and from the diary below.
+- **Three kinds of picture** (core/vendor-hooks.js): *fine* = `hwRich()` (iOS 17+, or Android with 6 GB and 8 cores: the shaders of a computer, preset `FINE` in core/quality.js), *plain* = `hwPlain()` (light shaders),
+  *safe* = `window.__hwSafe`. For looks ask `hwPlain()`, for memory and touch ask `hwPh()` / `hwLean()`. `?plain` forces the plain one.
+- **The net:** a fine start or game that ends without a goodbye (the phone closed the page) makes the next start plain, for 1, then 7, then 30 days; a plain start that is lost too makes the next one safe. A black picture (`pictureThere`) or a refused
+  shader (`refused`) goes to plain at once. Marks: `hwBoot` ("fine…" while a fine start runs), `hwRich`, `hwSafe`, `hwGen`. Tests: `python3 tests/loading.py cases iphone "iphone, …"`.
+- **The diary** (core/diary.js): the last 8 starts, how far each came, frame rate, faults. In `localStorage.hwDiary`; phones that save online also send it to `data/users/<id>/starts_<device>`. Look there first when a phone has trouble.
+- **Memory of the page**, highest while loading / after a minute, WebKit with 2 GB: 702 / 504 MB before, now 538 / 375 (fine) and 465 / 352 (plain). What keeps it there:
+  - `GB` (world/geom.js) writes into typed blocks and empties itself in `build()`; on phones normals, colours and uvs are small types, and `letGo(g)` frees the arrays after the upload. Whoever needs vertices later must read them before the first picture, or copy them.
+  - `drop(array)` frees a big array at once. Safari only tidies up when rubbish equals what is in use: `tidySoon()` in loops, `tidyUp()` between steps (core/boot.js; closing small empty windows is the only way to ask for it).
+  - Skies for phones are files of their own, `sky/*.small.jpg` (`tools/art/sky_small.py`): a full one takes 33 MB to unpack.
+  - Canvases drawn once carry `userData.hwS` (may be packed) and `hwOwn` (empty it after the upload).
+- **Memory of the chip:** pictures are packed on the phone itself (core/squeeze.js, ASTC 4x4, a quarter of the size). When? Safari 27.3+ counts packed pictures at 16 times their size and then tidies too rarely, so there the packing waits for the title screen (`hwCounts()`); elsewhere at once.
+- Never raise what phones load or keep without running `python3 tests/iphone.py` before and after, once as it is and once with `--query 'astc&plain'`.

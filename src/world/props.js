@@ -8,7 +8,7 @@ import { PLANTS } from './plants.js';
 import { makeStreet, streetModels, furnish, stillMeshes } from './furniture.js';
 import { GB, ChunkedBuilder } from './geom.js';
 import { ROADTYPES } from './citygen.js';
-import { hwPh, hwLean } from '../core/vendor-hooks.js';
+import { hwPh, hwPlain } from '../core/vendor-hooks.js';
 import { tick } from '../core/boot.js';
 import { HWX } from '../core/hooks.js';
 
@@ -535,7 +535,7 @@ export class Props {
   // landing light), and flat pools of light on the road in front of and behind every car that has its lamps on, all in one draw call.
   buildBeams() {
     const E = this.world.engine; this.lightPool = [];
-    if (E.qualityName !== 'low' && !hwLean()) { const s = new THREE.SpotLight(0xfff1dc, 0, 60, 0.6, 0.9, 1.5); s.castShadow = false; this.group.add(s, s.target); this.lightPool.push(s); }
+    if (E.qualityName !== 'low' && !hwPlain()) { const s = new THREE.SpotLight(0xfff1dc, 0, 60, 0.6, 0.9, 1.5); s.castShadow = false; this.group.add(s, s.target); this.lightPool.push(s); }
     const P = new THREE.PlaneGeometry(1, 1); P.rotateX(-Math.PI / 2);
     const M = new THREE.ShaderMaterial({
       uniforms: { uI: { value: 0 } }, transparent: true, depthWrite: false, blending: 2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,

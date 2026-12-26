@@ -4,7 +4,7 @@
 // pieces, then each program is drawn once, a few per frame, and only then comes the first real picture. See core/shader-gate.js.
 import { gate, setGate, gateFrame } from './shader-gate.js';
 import { caughtUp, texturesOf, uploadMeshes, uploadTextures } from './gpu.js';
-import { nap, pause, tick } from './boot.js';
+import { nap, pause, tick, tidySoon, tidyUp } from './boot.js';
 
 const PATIENCE = 45000; // ms for the driver; after that the game starts with what is ready, the rest appears when it is done
 
@@ -25,6 +25,11 @@ function start(engine, objects) {
 }
 const meshesIn = (scene) => { const a = []; scene.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isLine) a.push(o); }); return a; };
 
+// Programs the driver did not accept, with its reason. While drawing nobody asks for that (it would make the browser wait), so phones look here once before the first picture.
+export function refused(R) {
+  const gl = R.getContext(), out = []; for (const p of R.info.programs || []) { try { if (p.program && (!p.isReady || p.isReady()) && gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) out.push((p.name || 'shader') + ': ' + String(gl.getProgramInfoLog(p.program) || '').replace(/\s+/g, ' ').slice(0, 90)); } catch { /* the driver has gone */ } } return gl.isContextLost() ? [] : out;
+}
+
 export function prepareRenderer(engine) {
   engine.renderer.debug.checkShaderErrors = false; // reading the compile log forces the browser to wait for the driver
   engine.scene.hwGate = true; const before = engine.scene.onBeforeRender; engine.scene.onBeforeRender = function (...a) { gateFrame(); before.apply(this, a); };
@@ -38,10 +43,10 @@ export async function warmUpShaders(game, boot, views) {
   boot.say('Preparing the graphics…'); gate.started.clear(); gate.seen.clear();
   try {
     // vertex data first: a dry frame would otherwise send all of it at once
-    boot.mark('vertex data'); for (const view of views) { view(); await pause(); } await uploadMeshes(R, meshesIn(eng.scene), { on: (k, n) => boot.part('textures', (0.4 * k) / n) });
+    boot.mark('vertex data'); for (const view of views) { view(); await pause(); } await uploadMeshes(R, meshesIn(eng.scene), { on: (k, n) => boot.part('textures', (0.4 * k) / n) }); await tidyUp();
     boot.mark('start shaders'); setGate('dry');
     for (const [i, view] of views.entries()) {
-      eng.tryVariant(i); view(); do { gate.until = performance.now() + 14; eng.render(0); await pause(); } while (gate.held && !lost());
+      eng.tryVariant(i); view(); do { gate.until = performance.now() + 14; eng.render(0); await pause(); } while (gate.held && !lost()); tidySoon();
     }
     setGate('off'); for (const m of gate.seen) texturesOf(m, R, textures);
     boot.part('shaders', 0.15); log.programs = gate.started.size;
@@ -66,11 +71,11 @@ export async function warmUpShaders(game, boot, views) {
         let n = 0; for (const p of gate.started) if (p.hwDrawn === 1) n++;
         gate.perFrame = few; const t = performance.now(); eng.tryVariant(i); views[i % views.length](); eng.render(0); await caughtUp(R, 4000);
         const ms = performance.now() - t; few = ms > 250 ? Math.max(2, few >> 1) : ms < 60 ? Math.min(16, few + 2) : few;
-        let m = 0; for (const p of gate.started) if (p.hwDrawn === 1) m++; stale = m > n ? 0 : stale + 1; boot.part('shaders', 0.7 + (0.3 * m) / all);
+        tidySoon(); let m = 0; for (const p of gate.started) if (p.hwDrawn === 1) m++; stale = m > n ? 0 : stale + 1; boot.part('shaders', 0.7 + (0.3 * m) / all);
       }
     } finally { eng.endVariants(); eng.resize(true); }
   } catch (x) { console.warn('[game] shader warm-up skipped', x); }
-  finally { boot.mark(null); gate.started.clear(); gate.seen.clear(); gate.perFrame = 2; setGate('live'); views[0](); }
+  finally { await tidyUp(); boot.mark(null); gate.started.clear(); gate.seen.clear(); gate.perFrame = 2; setGate('live'); views[0](); }
   return log;
 }
 

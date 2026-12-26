@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 import { BEACH, SHORE_GLSL, bed, dune, duneGap, coast } from './shore.js';
 
 // The beach: one mesh whose points are the same as those of the physics ground, and one material that knows where on the beach it is.
@@ -41,7 +41,7 @@ const SAND = `
   gSl *= 1.0 - 0.55 * damp; diffuseColor.rgb = col; }`;
 
 export async function makeSand(assets, world) {
-  const tex = (n) => assets.texture(n, { srgb: false }), [sand, prints, sea, grime] = await Promise.all([tex('misc/sand.jpg'), tex('misc/prints.jpg'), tex('misc/sea.jpg'), tex('tex/grime.webp')]), low = () => world.engine.qualityName === 'low' || hwPh();
+  const tex = (n) => assets.texture(n, { srgb: false }), [sand, prints, sea, grime] = await Promise.all([tex('misc/sand.jpg'), tex('misc/prints.jpg'), tex('misc/sea.jpg'), tex('tex/grime.webp')]), low = () => world.engine.qualityName === 'low' || hwPlain();
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); m.name = 'beach';
   m.userData.hooks = [(sh) => {
     Object.assign(sh.uniforms, { uSand: { value: sand }, uPrints: { value: prints }, uSea: { value: sea }, uGrime: { value: grime }, uTime: world.uniforms.uTime });

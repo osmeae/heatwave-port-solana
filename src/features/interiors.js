@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GROUPS, membership } from '../world/physics.js';
 import { HWX } from '../core/hooks.js';
 import { rng } from '../core/utils.js';
+import { letGo } from '../world/geom.js';
 
 (() => {
   /* interiors: underground car park + walk-in shop interiors (lazy-built, baked vertex lighting) */
@@ -539,7 +540,7 @@ import { rng } from '../core/utils.js';
         const arr = new a.array.constructor(a.array.length + nv[j].length);
         arr.set(a.array);
         arr.set(nv[j], a.array.length);
-        const at = new T3.Attr(arr, a.itemSize, a.normalized);
+        const at = new a.constructor(arr, a.itemSize, a.normalized);
         NG.setAttribute(k, at);
       });
       NG.setIndex(new T3.Attr(vc > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), 1));
@@ -548,7 +549,7 @@ import { rng } from '../core/utils.js';
       }
       NG.computeBoundingBox();
       NG.computeBoundingSphere();
-      m.geometry = NG;
+      m.geometry = letGo(NG);
       G.dispose();
       n++;
     });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rng } from '../core/utils.js';
 import { ISLES, BRIDGE, deckY, country } from './farmap.js';
 import { SEA } from './shore.js';
+import { letGo } from './geom.js';
 
 // What stands on the land around Port Solana (its ground is drawn by the sea shader from farmap.js): the skyline of the mainland, hotels along
 // the next beaches, woods, bridges from island to island, ships at anchor. One mesh, one draw call, about thirty thousand triangles; nothing
@@ -62,6 +63,6 @@ export function* buildFaraway(world, mat) {
   for (const [x, z, h] of [[-5200, 1500, 210], [-5450, 1700, 180], [-6100, -2600, 240], [-5800, 3800, 170]]) { box(x, Y, z, 3, h, 3, 0, [0.5, 0.2, 0.15]); for (const k of [0.5, 1]) box(x, Y + h * k, z, 4.5, 4, 4.5, 0, [0.4, 0.05, 0.03], 3); } box(110, Y, 3820, 9, 34, 9, 0.4, [0.75, 0.73, 0.68], 0, 0.6); box(110, Y + 34, 3820, 5, 4, 5, 0.4, [1, 0.9, 0.6], 2);
   const ship = (x, z, yaw, L, col, cargo) => { const c = cos(yaw), s = sin(yaw), at = (a) => [x + a * c, z - a * s]; box(x, SEA - 2, z, L, 11, L * 0.15, yaw, col, 0, 1.04); const b = at(-L * 0.38); box(b[0], SEA + 9, b[1], L * 0.1, 19, L * 0.13, yaw, [0.75, 0.74, 0.7], 1); box(b[0], SEA + 28, b[1], 5, 7, 5, yaw, [0.5, 0.2, 0.1]); if (cargo) for (let i = 0; i < 6; i++) { const q2 = at(-L * 0.25 + i * L * 0.115); box(q2[0], SEA + 9, q2[1], L * 0.105, r.range(5, 16), L * 0.13, yaw, pick([[0.5, 0.14, 0.08], [0.1, 0.2, 0.42], [0.55, 0.4, 0.1], [0.12, 0.34, 0.22], [0.5, 0.5, 0.5]])); } else for (let i = 0; i < 3; i++) { const q2 = at(-L * 0.16 + i * L * 0.2); box(q2[0], SEA + 9, q2[1], L * 0.13, 3.5, L * 0.11, yaw, [0.42, 0.18, 0.12]); } for (const a of [-0.38, 0.42]) { const p = at(a * L); box(p[0], SEA + 36, p[1], 1.6, 1.6, 1.6, yaw, [1, 0.8, 0.5], 2); } };
   ship(2750, -1650, 0.5, 235, [0.05, 0.1, 0.2], true); ship(3500, 820, 0.62, 190, [0.24, 0.05, 0.04], false); ship(2500, 2550, 0.45, 210, [0.04, 0.12, 0.08], true); ship(5200, -400, 1.9, 250, [0.08, 0.08, 0.09], true);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aFar', new THREE.Float32BufferAttribute(F, 4)); g.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1)); g.computeBoundingSphere();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aFar', new THREE.Float32BufferAttribute(F, 4)); g.setIndex(P.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1)); g.computeBoundingSphere(); letGo(g);
   const m = new THREE.Mesh(g, mat); m.name = 'far country'; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.matrixAutoUpdate = false; m.hwOrd = 5; return m;
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { clamp, lerp, smooth } from '../core/utils.js';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwLean, hwPh } from '../core/vendor-hooks.js';
 import { SKIES as KEYS, sunHeight, sunSide, sunLight, skyBrightness, nightness, lampLevel, exposure, moonAt } from './daylight.js';
 import { gate } from '../core/shader-gate.js';
 
@@ -87,7 +87,7 @@ export class Sky {
   // soft long shadows from a low sun, crisp ones at noon; far cascades have bigger texels and need more distance from the surface
   shadowLook(elev) { const L = this.csm.lights, soft = 1.25 + 1.7 * (1 - smooth(3, 32, elev)); for (let i = 0; i < L.length; i++) { const s = L[i].shadow, c = s.camera, t = (c.right - c.left) / s.mapSize.x; s.radius = i ? 1 + (soft - 1) * 0.6 : soft; s.normalBias = 0.018 + 0.36 * t; } }
 
-  reach(share = 1) { const q = this.engine.q; return (q.hwPh ? 110 : q.cascades < 3 ? 150 : 280) * share; }
+  reach(share = 1) { const q = this.engine.q; return (q.hwPh && q.cascades < 2 ? 110 : q.cascades < 3 ? 160 : 280) * share; }
   // sharper or cheaper shadows while the game runs (core/autotune.js): only buffers and numbers change, no shader. The far cascades give way first.
   shadowSet(size, share) {
     const C = this.csm, far = this.reach(share), z = { 4096: [4096, 4096, 2048], 3072: [4096, 2048, 2048], 1536: [2048, 1536, 1024], 1024: C.lights.length > 2 ? [1536, 1024, 1024] : [1024, 1024], 768: [1024, 768] }[size] || [size, size, size]; let moved = false;
@@ -110,10 +110,10 @@ export class Sky {
 
   // pictures for this part of the day and the next one. `first`: only wait for what is seen now
   async ensureTex(i, first) {
-    const names = (n) => [...new Set(KEYS.slice(i, i + n).map((k) => k.n).filter(Boolean))], need = names(4), now = names(2);
+    const names = (n) => [...new Set(KEYS.slice(i, i + n).map((k) => k.n).filter(Boolean))], few = hwLean() && !this.assets.live, need = names(few ? 2 : 4), now = names(2); this.few = few; // phones fetch the skies of the hours to come when the game has started
     const load = (n) => { let p = this.loading.get(n); if (!p) { p = fetchOne(n).finally(() => this.loading.delete(n)); this.loading.set(n, p); } return p; }, fetchOne = async (n) => {
       if (this.tex.get(n)) return; this.tex.set(n, null); const t = await this.assets.texture('sky/' + n + '.jpg', { srgb: true, repeat: false, flip: true, aniso: false });
-      t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; this.tex.set(n, t); this.lastEnvKey = -1;
+      t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; await this.assets.squeeze(t, false); this.tex.set(n, t); this.lastEnvKey = -1;
     };
     for (const n of now) await load(n); const rest = (async () => { for (const n of need) await load(n); })().catch(() => {}); if (!first) await rest;
     for (const [n, t] of this.tex) if (t && !need.includes(n)) { t.dispose(); this.tex.delete(n); this.assets.textures.delete('sky/' + n + '.jpg|s'); }
@@ -129,7 +129,7 @@ export class Sky {
 
   update(dt, force = false) {
     this.hour = (this.hour + dt * this.timeScale + 24) % 24; const h = this.hour, i = this.keyIndex(h), A = KEYS[i], B = KEYS[i + 1], t = smooth(0, 1, (h - A.h) / (B.h - A.h)), U = this.uniforms, missing = (A.n && !this.tex.get(A.n)) || (B.n && !this.tex.get(B.n));
-    if (this.lastTexKey !== i) { this.lastTexKey = i; this.ensureTex(i); }
+    if (this.lastTexKey !== i || (this.few && this.assets.live)) { this.lastTexKey = i; this.ensureTex(i); }
     const elev = sunHeight(h), az = (sunSide(h) * Math.PI) / 180, er = (elev * Math.PI) / 180, wet = this.weather; this.elev = elev; this.sunDir.set(Math.sin(az) * Math.cos(er), Math.sin(er), -Math.cos(az) * Math.cos(er)).normalize();
     const lum = (this.lum = skyBrightness(elev) * (1 + 0.25 * wet)), night = (this.night = nightness(elev)); this.lamps = Math.max(lampLevel(elev), wet * 0.0);
     const I = sunLight(elev, this._c) * (1 - 0.93 * wet), c = this._c; this.sunIntensity = I; this.sunColor.setRGB(c[0], c[1], c[2]); this.sunUp = elev > -1.6;

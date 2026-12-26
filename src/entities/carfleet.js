@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { FarCars } from './farcars.js';
 import { lodChain } from '../core/simplify.js';
-import { hwPh } from '../core/vendor-hooks.js';
+import { hwPlain } from '../core/vendor-hooks.js';
 import { carKit, wheelKit, steeringKit, WHEEL } from './carkit.js';
 import { makeCarMaterials } from './carpaint.js';
 import { CarFx } from './carfx.js';
@@ -29,11 +29,11 @@ class Batch {
 
 export class CarFleet extends FarCars {
   constructor(game) {
-    const root = new THREE.Group(); root.name = 'cars'; game.engine.scene.add(root); super(game, root); this.dark.shadowSide = THREE.DoubleSide; this.sets = new Map(); this.lean = hwPh() || game.engine.qualityName === 'low'; this.mats = makeCarMaterials(game.world, this.lean); this.fx = new CarFx(game, root); this.mirror = new CarMirror(game); this.tick = 0; this.st = { near: 0, mid: 0, far: 0 };
+    const root = new THREE.Group(); root.name = 'cars'; game.engine.scene.add(root); super(game, root); this.dark.shadowSide = THREE.DoubleSide; this.sets = new Map(); this.lean = hwPlain() || game.engine.qualityName === 'low'; this.mats = makeCarMaterials(game.world, this.lean); this.fx = new CarFx(game, root); this.mirror = new CarMirror(game); this.tick = 0; this.st = { near: 0, mid: 0, far: 0 };
     this.C = new Float32Array(4); this.D = new Float32Array(4); this.zero = new Float32Array(4); this.rimA = new Float32Array(4); this.rimB = new Float32Array(4); this.rimC = new Float32Array(4);
   }
   // the clear coat comes and goes with the quality setting
-  quality() { const lean = hwPh() || this.g.engine.qualityName === 'low'; if (lean !== this.lean) { this.lean = lean; this.mats.car.clearcoat = lean ? 0 : 1; this.mats.car.needsUpdate = true; } }
+  quality() { const lean = hwPlain() || this.g.engine.qualityName === 'low'; if (lean !== this.lean) { this.lean = lean; this.mats.car.clearcoat = lean ? 0 : 1; this.mats.car.needsUpdate = true; } }
   set(key, geo, cap, sub) { let b = this.sets.get(key); if (!b) this.sets.set(key, (b = new Batch(geo, [this.mats.car, this.mats.glass], cap, this.root, sub))); return b; }
 
   // shadow shape of a kind of car: the far model, drawn in a little so that a car never throws specks of shadow on its own skin

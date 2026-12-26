@@ -100,7 +100,7 @@ export class Engine {
     if (this.composer) {
       this.composer.dispose();
     }
-    if (this.q.ao && !/[?&]noao/.test(location.search)) {
+    if (this.q.ao && !/[?&]noao/.test(location.search) && (!this.q.hwPh || this.renderer.extensions.has('EXT_color_buffer_float'))) {
       let ao = (this.ao = new N8AOPostPass(this.scene, this.camera, 16, 16));
       ao.configuration.aoRadius = 1.6;
       ao.configuration.distanceFalloff = 1;
