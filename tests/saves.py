@@ -14,13 +14,13 @@ def check(name, ok, info=''):
     if not ok: bad.append(name); print(f'  FAIL {name}  {str(info)[:700]}', flush=True)
 def note(*a): print(*a, flush=True)
 
-# a pretend the page host: window.__cl controls it (fail: error code, delay: ms per call, wait: ms before use() answers, never, docs: the database)
+# a pretend online store of the page around the game (src/core/host.js): window.__cl controls it (fail: error code, delay: ms per call, wait: ms before use() answers, never, docs: the database)
 FAKE = """(() => { const c = window.__cl = Object.assign({ fail: null, delay: 0, wait: 0, never: false, uid: 'u_1', docs: {}, sets: 0, subs: [] }, %s);
   const snap = (p) => { const d = c.docs[p]; return { id: p, exists: !!d, data: () => (d ? Object.freeze(JSON.parse(JSON.stringify(d))) : undefined), metadata: { fromCache: false, hasPendingWrites: false } }; };
   const go = async (f) => { if (c.delay) await new Promise((r) => setTimeout(r, c.delay)); if (c.fail) throw { code: c.fail, message: 'pretend' }; return f(); };
   c.other = (p, v) => { c.docs[p] = v; for (const s of c.subs) if (s.p === p) s.f(snap(p)); };
   const db = Object.freeze({ doc: (p) => { if (p.split('/').length %% 2) throw new TypeError('path'); return { get: () => go(() => snap(p)), set: (v) => go(() => { c.sets++; c.other(p, JSON.parse(JSON.stringify(v))); }), onSnapshot(f) { c.subs.push({ p, f }); go(() => snap(p)).then(f, () => {}); return () => {}; } }; } });
-  window.pageHost = Object.freeze({ use: async (n) => { if (c.never) return new Promise(() => {}); while (c.hold) await new Promise((r) => setTimeout(r, 50)); if (c.wait) await new Promise((r) => setTimeout(r, c.wait)); return n === 'user' ? { id: async () => c.uid } : n === 'db' ? (c.noDb ? null : db) : null; } });
+  window.hwHost = { api: Object.freeze({ use: async (n) => { if (c.never) return new Promise(() => {}); while (c.hold) await new Promise((r) => setTimeout(r, 50)); if (c.wait) await new Promise((r) => setTimeout(r, c.wait)); return n === 'user' ? { id: async () => c.uid } : n === 'db' ? (c.noDb ? null : db) : null; } }) };
 })()"""
 SAVE = 'data/users/u_1/save'
 
@@ -36,11 +36,11 @@ MORE = """(() => { const g = window.__game, S = HWX.saves; window.S = S;
 class Dev:
     """one device: its own browser storage; one page at a time (memory)"""
     def __init__(self, b, name, ua=None): self.b, self.name, self.ua, self.cx, self.pg, self.logs = b, name, ua, None, None, []
-    async def open(self, pageHost=None, query='', start=None):
+    async def open(self, online=None, query='', start=None):
         if not self.cx: self.cx = await self.b.new_context(viewport={'width': 900, 'height': 560}, **({'user_agent': self.ua} if self.ua else {}))
         await self.close(); self.pg = pg = await self.cx.new_page(); pg.set_default_timeout(400000)
         pg.on('console', lambda m: self.logs.append(m.text[:300]) if m.type == 'error' or '[game]' in m.text else None); pg.on('pageerror', lambda e: self.logs.append('PAGEERROR ' + str(e)[:300]))
-        if pageHost is not None: await pg.add_init_script(FAKE % json.dumps(pageHost))
+        if online is not None: await pg.add_init_script(FAKE % json.dumps(online))
         await pg.goto(f'http://127.0.0.1:{PORT}/index.html?{Q}{query}', wait_until='commit')
         await pg.wait_for_function('() => window.__ready || window.__err', timeout=400000, polling=250); err = await pg.evaluate('() => window.__err || null')
         if err: raise RuntimeError('boot: ' + err[:300])

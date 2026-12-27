@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, '..');
 const SITE = process.env.SITE_URL || JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).homepage;
-const ABOUT = 'Drive, fly, race and run from the police in a sunny beach city. A free open-world game that runs in the browser, in full screen and offline. By Syed Usman Ahmed.';
+const ABOUT = 'Drive, fly, race and run from the police in a sunny beach city. A free open-world game that runs in the browser, in full screen and offline.';
 const LICENCES = { rapier: 'node_modules/@dimforge/rapier3d-compat/LICENSE', anton: 'node_modules/@fontsource/anton/LICENSE', inter: 'node_modules/@fontsource/inter/LICENSE' };
 const files = (d) => readdirSync(d).sort().flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : [p]; });
 
@@ -18,7 +18,7 @@ export function webApp(scanAssets) {
     configResolved(c) { out = join(c.root, c.build.outDir); },
     transformIndexHtml: {
       order: 'post',
-      handler: (html) => html.replace(/<link rel="icon"[^>]*>\n/, '').replace(/<link rel="artifact-thumbnail"[^>]*>\n/, '').replace(/<meta name="search"[^>]*>\n/, '').replace('<head>\n', () => `<head>\n<script>window.__hwWeb = { build: '@BUILD@', ask: null }; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); __hwWeb.ask = e; if (__hwWeb.asked) __hwWeb.asked(); });</script>\n`)
+      handler: (html) => html.replace(/<link rel="icon"[^>]*>\n/, '').replace('<head>\n', () => `<head>\n<script>window.__hwWeb = { build: '@BUILD@', ask: null }; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); __hwWeb.ask = e; if (__hwWeb.asked) __hwWeb.asked(); });</script>\n`)
         .replace('</title>\n', () => `</title>
 <meta name="description" content="${ABOUT}">
 <link rel="manifest" href="./app.webmanifest">

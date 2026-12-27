@@ -42,8 +42,8 @@ MORE = """() => {
 }"""
 
 async def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('scenes'); ap.add_argument('--out', default='/home/dev/wt/shots/ui/wip'); ap.add_argument('--only', default='')
-    ap.add_argument('--draw', action='store_true'); ap.add_argument('--bg', default='/home/dev/wt/shots/ui/bg'); ap.add_argument('--q', default='low'); ap.add_argument('--dist', default='dist'); ap.add_argument('--timeout', type=int, default=900)
+    ap = argparse.ArgumentParser(); ap.add_argument('scenes'); ap.add_argument('--out', default='/tmp/heatwave-ui/wip'); ap.add_argument('--only', default='')
+    ap.add_argument('--draw', action='store_true'); ap.add_argument('--bg', default='/tmp/heatwave-ui/bg'); ap.add_argument('--q', default='low'); ap.add_argument('--dist', default='dist'); ap.add_argument('--timeout', type=int, default=900)
     a = ap.parse_args()
     sp = importlib.util.spec_from_file_location('scenes', a.scenes); mod = importlib.util.module_from_spec(sp); sp.loader.exec_module(mod)
     only = [x for x in a.only.split(',') if x]; os.makedirs(a.out, exist_ok=True)

@@ -1,7 +1,5 @@
 # HEATWAVE — Port Solana
 
-**A game by Syed Usman Ahmed**
-
 An open-world driving, flying and crime game that runs in your browser. No download page, no account, no ads.
 
 ### ▶ [Play it now](https://osmeae.github.io/heatwave-port-solana/)

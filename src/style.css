@@ -126,17 +126,6 @@ body {
   margin-top: 12px;
   font-size: 13px;
 }
-#loading .credits {
-  text-align: center;
-  color: #fff;
-  text-shadow: 0 1px 4px #000a;
-  padding: 0 12px;
-  font-size: 13px;
-  position: absolute;
-  bottom: max(14px, env(safe-area-inset-bottom));
-  left: 0;
-  right: 0;
-}
 .startbtn {
   pointer-events: auto;
   letter-spacing: 0.12em;
@@ -250,4 +239,3 @@ body {
 }
 
 /* whose game it is: title screen and loading picture */
-.by { font-size: 13px; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.86); margin: 6px 0 14px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }

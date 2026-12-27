@@ -55,7 +55,7 @@ await T('save codes', async () => {
   const C = globalThis.CompressionStream; globalThis.CompressionStream = undefined; assert.equal(await fromCode(await toCode(text)), text); globalThis.CompressionStream = C;
 });
 
-// ---------- online copy with a pretend the page host ----------
+// ---------- online copy with a pretend store ----------
 class Fake { // one shared database; every client() is one page
   constructor() { this.docs = new Map(); this.subs = new Set(); this.sets = 0; this.fail = null; this.delay = 0; }
   client({ useDelay = 0, uid = 'u_1', never = false, noDb = false } = {}) {
@@ -65,7 +65,7 @@ class Fake { // one shared database; every client() is one page
     return { use: async (name) => { if (never) return new Promise(() => {}); if (useDelay) await wait(useDelay); return name === 'user' ? { id: async () => uid } : noDb ? null : db; } };
   }
 }
-const cloud = (pageHost, o = {}) => { const log = []; const c = new CloudSave({ pageHost: () => pageHost, onRemote: (d) => { log.push(d); if (o.onRemote) o.onRemote(d, c); } }); c.gap = 120; c.flushGap = 10; c.pace = 0.01; c.waitForApi = false; c.log = log; c.start(); return c; };
+const cloud = (api, o = {}) => { const log = []; const c = new CloudSave({ host: () => api, onRemote: (d) => { log.push(d); if (o.onRemote) o.onRemote(d, c); } }); c.gap = 120; c.flushGap = 10; c.pace = 0.01; c.waitForApi = false; c.log = log; c.start(); return c; };
 const P = 'data/users/u_1/save';
 await T('online: first upload, one write per gap, newest wins, extra write on quit', async () => {
   const F = new Fake(), c = cloud(F.client()); c.push(doc('d_a', { d_a: 1 })); await wait(20); assert.equal(F.docs.get(P).rev, 1);
@@ -91,9 +91,9 @@ await T('online: offline at start and in between, then it catches up', async () 
   F.fail = 'unavailable'; c.push(doc('d_a', { d_a: 2 }), 'now'); await wait(40); assert.equal(c.state, 'offline'); c.push(doc('d_a', { d_a: 3 })); F.fail = null; c.kick(); await wait(200); assert.equal(F.docs.get(P).rev, 3);
 });
 await T('online: the store fails to open at first, then it works', async () => {
-  const F = new Fake(), good = F.client(); let n = 0; const c = new CloudSave({ pageHost: () => ({ use: async (k) => { if (++n <= 4) throw { code: 'unavailable' }; return good.use(k); } }) }); c.pace = 0.001; c.waitForApi = false; c.start(); c.push(doc('d_a', { d_a: 1 }), 'now');
+  const F = new Fake(), good = F.client(); let n = 0; const c = new CloudSave({ host: () => ({ use: async (k) => { if (++n <= 4) throw { code: 'unavailable' }; return good.use(k); } }) }); c.pace = 0.001; c.waitForApi = false; c.start(); c.push(doc('d_a', { d_a: 1 }), 'now');
   await wait(5); assert.equal(c.state, 'off'); await wait(120); assert.equal(c.state, 'ready'); assert.equal(F.docs.get(P).rev, 1);
-  let m = 0; const d = new CloudSave({ pageHost: () => ({ use: async () => { m++; throw { code: 'not_granted' }; } }) }); d.pace = 0.001; d.waitForApi = false; d.start(); await wait(60); assert.equal(m, 2); assert.equal(d.state, 'off'); // a no stays a no
+  let m = 0; const d = new CloudSave({ host: () => ({ use: async () => { m++; throw { code: 'not_granted' }; } }) }); d.pace = 0.001; d.waitForApi = false; d.start(); await wait(60); assert.equal(m, 2); assert.equal(d.state, 'off'); // a no stays a no
 });
 await T('online: storage full is said once and does not hammer', async () => {
   const F = new Fake(), c = cloud(F.client()); await wait(10); F.fail = 'quota_exceeded'; for (let i = 1; i < 6; i++) { c.push(doc('d_a', { d_a: i }), 'now'); await wait(15); } assert.equal(c.state, 'full'); assert.equal(c.writes, 1);
@@ -102,6 +102,6 @@ await T('online: a write that never ends does not block the game', async () => {
   const F = new Fake(), c = cloud(F.client()); await wait(10); c.slow = 20; c.giveUp = 60; F.delay = 1e6; c.push(doc('d_a', { d_a: 1 }), 'now'); await wait(35); assert.equal(c.state, 'offline'); F.delay = 0; await wait(150); assert.equal(F.docs.get(P).rev, 1); assert.equal(c.state, 'ready');
 });
 await T('online: reserve games', async () => {
-  const F = new Fake(), a = cloud(F.client()); await wait(10); await a.saveBackups([S.packDoc(doc('d_a', { d_a: 1 }))]); let got = null; const b = new CloudSave({ pageHost: () => F.client(), onBackups: (l) => { got = l; } }); b.start(); await wait(20); assert.equal(got.length, 1); assert.equal(S.unpackDoc(got[0]).rev, 1);
+  const F = new Fake(), a = cloud(F.client()); await wait(10); await a.saveBackups([S.packDoc(doc('d_a', { d_a: 1 }))]); let got = null; const b = new CloudSave({ host: () => F.client(), onBackups: (l) => { got = l; } }); b.start(); await wait(20); assert.equal(got.length, 1); assert.equal(S.unpackDoc(got[0]).rev, 1);
 });
 console.log(n + ' groups passed'); process.exit(0);

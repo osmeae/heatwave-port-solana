@@ -130,7 +130,7 @@ Before you finish: `npx vite build` clean, `kit.py boot` reaches READY with no c
 - A car that is put somewhere else (`setKinematicPose` with a long step) has no speed from that (`kinOdd`), or whoever takes it is shot away.
 - `tests/monkey.js` also takes tanks and jets, climbs, cheats, drifts, swims ashore, and looks for impossible things in every frame. `kit.py shot --settle 0` for strips of a movement.
 - Automatic graphics (core/tuner.js, `TASTE`): the picture comes first, less only when pictures really come late. `node tests/tuner-sim.mjs` after every change there. Phones with memory: `hwRich()` in core/vendor-hooks.js (phone = 2), with a net for lost pages.
-- features/unstick.js frees whoever is inside something solid. The game's author, Syed Usman Ahmed, is named on the loading and title screens, in the credits, README, page and app info: keep it there.
+- features/unstick.js frees whoever is inside something solid. The author's name stands on the credits page (and in the README's credits) and nowhere else: that is his wish.
 
 ## Phones (26 December 2026): "bad graphics, and it will not open"
 Never tried on a real phone from here. What is known comes from WebKit (`tests/iphone.py`), from its source, and from the diary below.

@@ -3,6 +3,7 @@
 // Each block is one element of its own (.sv-t on the title, .sv-p in the pause menu, .sv-ok in the HUD): to move one somewhere else,
 // put HWX.saves.ui.title / .pause / .sign there.
 import { HWX } from '../core/hooks.js';
+import { shareButton } from '../core/host.js';
 
 const CSS = `
 .sv-t{margin:16px auto 0;max-width:600px;font:500 14px/1.45 Inter,sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
@@ -10,7 +11,6 @@ const CSS = `
 .sv-sum{font-weight:700}.sv-sum b{font:400 19px/1 Anton,Impact,sans-serif;letter-spacing:.02em;color:#8dff9a;margin-right:4px}
 .sv-when{font-size:12.5px;opacity:.85}
 .sv-links{display:flex;flex-wrap:wrap;gap:4px 6px;justify-content:center;margin-top:8px}
-page-share{--page-color:#fff;--page-background:rgba(10,0,25,.5);--page-radius:999px;--page-height:34px;--page-font-family:Inter,sans-serif}
 .sv-btn{font:700 13px Inter,sans-serif;color:#fff;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.3);border-radius:22px;padding:8px 15px;min-height:38px;cursor:pointer}
 .sv-btn:hover{background:rgba(255,255,255,.16)}.sv-btn.main{background:#fff;color:#2b0b3a;border-color:#fff}.sv-btn:focus-visible{outline:3px solid #29e6ff;outline-offset:2px}
 .sv-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.sv-two .sv-card{display:flex;flex-direction:column;gap:6px;align-items:center}
@@ -110,7 +110,7 @@ HWX.boot.push((g) => {
     }
     title.replaceChildren(...kids);
   }
-  const share = document.createElement('page-share'); // the page host draws its own Share button here; anywhere else this stays empty
+  const share = shareButton(); // the page around the game may draw its own Share button here; anywhere else this stays empty
   const T0 = g.hud.showTitle.bind(g.hud);
   g.hud.showTitle = function () {
     const r = T0.apply(null, arguments), t = this.titleEl; if (!t) return r;

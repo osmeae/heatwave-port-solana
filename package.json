@@ -20,6 +20,5 @@
   "devDependencies": {
     "vite": "^8.4.2"
   },
-  "homepage": "https://osmeae.github.io/heatwave-port-solana/",
-  "author": "Syed Usman Ahmed"
+  "homepage": "https://osmeae.github.io/heatwave-port-solana/"
 }

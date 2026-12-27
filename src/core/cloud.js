@@ -6,6 +6,7 @@
 //    descend from: then the player is asked (game/savegame.js);
 //  - one write at a time, about one per minute, plus one when the player pauses, hides or leaves the page;
 //  - only the owner of the page (and editors in their organisation) may write. For everybody else it quietly stays off.
+import { hostApi } from './host.js';
 import { packDoc, unpackDoc, relation, VERSION } from './save.js';
 
 const ENDED = new Set(['revoked', 'not_granted', 'capability_disabled', 'capability_removed']);
@@ -14,8 +15,8 @@ const MAX_BYTES = 250 * 1024;
 const late = Symbol('late');
 
 export class CloudSave {
-  constructor({ onRemote = () => {}, onStatus = () => {}, onBackups = () => {}, pageHost = () => globalThis.pageHost, now = () => Date.now() } = {}) {
-    Object.assign(this, { onRemote, onStatus, onBackups, pageHost, now });
+  constructor({ onRemote = () => {}, onStatus = () => {}, onBackups = () => {}, host = hostApi, now = () => Date.now() } = {}) {
+    Object.assign(this, { onRemote, onStatus, onBackups, host, now });
     this.state = 'off';        // off · connecting · ready · offline · full
     this.why = '';             // why it is off, for tests and reports
     this.remote = undefined;   // the newest confirmed online game; undefined = not seen yet, null = there is none
@@ -29,8 +30,8 @@ export class CloudSave {
   // ---------------- finding the store ----------------
   async start() {
     if (this.starting) return; this.starting = true;
-    let c = this.pageHost();
-    for (let i = 0; i < 10 && !(c && typeof c.use === 'function'); i++) { if (i === 0 && !this.waitForApi) break; await new Promise((r) => setTimeout(r, 1000)); c = this.pageHost(); }
+    let c = this.host();
+    for (let i = 0; i < 10 && !(c && typeof c.use === 'function'); i++) { if (i === 0 && !this.waitForApi) break; await new Promise((r) => setTimeout(r, 1000)); c = this.host(); }
     if (!c || typeof c.use !== 'function') { this.off('no api'); return; }
     this.set('connecting');
     try {
