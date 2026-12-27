@@ -26,7 +26,7 @@ def deploy(change=None):
     shutil.rmtree(ROOT, ignore_errors=True); shutil.copytree(DIST, f'{ROOT}/{SUB}')
     if not change: return
     d = f'{ROOT}/{SUB}/'; L = json.load(open(d + 'offline.json')); old = L['build']; p = open(d + 'index.html').read()
-    f = next(x for x in L['files'] if x[0].startswith('assets/misc/prints')); new = f[0].split('?')[0] + '?id=' + change; f[0] = new; L['build'] = change
+    f = next(x for x in L['files'] if x[0].startswith('assets/misc/prints.jpg')); new = f[0].split('?')[0] + '?id=' + change; f[0] = new; L['build'] = change
     json.dump(L, open(d + 'offline.json', 'w')); open(d + 'index.html', 'w').write(p.replace(old, change)); return old
 async def main():
     deploy(); srv = serve(); port = srv.server_address[1]; url = f'http://127.0.0.1:{port}/{SUB}/'; prof = '/tmp/hw_prof'; shutil.rmtree(prof, ignore_errors=True)
@@ -66,9 +66,9 @@ async def main():
         srv.shutdown(); srv.server_close(); pg = await visit(); t = await pg.evaluate("[!!document.querySelector('.ttl .play'), !!navigator.serviceWorker.controller]"); ok('starts with the server gone', t == [True, True], t)
         await pg.click('.ttl .play'); await play(pg, 40); await asyncio.sleep(2); await play(pg, 5); t = await pg.evaluate("[__game.state, [...__game.assets.failed], !!HWX.west && !HWX.west.err]"); ok('plays with the server gone, no file missing', t[0] == 'play' and t[1] == [] and t[2], t); ok('no page errors', not pg.errs, pg.errs); await pg.close()
         # an update that breaks off half way: the old version must still start afterwards
-        old = deploy('aaaaaaaa01'); MODE['block'] = lambda p: 'prints' in p and 'aaaaaaaa01' in p; srv = serve(port); pg = await visit(); s = await fill(pg, 'failed'); ok('the update arrives at once', s[2] == 'aaaaaaaa01', s); await pg.close(); srv.shutdown(); srv.server_close()
+        old = deploy('aaaaaaaa01'); MODE['block'] = lambda p: 'prints.jpg' in p and 'aaaaaaaa01' in p; srv = serve(port); pg = await visit(); s = await fill(pg, 'failed'); ok('the update arrives at once', s[2] == 'aaaaaaaa01', s); await pg.close(); srv.shutdown(); srv.server_close()
         pg = await visit(); s = await state(pg); ok('update not complete: offline the old version starts', s[2] == old, s); await pg.close()
-        MODE['block'] = None; HITS.clear(); srv = serve(port); pg = await visit(); s = await fill(pg); b = await boxes(pg); u = b['heatwave-app']; got = [h for h in HITS if '/assets/' in h]; ok('then complete: only the changed file is downloaded, the old copy is gone', s[0] == 'ready' and len(got) <= 2 and len(u) == n + 1 and sum('prints' in x for x in u) == 1, f'{s} downloads {got}'); await pg.close(); srv.shutdown(); srv.server_close()
+        MODE['block'] = None; HITS.clear(); srv = serve(port); pg = await visit(); s = await fill(pg); b = await boxes(pg); u = b['heatwave-app']; got = [h for h in HITS if '/assets/' in h]; ok('then complete: only the changed file is downloaded, the old copy is gone', s[0] == 'ready' and len(got) <= 2 and len(u) == n + 1 and sum('prints.jpg' in x for x in u) == 1, f'{s} downloads {got}'); await pg.close(); srv.shutdown(); srv.server_close()
         pg = await visit(); s = await state(pg); ok('offline the new version starts', s[2] == 'aaaaaaaa01', s); await pg.close(); await cx.close()
     print('all good' if not bad else f'{bad} FAILED')
 with Slot(True): asyncio.run(main())

@@ -2,11 +2,12 @@
 // for as long as the graphics driver needs (minutes on some Macs), so the page looked dead at the end of loading. Now: "dry" frames start every
 // program the first pictures need (nothing is drawn), the driver works in the background while textures and models are handed over in small
 // pieces, then each program is drawn once, a few per frame, and only then comes the first real picture. See core/shader-gate.js.
+import * as THREE from 'three';
 import { gate, setGate, gateFrame } from './shader-gate.js';
 import { caughtUp, texturesOf, uploadMeshes, uploadTextures } from './gpu.js';
 import { nap, pause, tick, tidySoon, tidyUp } from './boot.js';
 
-const PATIENCE = 45000; // ms for the driver; after that the game starts with what is ready, the rest appears when it is done
+const PATIENCE = 45000, QUICK = 5000; // ms for the driver; after that the game starts with what is ready, the rest appears when it is done
 
 // one mesh per distinct (material, kind of mesh): that is what decides the shader variant
 function collect(scene) {
@@ -23,7 +24,7 @@ function start(engine, objects) {
   const R = engine.renderer, target = R.getRenderTarget(), group = { traverse: (f) => objects.forEach(f), traverseVisible() {} };
   try { R.setRenderTarget((engine.composer && engine.composer.inputBuffer) || target); return R.compile(group, engine.camera, engine.scene); } catch (x) { console.warn('[game] shader start', x); return new Set(); } finally { R.setRenderTarget(target); }
 }
-const meshesIn = (scene) => { const a = []; scene.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isLine) a.push(o); }); return a; };
+export const meshesIn = (scene) => { const a = []; scene.traverseVisible((o) => { if (o.isMesh || o.isPoints || o.isLine) a.push(o); }); return a; };
 
 // Programs the driver did not accept, with its reason. While drawing nobody asks for that (it would make the browser wait), so phones look here once before the first picture.
 export function refused(R) {
@@ -35,18 +36,34 @@ export function prepareRenderer(engine) {
   engine.scene.hwGate = true; const before = engine.scene.onBeforeRender; engine.scene.onBeforeRender = function (...a) { gateFrame(); before.apply(this, a); };
 }
 
+// what the camera sees right now (`view` has just run, so matrices and the marks of core/view.js are up to date)
+const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();
+function seen(scene, cam) { _fr.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); return meshesIn(scene).filter((o) => !o.hwHide && (!o.frustumCulled || _fr.intersectsObject(o))); }
+// What a phone may leave out of its very first picture: everything that holds nothing yet (effects), and everything that stands far away, other islands with their
+// own signs and fences, aircraft, crowds. The town itself, its ground, sea and sky always stay. They are hidden while the first shaders are made, not longer.
+const NEAR = 240, _bs = new THREE.Sphere();
+function putOff(game) {
+  const { scene, camera } = game.engine, W = game.world.group, L = [], c = camera.position; let town;
+  const far = (o) => { if (o.isInstancedMesh ? !o.count : o.geometry.drawRange.count === 0) return true; if (town || !o.frustumCulled && !o.material.isShaderMaterial) return false; const s = o.isInstancedMesh ? (o.boundingSphere || (o.computeBoundingSphere(), o.boundingSphere)) : (o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere)); return !s || _bs.copy(s).applyMatrix4(o.matrixWorld).distanceToPoint(c) > NEAR; };
+  for (const root of scene.children) { town = root === W || root === (game.sky && game.sky.dome) || root === game.player.c.root; root.traverseVisible((o) => { if ((o.isMesh || o.isPoints || o.isLine) && !o.isSkinnedMesh && far(o)) L.push(o); }); }
+  for (const o of L) o.visible = false; return () => { for (const o of L) o.visible = true; };
+}
+
 // Behind the loading screen, before the first picture. `views`: functions that point the camera somewhere the player will look first.
-export async function warmUpShaders(game, boot, views) {
-  const eng = game.engine, R = eng.renderer, t0 = performance.now(), textures = new Set(), log = { programs: 0, slow: 0 };
+// `quick` (phones): only what the first of them shows, and no long wait for the driver: a phone needs up to a tenth of a second for each shader. The rest
+// follows behind the title screen (RestOfShaders and `restOfMeshes` below).
+export async function warmUpShaders(game, boot, views, quick = false) {
+  const eng = game.engine, R = eng.renderer, t0 = performance.now(), textures = new Set(), log = { programs: 0, slow: 0 }; let back = () => {};
   const lost = () => R.getContext().isContextLost() || eng.lost;
   const progress = () => { let n = 0; for (const p of gate.started) if (p.isReady()) n++; return [n, gate.started.size || 1]; };
   boot.say('Preparing the graphics…'); gate.started.clear(); gate.seen.clear();
   try {
     // vertex data first: a dry frame would otherwise send all of it at once
-    boot.mark('vertex data'); for (const view of views) { view(); await pause(); } await uploadMeshes(R, meshesIn(eng.scene), { on: (k, n) => boot.part('textures', (0.4 * k) / n) }); await tidyUp();
+    if (quick) views = views.slice(0, 1);
+    boot.mark('vertex data'); for (const view of views) { view(); await pause(); } if (quick) back = putOff(game); await uploadMeshes(R, quick ? seen(eng.scene, eng.camera) : meshesIn(eng.scene), { on: (k, n) => boot.part('textures', (0.4 * k) / n) }); if (!quick) await tidyUp();
     boot.mark('start shaders'); setGate('dry');
     for (const [i, view] of views.entries()) {
-      eng.tryVariant(i); view(); do { gate.until = performance.now() + 14; eng.render(0); await pause(); } while (gate.held && !lost()); tidySoon();
+      eng.tryVariant(i); view(); do { gate.until = performance.now() + 14; eng.render(0); await pause(); tidySoon(); } while (gate.held && !lost());
     }
     setGate('off'); for (const m of gate.seen) texturesOf(m, R, textures);
     boot.part('shaders', 0.15); log.programs = gate.started.size;
@@ -57,7 +74,7 @@ export async function warmUpShaders(game, boot, views) {
     for (let quiet = performance.now(), best = 0; ;) {
       const [a, b] = progress(), ms = performance.now() - t0; if (a > best) { best = a; quiet = performance.now(); }
       if (a === b || lost()) break;
-      if (ms > PATIENCE || performance.now() - quiet > 20000) { log.slow = b - a; console.warn('[game] ' + (b - a) + ' of ' + b + ' shaders are not ready yet, starting without them'); break; }
+      if (ms > (quick ? QUICK : PATIENCE) || performance.now() - quiet > (quick ? 2000 : 20000)) { log.slow = b - a; console.warn('[game] ' + (b - a) + ' of ' + b + ' shaders are not ready yet, starting without them'); break; }
       boot.part('shaders', 0.15 + (0.55 * a) / b); boot.say(`Preparing the graphics… ${a} of ${b}` + (ms > 6000 ? ' (slow only the first time)' : '')); await nap(80);
     }
     boot.mark('shader inputs');
@@ -75,9 +92,12 @@ export async function warmUpShaders(game, boot, views) {
       }
     } finally { eng.endVariants(); eng.resize(true); }
   } catch (x) { console.warn('[game] shader warm-up skipped', x); }
-  finally { await tidyUp(); boot.mark(null); gate.started.clear(); gate.seen.clear(); gate.perFrame = 2; setGate('live'); views[0](); }
+  finally { back(); if (!quick) await tidyUp(); boot.mark(null); gate.started.clear(); gate.seen.clear(); gate.perFrame = 2; setGate('live'); views[0](); }
   return log;
 }
+
+// after a quick start: the vertex data of everything the first picture did not show, a few MB per frame
+export const restOfMeshes = (engine) => uploadMeshes(engine.renderer, meshesIn(engine.scene), { mb: 4, gentle: true });
 
 // after the start: compile what the first pictures did not need, a little per call. Returns true when nothing is left.
 export class RestOfShaders {

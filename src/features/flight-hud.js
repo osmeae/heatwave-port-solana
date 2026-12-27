@@ -72,6 +72,7 @@ const CSS = `
 .hwfla{position:fixed;left:0;top:0;z-index:9;pointer-events:none;display:none;will-change:transform}
 .hwfla svg{display:block;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
 body.hwflying .hud-br{bottom:calc(max(24px,env(safe-area-inset-bottom)) + 176px)}
+body.hwflying:not(.touch) .hud-sub{left:calc((100vw - 356px + 17.5em) / 2);max-width:min(40em,calc(100vw - 356px - 19em))}
 body.hwflying .hud-dot,body.hwflying .hud-xh{display:none}
 .touch #hwfl{right:auto;left:max(14px,env(safe-area-inset-left));bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 4px);transform:scale(.74);transform-origin:0 0}
 .touch.hwhelp #hwfl{opacity:0}

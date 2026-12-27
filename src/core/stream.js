@@ -28,6 +28,6 @@ export class Stream {
 export class Held {
   constructor(first) { this.first = new Set(first); this.asked = new Map(); }
   has(n) { return this.first.has(n); }
-  // Nobody waits here forever: if the background loading has not come round after a few seconds, the asker simply loads it now.
-  wait(n) { let a = this.asked.get(n); if (!a) { let go; a = new Promise((r) => { go = () => { this.first.add(n); r(); }; }); a.go = go; this.asked.set(n, a); setTimeout(go, 6000); } return a; }
+  // Nobody waits here forever: if the background loading has not come round a few seconds after the start, the asker simply loads it now.
+  wait(n) { let a = this.asked.get(n); if (!a) { let go; a = new Promise((r) => { go = () => { this.first.add(n); r(); }; }); a.go = go; this.asked.set(n, a); const late = () => { if (assets.live) go(); else setTimeout(late, 6000); }; setTimeout(late, 6000); } return a; }
 }

@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webApp } from './web/plugin.js';
-import { ANIMS, AVATARS, NEAR_TEX, PROPS, START_SKIES, person } from './src/core/asset-plan.js';
+import { ANIMS, AVATARS, NEAR_TEX, PROPS, PHONE_CAST, START_SKIES, person } from './src/core/asset-plan.js';
 
 // Small performance patches to third-party code. Each replacement must match exactly once per listed count, so a library
 // update that moves the code fails the build loudly instead of silently dropping the patch.
@@ -171,8 +171,9 @@ const assetFiles = {
     order: 'post',
     handler(html, ctx) {
       const has = (p) => existsSync(join(ASSETS, served(p))), bundle = ctx.bundle || {}, wasm = Object.keys(bundle).find((f) => f.endsWith('.wasm'));
-      const early = { all: [...(wasm ? [wasm.replace(/^assets\//, '')] : []), ...[ANIMS].filter(has).map(served)], lean: START_SKIES.map((p) => p.replace(/\.jpg$/, '.small.jpg')).filter(has), full: [...START_SKIES, ...NEAR_TEX.map((p) => (has(p.replace(/\.webp$/, '.small.webp')) ? p.replace(/\.webp$/, '.small.webp') : p)), ...PROPS].filter(has).map(served), men: Object.fromEntries([['first', served(person(AVATARS[0]))], ...AVATARS.map((n) => [n, served(person(n))])]) };
-      if (web) { const F = scanAssets(); early.ids = Object.fromEntries([...early.all, ...early.lean, ...early.full, ...Object.values(early.men)].flatMap((p) => { const f = F[p.replace(/\.gltf\.json$/, '.glb')]; return f ? [[p, '?id=' + f[1]]] : []; })); } else early.ids = {};
+      const phone = (l) => l.map((p) => [p.replace(/\.(glb|jpg|webp)$/, '.small.$1'), p].find(has)).filter(Boolean).map(served); // the files phones ask for (slim() and firstVersion() in core/assets.js)
+      const early = { all: [...(wasm ? [wasm.replace(/^assets\//, '')] : []), ...[ANIMS].filter(has).map(served)], lean: phone([...START_SKIES, ...NEAR_TEX.filter((p) => !/_(nor|arm)\./.test(p)), ...PROPS.filter((p) => !/pistol/.test(p)), ...PHONE_CAST.map(person)]), cover: has('misc/loading.jpg') ? 'misc/loading.jpg' : '', full: [...START_SKIES, ...NEAR_TEX.map((p) => (has(p.replace(/\.webp$/, '.small.webp')) ? p.replace(/\.webp$/, '.small.webp') : p)), ...PROPS].filter(has).map(served), men: Object.fromEntries([['first', served(person(AVATARS[0]))], ...AVATARS.map((n) => [n, served(person(n))])]) }; early.small = Object.fromEntries(Object.entries(early.men).map(([k, p]) => [k, phone([p.replace(/\.gltf\.json$/, '.glb')])[0]]));
+      if (web) { const F = scanAssets(); early.ids = Object.fromEntries([...early.all, ...early.lean, ...early.full, early.cover, ...Object.values(early.men), ...Object.values(early.small)].flatMap((p) => { const f = F[p.replace(/\.gltf\.json$/, '.glb')]; return f ? [[p, '?id=' + f[1]]] : []; })); } else early.ids = {};
       // a page that hosts this build and offers it something (core/host.js) has its few lines in page/host.html; the web version needs none
       const extra = join(ROOT, 'page/host.html'); if (!web && existsSync(extra)) html = html.replace('</head>', () => readFileSync(extra, 'utf8') + '</head>');
       const n = html.length; html = html.replace(/\/\*early\*\/[\s\S]*?\/\*early\*\//, () => JSON.stringify(early)); if (n === html.length) throw new Error('index.html: no place for the early downloads');

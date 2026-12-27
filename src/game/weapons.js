@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GROUPS } from '../world/physics.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp } from '../core/utils.js';
+import { hwPh } from '../core/vendor-hooks.js';
 import { HWX } from '../core/hooks.js';
 
 // Guns and fists: hitscan bullets against the city, cars and people; muzzle flash, tracers, impacts.
@@ -10,7 +11,12 @@ const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3
 export class Weapons {
   constructor(game) { this.g = game; this.guns = new Map(); }
 
+  // Nobody shoots in the first seconds, so a phone does not wait for the pistol: until it has arrived, a hand holds nothing
   async init() {
+    if (!hwPh()) return this.load(); this.gunGeo = new THREE.BufferGeometry(); this.gunGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); this.gunMat = new THREE.MeshBasicMaterial({ visible: false }); this.gunLen = 0.2;
+    this.late = async () => { const g0 = this.gunGeo; await this.load(); for (const m of this.guns.values()) if (m.geometry === g0) { m.geometry = this.gunGeo; m.material = this.gunMat; } };
+  }
+  async load() {
     const g = await this.g.assets.gltf('props/service_pistol.glb');
     g.scene.updateMatrixWorld(true);
     const geos = []; let mat = null;

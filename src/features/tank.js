@@ -13,14 +13,15 @@ export function shoot(v, by, spread = 0) {
   // a thing right in front of the barrel: the shell goes off there, not behind it
   const c = _p.copy(v.group.position); c.y += 1.9; const l = _b.copy(_m).sub(c).length(), h = g.physics.ray(c.x, c.y, c.z, _b.x / l, _b.y / l, _b.z / l, l, GROUPS.STATIC | GROUPS.CAR, undefined, v.body), at = h ? c.addScaledVector(_b.divideScalar(l), Math.max(0, h.toi - 0.3)).clone() : _m.clone();
   HWX.ordnance.fire({ ...SHELL, pos: at, dir: _d.clone(), by, from: v });
-  const f = g.fx, P = _m; f.flash(P, 0xffb060, 60, 0.12, 40); for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28, r = Math.random() * 2.2; f.smoke.emit(P.clone().addScaledVector(_d, Math.random() * 1.4), new THREE.Vector3(_d.x * (4 + 7 * Math.random()) + Math.cos(a) * r, _d.y * 6 + Math.random() * 1.4, _d.z * (4 + 7 * Math.random()) + Math.sin(a) * r), 0.7 + Math.random() * 1.1, 0.5, 2.4, [0.62, 0.6, 0.56, 0.55], [0.5, 0.5, 0.5, 0], 2.2); } for (let i = 0; i < 7; i++) f.add.emit(P.clone().addScaledVector(_d, i * 0.28), _d.clone().multiplyScalar(9), 0.09, 0.9 - i * 0.08, 1.5, [7, 4, 1.5, 1], [3, 0.8, 0.1, 0], 1);
+  // fire forwards and out of both sides of the muzzle brake, then smoke
+  const f = g.fx, P = _m; f.flash(P, 0xffb060, 60, 0.12, 40); HWX.gunfx.flash(P, _d, 3); for (const s of [1, -1]) HWX.gunfx.flash(P, _f.set(_d.z * s, 0.1, -_d.x * s).normalize(), 1.7); for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28, r = Math.random() * 2.2; f.smoke.emit(P.clone().addScaledVector(_d, Math.random() * 1.4), new THREE.Vector3(_d.x * (4 + 7 * Math.random()) + Math.cos(a) * r, _d.y * 6 + Math.random() * 1.4, _d.z * (4 + 7 * Math.random()) + Math.sin(a) * r), 0.7 + Math.random() * 1.1, 0.5, 2.4, [0.62, 0.6, 0.56, 0.55], [0.5, 0.5, 0.5, 0], 2.2); } for (let i = 0; i < 7; i++) f.add.emit(P.clone().addScaledVector(_d, i * 0.28), _d.clone().multiplyScalar(9), 0.09, 0.9 - i * 0.08, 1.5, [7, 4, 1.5, 1], [3, 0.8, 0.1, 0], 1);
   if (f.dust) f.dust(_b.copy(P).setY(Math.max(0.2, g.physics.groundY(P.x, P.z, P.y + 1))), 5); g.audio.play('explosion', { pos: P, vol: 0.7 }); const b = v.body, I = v.T.mass * 1.15; b.applyImpulseAtPoint({ x: -_d.x * I, y: 0, z: -_d.z * I }, { x: P.x - _d.x * 4, y: v.group.position.y + 1.7, z: P.z - _d.z * 4 }, true);
   const d = g.cam.cam.position.distanceTo(P); g.cam.shake(clamp(1 - d / 40, 0, 1) * 0.7); if (by === g.player) { g.police.crime('gunfire', P); g.peds.panic(P, by, 60); } return true;
 }
 HWX.tankShoot = shoot;
 
 HWX.pIn.push((p, dt, inp, cam) => {
-  const v = mine(p); if (!v) return false; const g = p.g; v.turret.aim(cam.aimPoint(p), dt); if (inp.mouse.leftPressed || inp.mouse.left || inp.hit('fire') || inp.down('fire')) { if (shoot(v, p)) sight.flash = 1; } return false; // driving stays as in any car
+  const v = mine(p); if (!v) return false; const g = p.g; v.turret.aim(cam.aimPoint(p), dt); const pad = inp.device === 'pad' && inp.pad.on ? inp.pad.was : null; if (pad) inp.mouse.right = !!pad[4]; if (inp.mouse.leftPressed || inp.mouse.left || inp.hit('fire') || inp.down('fire') || (pad && pad[5])) { if (shoot(v, p)) sight.flash = 1; } return false; // driving stays as in any car
 });
 
 // climbing in or out: from the view over his shoulder to the view over the tank or back, without a cut. The mouse stays free
@@ -62,5 +63,5 @@ HWX.tankSight = sight;
 let told = null;
 HWX.tick.push((g) => {
   const v = g.player && mine(g.player); if (!v) { told = null; return; } if (v === told) return; told = v; const t = g.touch && g.touch.enabled;
-  setTimeout(() => { if (mine(g.player) === v) g.hud.subtitle(t ? '<b>FIRE</b>: main gun · swipe to turn it · <b>CAM</b>: gun sight' : '<b>Left mouse</b>: main gun, the mouse turns it · hold <b>right mouse</b>: gun sight', 6); }, 3600);
+  setTimeout(() => { if (mine(g.player) === v) g.hud.subtitle(t ? '<b>FIRE</b>: main gun · swipe to turn it · <b>CAM</b>: gun sight' : '<b>left click</b> main gun, the mouse turns it · hold <b>right mouse</b> gun sight', 6); }, 3600);
 });

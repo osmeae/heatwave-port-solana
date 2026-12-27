@@ -546,7 +546,7 @@ export class Traffic {
   walkSignal(node, roadAxis) { const s = this.signal(node, roadAxis === 'z' ? 'x' : 'z'); return s === -1 ? -1 : s === 2 ? 1 : 0; }
 
   // ---------------- spawning ----------------
-  pickType() { let t = this.r() * 100; for (const [k, w] of TYPES) { if ((t -= w) <= 0) return k; } return 'sedan'; }
+  pickType() { let t = this.r() * 100; if (this.few) return this.few[Math.floor((t / 100) * this.few.length)]; for (const [k, w] of TYPES) { if ((t -= w) <= 0) return k; } return 'sedan'; } // (few: while a phone loads, core kinds only)
 
   spawnCar(lane, s) {
     let p = this.pose(lane, s, {}),

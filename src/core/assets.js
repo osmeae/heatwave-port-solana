@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { FILES, SKY_META } from 'virtual:hw-files';
 import { hwStrip, hwBC, hwGZ, hwShrink, hwFlat, hwRZ } from './device.js';
-import { hwCounts, hwPh, hwRich } from './vendor-hooks.js';
+import { hwCounts, hwPh, hwPlain, hwRich } from './vendor-hooks.js';
 import { limit, nap, tick } from './boot.js';
 import { LATER_TEX, SPARE_TEX } from './asset-plan.js';
 import { texturesOf, uploadMeshes, uploadTextures } from './gpu.js';
@@ -39,6 +39,7 @@ function pictureSize(b) {
 // Off the main thread where the browser can (createImageBitmap); an ordinary <img> is the fallback. Returns [picture, already flipped?]
 async function decodePicture(bytes, type, { flip = false, cap = 0, size = null } = {}) {
   const blob = new Blob([bytes], { type }), o = { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...size };
+  if (size && size.resizeWidth) { const [w, h] = pictureSize(bytes); if (w && w <= size.resizeWidth && h <= size.resizeHeight) for (const k in size) delete o[k]; } // never larger than it came
   if (cap) { const [w, h] = pictureSize(bytes), m = Math.max(w, h); if (m > cap) { o.resizeWidth = Math.round((w * cap) / m); o.resizeHeight = Math.round((h * cap) / m); o.resizeQuality = 'high'; } }
   try { return [await limit(createImageBitmap(blob, o), 15000, 'decoding a picture'), flip]; } catch { /* old browser or a stuck decoder */ }
   const url = URL.createObjectURL(blob), im = new Image();
@@ -65,6 +66,8 @@ const store = { box: undefined, fresh: [], async open() { if (this.box === undef
   // after the start, in quiet moments: store what was downloaded, drop what no longer belongs to the game
   async tidy() { const b = await this.open(); if (!b) return; try { while (this.fresh.length) { const [p, buf] = this.fresh.shift(); await b.put(this.url(p), new Response(buf)); await nap(60); } const keep = new Set(Object.keys(FILES).map((p) => this.url(p))); for (const r of await b.keys()) if (!keep.has(r.url)) await b.delete(r); } catch { this.box = null; } } };
 const served = (p) => (p.endsWith('.glb') ? p.slice(0, -4) + '.gltf.json' : p);
+// Phones have files of their own where the full one holds more than they show (tools/art/phone_files.py): models without surface pictures, smaller noise for sand and lawn, small skies
+const PHONE = /^(props|chars|misc|sky)\//, slim = (p) => { if (!hwPh() || !PHONE.test(p)) return p; const s = p.replace(/\.(glb|jpg)$/, '.small.$1'); return FILES[s] ? s : p; };
 export const address = (p) => BASE + served(p) + (WEB && FILES[p] ? '?id=' + FILES[p][1] : '');
 const online = () => (navigator.onLine === false ? new Promise((r) => { const t = setInterval(() => navigator.onLine !== false && end(), 1000), end = () => { clearInterval(t); removeEventListener('online', end); r(); }; addEventListener('online', end); }) : null);
 
@@ -72,7 +75,7 @@ export class AssetStore {
   constructor() {
     this.raw = new Map(); this.gltfs = new Map(); this.textures = new Map(); this.jobs = new Map(); this.queue = []; this.running = 0;
     this.manifest = { files: Object.fromEntries(Object.entries(FILES).map(([p, f]) => [p, f[0]])), packed: true };
-    this.maxAniso = 8; this.failed = new Set(); this.used = new Set(); this.later = []; this.pending = new Map(); this.live = false; this.uploads = []; this.patient = true; this.renderer = null; this.waitingForNet = false; this.fromStore = 0;
+    this.maxAniso = 8; this.failed = new Set(); this.used = new Set(); this.later = []; this.pending = new Map(); this.live = false; this.uploads = []; this.twice = []; this.patient = true; this.renderer = null; this.waitingForNet = false; this.fromStore = 0;
   }
   async loadManifest() {} // the list of files is part of the code now
   fileOf(p) { return served(p); }
@@ -89,7 +92,10 @@ export class AssetStore {
   // big textures have a small first version; that is the one a start needs
   firstVersion(p) { const s = p.replace(/\.webp$/, '.small.webp'); return this.patient && FILES[s] ? s : p; }
   want(paths, rank = RANK.SOON) { for (const p of paths) if (!this.used.has(p)) this.bytes(p, rank); }
-  drop(path) { this.raw.delete(path); this.jobs.delete(path); this.used.add(path); } // unpacked: the download itself is not needed any more
+  drop(path) { this.used.add(path); if (!this.live && /^(tex|misc)\//.test(path)) { this.twice.push(path); return; } this.raw.delete(path); this.jobs.delete(path); } // unpacked: the download itself is not needed any more (streets and walls: some pictures are read as colour and as numbers, so they stay until the game runs)
+  goLive() { this.live = true; for (const p of this.twice.splice(0)) { this.raw.delete(p); this.jobs.delete(p); } }
+  // what this device needs of the files in the plan (core/asset-plan.js), by the names it will ask for
+  mine(paths) { return paths.filter((p) => !(hwPlain() && /^tex\/.*_(nor|arm)\.webp$/.test(p))).map((p) => slim(this.firstVersion(p))); }
   progress(paths) { let got = 0, all = 0; for (const p of paths) { const size = (FILES[p] || [0])[0], d = this.jobs.get(p); all += size; got += !d || d.state === 'done' || d.state === 'failed' ? size : Math.min(size, d.got); } return [got, all]; }
   async fetchAll(paths, onProgress) { const n = paths.length; let k = 0; await Promise.all(paths.map((p) => this.bytes(p, RANK.ASKED).then(() => onProgress && onProgress(++k / n, p)))); }
 
@@ -168,15 +174,11 @@ export class AssetStore {
 
   // Textures of streets and walls are handed out at once with their average colour; the picture follows (first a small one when there is one,
   // the full one after the start). So building the city never waits for a download, and a missing file is a plain wall instead of an error.
-  async texture(path, opts = {}, hw) {
+  async texture(path, opts = {}) {
     const { srgb = true, repeat = true, flip = true, aniso = true } = opts, key = path + (srgb ? '|s' : '|l');
     const have = this.textures.get(key); if (have) { if (have.source && have.source.hwR) await this.refill(have.source); return have; }
-    if (hwPh() && !hw) {
-      if (!hwRich() && /^tex\/.*_(nor|arm)\.webp$/.test(path)) { const d = hwFlat(/_nor\./.test(path)); this.textures.set(key, d); return d; }
-      return this.hwLk(() => this.texture(path, opts, 1));
-    }
-    if (hw) hwBC(path);
-    const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg', f = FILES[path] || [], small = path.replace(/\.webp$/, '.small.webp').replace(/^(sky\/.*)\.jpg$/, hw ? '$1.small.jpg' : '$1.jpg'), cap = /^tex\//.test(path) ? (hw && !/signs/.test(path) ? 1024 : this.cap) : 0, tall = /^tex\/(walls_|signs|rooms|decals|leaves)/.test(path); // tall: many pictures in one, must keep its shape
+    const hw = hwPh(); if (hw && !hwRich() && /^tex\/.*_(nor|arm)\.webp$/.test(path)) { const d = hwFlat(/_nor\./.test(path)); this.textures.set(key, d); return d; }
+    const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg', f = FILES[path] || [], small = path.replace(/\.webp$/, '.small.webp').replace(/^((?:sky|misc)\/.*)\.jpg$/, hw ? '$1.small.jpg' : '$1.jpg'), cap = /^tex\//.test(path) ? (hw && !/signs/.test(path) ? 1024 : this.cap) : 0, tall = /^tex\/(walls_|signs|rooms|decals|leaves)/.test(path); // tall: many pictures in one, must keep its shape
     const load = async (p, rank) => { const b = await this.bytes(p, rank); try { return (await decodePicture(b, type, { flip, cap: tall ? 0 : cap, size: hw ? hwRZ(path) : null }))[0]; } finally { this.drop(p); } };
     const t = new THREE.Texture(flat(f[4] || (/_nor\./.test(path) ? '8080ff' : /_arm\./.test(path) ? 'ffc000' : '9a968e')));
     const show = (pic, from) => { t.flipY = flip && !isBitmap(pic); this.swap(t, pic, from); };
@@ -184,15 +186,17 @@ export class AssetStore {
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = aniso ? this.maxAniso : 1; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.source.hwFamily = [t]; t.source.hwEager = /^tex\//.test(path); if (/^(tex|sky)\//.test(path) && !/walls_nor/.test(path)) this.pack(t, /_nor\./.test(path));
     // which file first, and which one afterwards
-    const weak = FILES[small] && small !== path && (hw ? cap || /^sky\//.test(path) : cap && cap <= 1024), first = FILES[small] && small !== path && (this.patient || weak) ? small : path, last = weak ? small : path, late = this.patient && LATER_TEX.includes(path);
+    const weak = FILES[small] && small !== path && (hw ? cap || /^(sky|misc)\//.test(path) || !hwRich() : cap && cap <= 1024), first = FILES[small] && small !== path && (this.patient || weak) ? small : path, last = weak ? small : path, late = this.patient && LATER_TEX.includes(path);
     const again = (p) => () => load(p), nor = /_nor\./.test(path), get = async (p, rank) => { const pic = await load(p, rank); return () => { show(pic, again(p)); if (hw && this.live) this.squeeze(t, nor); }; };
-    const wait = hw || !/^tex\/|^misc\//.test(path); // skies: the caller keeps the old sky until the new one is here
+    const wait = !/^tex\/|^misc\//.test(path); // skies: the caller keeps the old sky until the new one is here
     if (SPARE_TEX.includes(path)) { this.textures.set(key, t); t.onUpdate = () => { for (const x of t.source.hwFamily) x.onUpdate = null; get(last, RANK.ASKED).then((put) => put(), () => {}); }; return t; }
-    const job = late ? null : get(first, RANK.ASKED).then((put) => put(), (x) => { console.warn('[game] ' + x.message); this.later.push({ path, rank: 2, run: () => get(last, RANK.LATER) }); });
+    // phones: all pictures are fetched side by side, but unpacked and handed to the chip one after the other, so memory never peaks
+    const come = async () => { if (!hw) return (await get(first, RANK.ASKED))(); await this.bytes(first, RANK.ASKED); await this.hwLk(async () => {
+      hwBC(path); (await get(first, RANK.ASKED))(); if (!window.__hwRS) hwShrink({ map: t }, /^sky\//.test(path) ? 1536 : tall ? 2048 : 512); if (!/^sky\//.test(path)) await this.squeeze(t, nor); // (the sky sets its own way of sampling first)
+    }); };
+    const job = late ? null : come().catch((x) => { console.warn('[game] ' + x.message); this.later.push({ path, rank: 2, run: () => get(last, RANK.LATER) }); });
     if (late || first !== last) { t.source.hwSoon = 1; this.later.push({ path, rank: late ? 1 : 0, run: () => get(last, RANK.SOON) }); }
     this.textures.set(key, t); if (job) { this.pending.set(path, job); job.then(() => this.pending.delete(path)); } if (wait) await job;
-    if (hw && !window.__hwRS) hwShrink({ map: t }, /^sky\//.test(path) ? 1536 : tall ? 2048 : 512);
-    if (hw && !late && !/^sky\//.test(path)) await this.squeeze(t, nor); // (the sky sets its own way of sampling first)
     return t;
   }
 
@@ -201,7 +205,7 @@ export class AssetStore {
   hwLk(f) { const p = (this.hwP || Promise.resolve()).then(f, f); this.hwP = p.catch(() => {}); return p; }
   gltf(path, hw) {
     if (this.gltfs.has(path)) return Promise.resolve(this.gltfs.get(path));
-    if (hwPh() && !hw) return this.hwLk(() => this.gltf(path, 1));
+    if (hwPh() && !hw) return this.bytes(slim(path)).then(() => this.hwLk(() => this.gltf(path, 1)));
     const jobs = (this.gltfJobs ||= new Map()); let j = jobs.get(path);
     if (!j) { j = this.model(path, hw).finally(() => jobs.delete(path)); jobs.set(path, j); }
     return j;
@@ -209,10 +213,10 @@ export class AssetStore {
   // Models are JSON glTF files with their one buffer as base64 inside (the hosting serves no .glb). The loader gets the unpacked buffer and
   // our own picture decoding, so it never has to fetch data: or blob: addresses.
   async model(path, hw) {
-    if (hw) hwBC(path);
+    if (hw) hwBC(path); const file = slim(path);
     const open = async () => {
-      const json = JSON.parse(new TextDecoder().decode(await this.bytes(path))), b = json.buffers && json.buffers[0]; let bin = new Uint8Array(0);
-      if (b && typeof b.uri === 'string' && b.uri.startsWith('data:')) { bin = decodeBase64(b.uri.slice(b.uri.indexOf(',') + 1)); delete b.uri; } this.drop(path); return { json, bin };
+      const json = JSON.parse(new TextDecoder().decode(await this.bytes(file))), b = json.buffers && json.buffers[0]; let bin = new Uint8Array(0);
+      if (b && typeof b.uri === 'string' && b.uri.startsWith('data:')) { bin = decodeBase64(b.uri.slice(b.uri.indexOf(',') + 1)); delete b.uri; } this.drop(file); return { json, bin };
     };
     await tick(); let { json, bin } = await open();
     if (json.clipPack) { await limit(MeshoptDecoder.ready, 15000, 'the unpacker'); const c = unpackMotion(json, decodeBase64, MeshoptDecoder); this.gltfs.set(path, c); return c; }

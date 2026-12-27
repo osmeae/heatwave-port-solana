@@ -43,7 +43,7 @@ export class GameCamera {
       (Math.abs(look.dx) + Math.abs(look.dy) > 1e-5 ? (this.lastLook = 0) : (this.lastLook += dt),
       (this.yaw -= look.dx),
       (this.pitch = clamp(this.pitch + look.dy, -1, 1.25)),
-      (input.hit('v') || input.hit('c') || input.hit('camera')) && (this.carMode = (this.carMode + 1) % 3),
+      p.state !== 'foot' && p.state !== 'swim' && (input.hit('v') || input.hit('c') || input.hit('camera')) && (this.carMode = (this.carMode + 1) % 3), // (on foot nothing showed it: the next car then began in another view)
       (this.kickA = damp(this.kickA, 0, 14, dt)),
       HWX.cam.some(f => f(this, dt, p, input)) || (p.state === 'car' && p.vehicle ? this.carCam(dt, p.vehicle) : this.footCam(dt, p)),
       this.shakeA > 0.001)

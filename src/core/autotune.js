@@ -59,8 +59,8 @@ export class AutoTune {
   }
   keep() { try { const all = read(), s = this.tuner.save(), T = this.tuner; if (!T.sure && T.now < 8) return; s.low = this.lowNext(); all[this.card || ''] = s; const names = Object.keys(all); while (names.length > 6) delete all[names.shift()]; localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage is blocked: the next start measures again */ } }
   // would the other kind of picture be right next time? Low when even its cheapest form is too slow, the full one when Low has a lot of room
-  lowNext() { const T = this.tuner, l = T.last, was = read()[this.card]; if (T.mode !== 'auto' || !l) return !!(was || this.guess).low; /* Low by choice or after a broken start says nothing about Auto */ if (T.env.lean) return T.speed.g < 0.13 || hwLean() || this.guess.g < 0.03; return T.speed.g < 0.085 && T.gi >= T.G.length - 2; }
+  lowNext() { const T = this.tuner, l = T.last, was = read()[this.card]; if (T.mode !== 'auto' || !l) return !!(was || this.guess).low; /* Low by choice or after a broken start says nothing about Auto */ if (T.env.lean) return T.speed.g < (hwLean() ? 0.16 : 0.13) || this.guess.g < 0.03; /* (a phone on the light picture must find its way back too) */ return T.speed.g < 0.085 && T.gi >= T.G.length - 2; }
 
   // what is going on, in plain words (settings screen)
-  words() { const T = this.tuner; if (!T) return ''; const s = T.say(), low = s.fps < 45 ? ', a steady ' + s.fps + ' pictures a second' : ''; return `${NAMES[s.name] || s.name}, ${s.percent}% resolution${low}`; }
+  words() { const T = this.tuner; if (!T) return ''; const s = T.say(), low = s.fps < 45 ? ', a steady ' + s.fps + ' pictures a second' : ''; if (hwLean()) return `${this.g.engine.q.lean ? 'light picture' : 'best picture'}, ${s.percent}% sharp, ${Math.round(this.g.fps || 0)} pictures a second${this.g.startTook ? '. This start took ' + this.g.startTook + ' seconds' : ''}`; return `${NAMES[s.name] || s.name}, ${s.percent}% resolution${low}`; }
 }

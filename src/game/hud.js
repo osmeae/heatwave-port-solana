@@ -10,6 +10,8 @@ import { situation, translate } from './prompts.js';
 import { Maps, BigMap } from './map.js';
 import { Screens } from './screens.js';
 
+// phones: what stands in the column beside the map, and in the one under the buttons (from top to bottom; the order is set in hud-style.js)
+const BESIDE = ['.hud-br', '.hwc-sc', '.hws-hud', '.hwc-pop', '.hwc-meter'], UNDER = ['.hud-radio', '#hwcs'];
 const TEXT = [0.88, 1, 1.18, 1.38], RANK = { use: 3, enter: 2, mouse: 1 };
 // plain text with <b>...</b> allowed, nothing else
 const rich = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/&lt;(\/?)b&gt;/g, '<$1b>').replace(/&lt;(\/?)b>/g, '<$1b>');
@@ -32,7 +34,7 @@ export class HUD {
       <div class="hud-tr"><div class="hud-stars"></div><div class="hud-cash off"><span class="hud-plus off"></span><span class="hud-money">$0</span></div><div class="hud-clock off"></div></div>
       <div class="hud-br"><div class="hud-veh"></div><div class="hud-area"></div><div class="hud-wpn off"><span class="ammo"></span><span class="icon"></span></div><div class="hud-speed">0<small>km/h</small></div><div class="hud-rev"><span></span><u><i></i></u></div><div class="hud-dmg"><i></i></div></div>
       <div class="hud-sub"></div>
-      <div class="hud-radio">${svg('radio')}<div></div><small></small></div>
+      <div class="hud-radio gone">${svg('radio')}<div></div><small></small></div>
       <div class="hud-big"><div></div><small></small></div>
       <div class="hud-xh"></div><div class="hud-dot"></div><div class="hud-fps"></div>`;
     document.body.appendChild(h);
@@ -47,6 +49,7 @@ export class HUD {
     this.prompts = document.createElement('div'); this.prompts.className = 'hud-prompts'; document.body.appendChild(this.prompts);
     this.pr = document.createElement('div'); this.pr.className = 'hud-prompt'; this.prompts.appendChild(this.pr);
     this.pr.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.g.input.touch.pressed.add(this.prK || 'e'); });
+    this.el.mm.addEventListener('pointerdown', (e) => { if (this.g.input.device !== 'touch') return; e.preventDefault(); this.toggleMap(true); }); // phones: a tap on the small map opens the big one
     this.mmQ = this.el.mm.getContext('2d'); this.maps = new Maps(this); this.big2 = new BigMap(this.maps); this.mapEl = this.big2.el; this.screens = new Screens(this); this.pauseEl = this.screens.pauseEl;
     this.money = this.g.player.money; this.lastWeapon = null; this.applyUI(); this.resize();
     // who owns the keys and the mouse right now
@@ -64,10 +67,18 @@ export class HUD {
   }
   scale() {
     const w = innerWidth, h = innerHeight, touch = document.body.classList.contains('touch'), base = touch ? clamp((Math.min(w, h) / 390) * 12.6, 11.5, 17) : 16 * clamp(Math.min(w / 1440, h / 860), 0.8, 1.35), t = TEXT[this.g.settings.textSize ?? 1], u = touch ? Math.max(base * Math.min(t, 1), Math.min(base * t, w / (w > h ? 54 : 30))) : base * t; // on a phone, larger words may not squeeze the goal between map and buttons away
-    document.documentElement.style.setProperty('--u', u.toFixed(2) + 'px'); const r = Math.min(2, window.devicePixelRatio || 1), W = (touch ? 12.4 : 15.5) * u, H = (touch ? 7.9 : 10) * u, c = this.el.mm;
-    c.width = Math.round(W * r); c.height = Math.round(H * r); this.dpr = r; this.maps.zoomU = W / 248; this.maps.key = 0; this.u = u;
+    const b = touch ? base * clamp(t, 0.94, 1.08) : u, D = document.documentElement.style; // b: buttons and map of a phone. Larger words make them hardly larger, or no room is left for the words
+    D.setProperty('--u', u.toFixed(2) + 'px'); D.setProperty('--b', b.toFixed(2) + 'px'); const r = Math.min(2, window.devicePixelRatio || 1), W = (touch ? 12.4 : 15.5) * b, H = (touch ? 7.9 : 10) * b, c = this.el.mm;
+    c.width = Math.round(W * r); c.height = Math.round(H * r); this.dpr = r; this.maps.zoomU = W / 248; this.maps.key = 0; this.u = u; this.b = b;
   }
-  resize() { if (this.el) this.scale(); }
+  resize() { if (this.el) { this.scale(); this.columns(); } }
+  // On a phone everything that comes and goes stands in two columns, so nothing can lie on anything else, whatever happens at the same time. Computers have room: there each thing keeps its own place.
+  // (Other modules make their signs when they are first needed: looked up again now and then.)
+  columns() {
+    const on = document.body.classList.contains('touch'), R = this.root, up = on && innerHeight > innerWidth; if (!on && !this.packed) return; this.packed = on; const L = R.querySelector('.hud-tl'), T = (this.tr ||= R.querySelector('.hud-tr'));
+    const put = (list, to) => { for (const q of list) for (const e of document.querySelectorAll(q)) { const want = to || e.hwHome || R; if (e.parentNode === want) continue; if (to) e.hwHome ||= e.parentNode; want.appendChild(e); } };
+    put(BESIDE, on && L); put(UNDER, on && T); put(['.hud-tr', '.hud-feed'], up && L); // held upright there is only room for one column, under the map
+  }
 
   // ---------------- the maps ----------------
   toggleMap(force) {
@@ -89,7 +100,7 @@ export class HUD {
   hideTitle() { this.screens.endTitle(); }
 
   // ---------------- messages ----------------
-  timed(el, key, dur) { el.style.opacity = 1; clearTimeout(this.timers[key]); this.timers[key] = setTimeout(() => (el.style.opacity = 0), dur * 1000); }
+  timed(el, key, dur) { el.classList.remove('gone'); el.style.opacity = 1; clearTimeout(this.timers[key]); this.timers[key] = setTimeout(() => { el.style.opacity = 0; this.timers[key] = setTimeout(() => el.classList.add('gone'), 700); }, dur * 1000); } // gone: takes no room in the columns of a phone
   // a short instruction, top left. Long texts come as several cards, one after the other
   help(html, dur = 6) {
     const use = /^<b>E<\/b>\s*(.+)$/.exec(html); if (use && dur < 1.5) return this.prompt('use', `<b>E</b> ${use[1]}`, dur + 0.15);
@@ -174,6 +185,7 @@ export class HUD {
       this.spT = 0.1; this.set('sp', Math.round(Math.abs(v.speed) * 3.6), (x) => { el.speed.firstChild.nodeValue = x; }); this.set('gear', v.speed < -0.6 ? 'R' : String(v.gear || 1), (x) => { el.revN.textContent = x; }); this.set('rev', Math.round(clamp((v.rpm || 0) / (v.T.fast ? 7400 : 6000), 0, 1) * 25), (x) => { el.revI.style.clipPath = `inset(0 ${100 - x * 4}% 0 0)`; });
       this.set('dmgOn', v.health < 980, (x) => { el.dmg.style.display = x ? 'block' : 'none'; }); this.set('dmg', Math.round(clamp(v.health / 10, 0, 100)), (x) => { el.dmgi.style.width = x + '%'; el.dmgi.style.background = x < 30 ? '#ff6a5a' : '#ffb35c'; });
     }
+    if ((this.colT = (this.colT || 0) - dt) <= 0) { this.colT = 0.6; this.columns(); }
     if (this.pr.on && (this.prT -= dt) <= 0) { this.pr.on = false; this.pr.style.display = 'none'; }
     this.set('fps', !!g.settings.showFps, (x) => { el.fps.style.display = x ? 'block' : 'none'; });
     if (g.settings.showFps && (this.fpT = (this.fpT ?? 1) + dt) > 0.5) { this.fpT = 0; el.fps.textContent = `${Math.round(g.fps)} fps · ${g.tune ? g.tune.words() : ''} · ${g.engine.renderer.info.render.calls} draws`; }

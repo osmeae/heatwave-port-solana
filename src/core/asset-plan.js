@@ -22,6 +22,7 @@ export const FIRST_MEN = ['Male_Adult_01', 'Sports_Male_01', 'Male_Adult_16', 'B
 export const FIRST_WOMEN = ['Sports_Female_01', 'Business_Female_01', 'Female_Adult_17', 'Female_Adult_01'];
 
 export const FIRST_CAST = [...FIRST_MEN, ...FIRST_WOMEN];
+export const PHONE_CAST = ['Business_Male_06', 'Sports_Male_01', 'Sports_Female_01', 'Business_Female_01']; // phones begin with these
 export const person = (n) => `chars/${n}.glb`;
 export const PROPS = ['fire_hydrant', 'exterior_aircon_unit', 'outdoor_table_chair_set_01', 'plastic_monobloc_chair_01',
   'concrete_road_barrier_02', 'wooden_picnic_table', 'lifebuoy', 'wooden_crate_01', 'Barrel_01', 'cardboard_box_01', 'covered_car', 'service_pistol'].map((n) => `props/${n}.glb`);

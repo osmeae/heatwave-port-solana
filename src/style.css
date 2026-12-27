@@ -126,6 +126,12 @@ body {
   margin-top: 12px;
   font-size: 13px;
 }
+/* phones: a picture of the town, the bar small at the bottom, PLAY in the middle */
+#loading.ph { background-size: cover; background-position: center; }
+#loading.ph .sun { display: none; }
+#lplay { margin-top: 3.2vh; min-width: 190px; padding: 13px 34px; border: 0; border-radius: 40px; background: #fff; color: #2b0b3a; font: 400 20px/1.2 Anton, Impact, sans-serif; letter-spacing: 0.06em; box-shadow: 0 6px 26px #0007; touch-action: manipulation; }
+#lplay.on { background: #0009; color: #fff; outline: 2px solid #ffffffb0; font-size: 17px; }
+#lplay[hidden], #loading:has(#lhelp:not([hidden])) #lplay { display: none; }
 .startbtn {
   pointer-events: auto;
   letter-spacing: 0.12em;

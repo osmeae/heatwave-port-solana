@@ -6,7 +6,7 @@ import { hwLean } from '../core/vendor-hooks.js';
 import { membership, GROUPS } from '../world/physics.js';
 import { smooth, clamp, angWrap, angDamp, damp } from '../core/utils.js';
 import { hwCS } from '../core/camshake.js';
-import { buildHeli, rotorDisc } from './heli-shape.js';
+import { buildHeli, rotorDisc, GUN } from './heli-shape.js';
 import { Board } from './flight-hud.js';
 import { Glow } from './flight-fx.js';
 import { RotorVoice } from './flight-audio.js';
@@ -562,6 +562,21 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       // simple version for the distance; close by it only throws the shadow (layer 1 = shadow cameras)
       this.far = mk(A.far, kit.paint, grp);
       this.far.castShadow = L0;
+      if (A.arms) {
+        // the army's: a gun that turns with the aim (features/airarms.js sets `aimed`), and rocket heads that vanish one by one
+        let w = A.arms,
+          yaw = (this.gunYaw = mk(w.yaw, kit.paint, near, GUN.at)),
+          up = (this.gunUp = mk(w.pitch, kit.paint, yaw, [0, GUN.drop, 0])),
+          tips = new THREE.BufferGeometry();
+        this.gunBars = mk(w.barrels, kit.paint, up);
+        for (let k of ['position', 'normal', 'uv']) {
+          tips.setAttribute(k, w.tips.attributes[k]);
+        }
+        tips.setIndex(w.tips.index);
+        tips.boundingSphere = w.tips.boundingSphere;
+        this.tips = mk(tips, kit.paint, near);
+        this.aimed = { y: 0, p: 0, spin: 0, v: 0 };
+      }
       let rp = (this.rotor = new THREE.Group());
       rp.position.set(0, 3.12, -0.1);
       grp.add(rp);
@@ -656,6 +671,9 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       add(R.ColliderDesc.cuboid(0.4, 0.26, 1.15).setTranslation(0, 2.45, -0.3));
       add(R.ColliderDesc.cuboid(0.2, 0.22, 2.6).setTranslation(0, 1.95, -3.6));
       add(R.ColliderDesc.cuboid(0.05, 0.62, 0.38).setTranslation(0, 2.7, -6.12));
+      if (this.gunUp) {
+        add(R.ColliderDesc.cuboid(1.74, 0.2, 0.66).setTranslation(0, 0.98, -0.5)); // stub wings and pods
+      }
       add(R.ColliderDesc.cuboid(0.06, 0.07, 1.7).setTranslation(1.05, 0.07, 0.05), 2);
       add(R.ColliderDesc.cuboid(0.06, 0.07, 1.7).setTranslation(-1.05, 0.07, 0.05), 2);
       let t = b.translation(),
@@ -694,12 +712,25 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       this.health = 1e3;
       this.rpm = 0;
       this.dead = this.rotorBroken = this.tailLost = this.drowned = false;
+      this.arms = undefined;
       this.deadT = 0;
       this.idleT = 0;
       this.wreck(false);
       this.blades.visible = this.tBlades.visible = true;
       this.needSnap = 3;
       this.makeBody(s.x, y + 0.6, s.z, s.yaw || 0);
+    }
+    // back to its pad; one from a cheat has none and is put away until the next time
+    goHome() {
+      if (this.home.home !== 'cheat') {
+        return this.reset();
+      }
+      if (this.pilot) {
+        return undefined;
+      }
+      this.removeBody();
+      this.group.visible = false;
+      this.voice.update(null, 0.1);
     }
     lod(near) {
       if (near === this.isNear) {
@@ -1150,6 +1181,24 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       this.blades.visible = !this.rotorBroken && o < 0.95;
       this.tBlades.visible = !this.tailLost && !this.dead && o < 0.95;
       this.disc.rotation.set(c.pitch * 0.05, 0, -c.roll * 0.05);
+      if (this.gunUp && this.isNear) {
+        let a = this.aimed,
+          k = this.arms === undefined ? 8 : this.arms;
+        a.spin = (a.spin + a.v * dt) % 6.2832;
+        a.v = Math.max(0, a.v - dt * 40);
+        if (!mine) {
+          a.y = damp(a.y, 0, 2, dt);
+          a.p = damp(a.p, 0, 2, dt);
+        }
+        this.gunYaw.rotation.y = a.y;
+        this.gunUp.rotation.x = -a.p;
+        this.gunBars.rotation.z = a.spin;
+        if (k !== this.tipN) {
+          this.tipN = k;
+          this.tips.visible = k > 0;
+          this.tips.geometry.setDrawRange(0, (this.tips.geometry.index.count / 8) * k);
+        }
+      }
       if (this.isNear) {
         for (let e of this.cyc) {
           e.rotation.set(c.pitch * 0.16, 0, c.roll * -0.16 - c.yaw * 0.04);
@@ -1213,6 +1262,9 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
     }
     // per frame logic: effects, smoke, respawn
     tick(dt) {
+      if (!this.body) {
+        return;
+      }
       let g = this.g,
         P = this.group.position,
         cam = g.engine.camera.position,
@@ -1284,13 +1336,13 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       if (this.dead) {
         this.deadT += dt;
         if (this.deadT > 30 && d2 > 22500) {
-          this.reset();
+          this.goHome();
         }
       } else if (!this.pilot) {
         let h = this.home;
         this.idleT += dt;
         if (this.idleT > 90 && d2 > 122500 && Math.hypot(P.x - h.x, P.z - h.z) > 20) {
-          this.reset();
+          this.goHome();
         }
       } else {
         this.idleT = 0;
@@ -1472,7 +1524,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       S = hwS.ui = {};
       let st = document.createElement('style');
       st.textContent =
-        '.tc .hwh{display:none}.tc.hwfly .tc-btns>.tc-b{display:none}.tc.hwfly .tc-btns>.tc-b[data-k="enter"]{display:flex;grid-column:1;grid-row:2}.tc.hwfly .tc-btns>.hwh{display:flex;grid-column:3}.tc.hwfly.guns .tc-btns>.tc-b[data-k="fire"]{display:flex}.tc.hwfly .tc-btns>.hwh.up{grid-row:1}.tc.hwfly .tc-btns>.hwh.dn{grid-row:2}';
+        '.tc .hwh{display:none}.tc.hwfly .tc-btns>.tc-b{display:none}.tc.hwfly .tc-btns>.tc-b[data-k="enter"]{display:flex;grid-column:1;grid-row:2}.tc.hwfly .tc-btns>.hwh{display:flex;grid-column:3}.tc.hwfly.guns .tc-btns>.tc-b:is([data-k="fire"],[data-k="rocket"]){display:flex}.tc.hwfly .tc-btns>.hwh.up{grid-row:1}.tc.hwfly .tc-btns>.hwh.dn{grid-row:2}';
       document.head.appendChild(st);
     }
     let T = g.touch && g.touch.root;
@@ -1552,9 +1604,10 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
     let ms = !(g.touch && g.touch.enabled) && g.settings.flyMouse !== false,
       lead = ms && (hs > 5 || h.push) && !h.keyT && !h.freeT,
       tm = performance.now() / 1e3,
+      rest = cc.lastLook - (h.gunUp ? 4 : 0), // how long the view has been left alone; with a gun it stays much longer where the pilot put it
       sh = [0, 0.6, 1][hwCS()] * (0.0007 + 0.0012 * (h.load || 0)) * h.rpm;
     if (cc.carMode === 2) {
-      if (!lead && cc.lastLook > 1.4) {
+      if (!lead && rest > 1.4) {
         cc.yaw = angDamp(cc.yaw, yaw, 3, dt);
         cc.pitch = damp(cc.pitch, 0.2, 3, dt);
       }
@@ -1572,10 +1625,10 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
     }
     cc.hwIn = 0;
     if (lead) {
-      if (cc.lastLook > 1.6) {
+      if (rest > 1.6) {
         cc.pitch = damp(cc.pitch, clamp(0.2 - v.y * 0.012, 0.05, 0.42), 1.2, dt);
       }
-    } else if (h.keyT || h.freeT || (cc.lastLook > 1.2 && (hs > 2 || cc.lastLook > 3))) {
+    } else if (h.keyT || h.freeT || (rest > 1.2 && (hs > 2 || rest > 3))) {
       if (h.keyT || h.freeT > 1) {
         cc.yaw = angDamp(cc.yaw, yaw, 4, dt);
       }
@@ -1583,9 +1636,10 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       cc.yaw = angDamp(cc.yaw, ty, hs > 20 ? 2.6 : 1.8, dt);
       cc.pitch = damp(cc.pitch, clamp(0.2 - v.y * 0.012, 0.05, 0.42), 1.5, dt);
     }
-    let D = (cc.carMode === 1 ? 19 : 12.5) + Math.min(9, hs * 0.13);
+    let D = (cc.carMode === 1 ? 19 : 12.5) + Math.min(9, hs * 0.13),
+      over = h.gunUp ? (cc.carMode === 1 ? 3.6 : 2.6) : 0; // with a gun: the view goes past above the rotor, or the helicopter hides what you aim at
     cc.hwD = damp(cc.hwD || D, D, 2.5, dt);
-    let tg = hwE.copy(P).add(hwC.set(0, 2.3, 0)),
+    let tg = hwE.copy(P).add(hwC.set(0, 2.3 + over, 0)),
       f = cc.forwardVec(hwF),
       u = hwW.copy(f).negate(),
       d = cc.hwD,
@@ -1769,7 +1823,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
           hwS.list.push(h);
           break;
         }
-        hwS.list[0].needSnap = 3;
+        hwS.list.find(h => h.home.home === 'city').needSnap = 3;
       };
       // explosions near a helicopter damage it
       let oe = g.onExplosion;
@@ -1839,7 +1893,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       hud.blips = function () {
         let o = bl.apply(this, arguments);
         for (let h of hwS.list) {
-          if (!(h.dead || h.pilot)) {
+          if (!(h.dead || h.pilot || !h.body)) {
             o.push({
               x: h.group.position.x,
               z: h.group.position.z,
@@ -2080,6 +2134,47 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
   HWX.heli = hwS;
   // the army's own, on their pads at the base
   hwS.park = (liv) => { for (const [x, z] of PADS) { const G = hwS.g || HWX.g, h = new HwHeli(G, { x, y: G.physics.groundY(x, z, 3) + 0.6, z, yaw: Math.PI, liv, home: 'army' }); h.needSnap = 3; hwS.list.push(h); } };
+  // already flying, with this player at the controls (cheats, where nothing can land)
+  hwS.lift = (h, p, x, y, z, yaw, v) => {
+    if (h.dead) {
+      h.reset();
+    }
+    h.needSnap = 0;
+    h.rpm = 1;
+    hwQ.setFromAxisAngle(hwA.set(0, 1, 0), yaw);
+    h.body.setTranslation({ x, y, z }, true);
+    h.body.setRotation({ x: hwQ.x, y: hwQ.y, z: hwQ.z, w: hwQ.w }, true);
+    h.body.setLinvel(v ? { x: v.x, y: 0, z: v.z } : { x: 0, y: 0, z: 0 }, true);
+    h.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    h.prevP.set(x, y, z);
+    h.curP.copy(h.prevP);
+    h.prevQ.copy(hwQ);
+    h.curQ.copy(hwQ);
+    h.group.position.copy(h.curP);
+    h.group.quaternion.copy(hwQ);
+    h.group.updateMatrixWorld(true);
+    h.vInit = false;
+    h.agl = 30;
+    h.yawA = yaw;
+    hwBoard(p, h);
+    h.boardT = 1; // he sits already
+  };
+  // the pilot leaves it at once, unhurt; one that was flying goes home (cheats that take him somewhere else)
+  hwS.out = p => {
+    let h = p.craft,
+      up = h.agl > 1.5;
+    hwRelease(p, h, false);
+    if (up) {
+      h.goHome();
+    }
+  };
+  // everything whole again, wherever it is
+  hwS.mend = h => {
+    h.health = 1e3;
+    h.rotorBroken = h.tailLost = false;
+    h.arms = undefined;
+    h.blades.visible = h.tBlades.visible = true;
+  };
   // a helicopter at a place of your choice (cheats); the same one is used again as long as nobody sits in it
   hwS.bring = (x, y, z, yaw, liv = 'air') => {
     const s = { x, y, z, yaw, liv, home: 'cheat' };
@@ -2092,6 +2187,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       h.needSnap = 3;
       hwS.list.push(h);
     }
+    h.mine = h.stolen = true; // nobody misses it
     return h;
   };
 })();

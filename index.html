@@ -17,6 +17,7 @@
   <div class="lbar"><div id="lfill"></div></div>
   <div id="lstat" role="status">Starting…</div>
   <div id="lnote"></div>
+  <button id="lplay" type="button" hidden>PLAY</button>
   <div id="lhelp" hidden>
     <p id="lmsg"></p>
     <div><button id="lagain" type="button">Try again</button><button id="llight" type="button">Start with lighter graphics</button></div>
@@ -29,14 +30,14 @@
   const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   // phones: what an older version noted about broken starts says nothing about this one, which needs far less memory
-  try { if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent))) if (get('hwGen') !== '3') { for (const k of ['hwBoot', 'hwSafe', 'hwRich', 'hwTune', 'hwBC']) localStorage.removeItem(k); put('hwGen', '3'); } } catch {}
+  try { if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent))) if (get('hwGen') !== '4') { for (const k of ['hwBoot', 'hwSafe', 'hwRich', 'hwTune', 'hwBC']) localStorage.removeItem(k); put('hwGen', '4'); window.__hwFresh = 1; } } catch {}
   // the lighter start is remembered in storage; when storage is blocked, in the window's name (it survives a reload)
   const tag = String(window.name || ''), lighter = get('hwSafe') === '1' || /heatwave-lighter/.test(tag);
   let full = 0, text = '', stopped = false, ready = false, awake = 0, last = now(), moved = 0, asked = false, resets = +(/resets(\d+)/.exec(tag) || [0, 0])[1];
   if (/heatwave-lighter/.test(tag)) window.__hwLighter = 1;
   const help = (msg, again, light) => { $('lmsg').textContent = msg; $('lagain').hidden = !again; $('llight').hidden = !light || lighter; $('lhelp').hidden = false; };
   const L = window.__load = {
-    lighter, get awake() { return awake; }, get ready() { return ready; },
+    wanted: false, lighter, get awake() { return awake; }, get ready() { return ready; },
     bar(f) { if (f > full) { full = Math.min(1, f); moved = awake; const e = $('lfill'); if (e) e.style.transform = 'scaleX(' + full.toFixed(4) + ')'; } },
     say(t) { if (t !== text) { text = t; moved = awake; const e = $('lstat'); if (e && !stopped) e.textContent = t; } },
     note(t) { const e = $('lnote'); if (e) e.textContent = t; },
@@ -59,11 +60,13 @@
   }, 500);
   addEventListener('error', (e) => { if (!ready && e.message && /SyntaxError/.test(e.message)) L.stop('This browser is too old for the game', 'Update it, or open the game in a current Chrome, Edge, Firefox or Safari.', { light: false }); });
   // downloads that every start needs begin right here, while the game code is still on its way
-  const E = window.__hwEarly = {}, F = /*early*/{ all: [], lean: [], full: [], men: {}, ids: {} }/*early*/;
+  const E = window.__hwEarly = {}, F = /*early*/{ all: [], lean: [], full: [], men: {}, small: {}, ids: {} }/*early*/;
   let lean = lighter; try { lean = lean || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || matchMedia('(pointer: coarse)').matches; } catch {}
   let who; try { who = JSON.parse(get('heatwave2')).settings.avatar; } catch {}
   for (const k of ['heatwave3.a', 'heatwave3.b']) { const m = /"look":"(\w+)"/.exec(get(k) || ''); if (m) who = m[1]; } // the save says who is played
-  for (const p of [...F.all, ...(lean ? F.lean : F.full), F.men[who] || F.men.first]) if (p) { const c = new AbortController(), r = fetch('./assets/' + p + (F.ids[p] || ''), { signal: c.signal, priority: 'low' }); r.catch(() => {}); E[p] = { c, r }; }
+  // phones: a picture of the town to look at, and PLAY can be tapped at once: the game then begins by itself as soon as it is ready
+  if (lean) { const l = $('loading'), b = $('lplay'); l.classList.add('ph'); if (F.cover) l.style.backgroundImage = 'linear-gradient(#0a0418b3, #0a041840 45%, #0a0418cc), url(./assets/' + F.cover + (F.ids[F.cover] || '') + ')'; b.hidden = false; b.onclick = () => { L.wanted = !L.wanted; b.textContent = L.wanted ? 'Starts when ready' : 'PLAY'; b.classList.toggle('on', L.wanted); }; }
+  for (const p of [...F.all, ...(lean ? F.lean : F.full), (lean ? F.small : F.men)[who] || (lean ? F.small : F.men).first]) if (p) { const c = new AbortController(), r = fetch('./assets/' + p + (F.ids[p] || ''), { signal: c.signal, priority: 'low' }); r.catch(() => {}); E[p] = { c, r }; }
 })();
 </script>
 <script type="module" src="./src/main.js"></script>

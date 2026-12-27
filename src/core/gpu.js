@@ -36,7 +36,7 @@ export async function uploadTextures(renderer, textures, { mb = 24, on, stop, ge
 }
 
 // vertex buffers of a list of meshes, a few MB per slice
-export async function uploadMeshes(renderer, meshes, { mb = 12, on } = {}) {
+export async function uploadMeshes(renderer, meshes, { mb = 12, on, gentle } = {}) {
   if (!renderer.hwObjects) return; let sum = 0, k = 0, free = false; const gl = renderer.getContext(), done = new Set();
   for (const o of meshes) {
     k++; const g = o.geometry; if (!g || done.has(g) && !o.isInstancedMesh) continue;
@@ -47,6 +47,6 @@ export async function uploadMeshes(renderer, meshes, { mb = 12, on } = {}) {
     try { renderer.hwObjects.update(o); if (g.index && !done.has(g)) renderer.hwAttributes.update(g.index, gl.ELEMENT_ARRAY_BUFFER); } catch (x) { console.warn('[game] mesh upload', x); }
     done.add(g);
     if (o.isInstancedMesh) sum += o.instanceMatrix.array.byteLength;
-    if (sum > mb * 1e6) { sum = 0; if (on) on(k, meshes.length); await caughtUp(renderer); free = false; tidySoon(); }
+    if (sum > mb * 1e6) { sum = 0; if (on) on(k, meshes.length); await caughtUp(renderer); if (gentle) await nextFrame(); else tidySoon(); free = false; }
   }
 }

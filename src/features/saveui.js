@@ -21,13 +21,16 @@ const CSS = `
 .sv-offer>div{flex:1 1 260px}
 .sv-ok{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(4px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:5px;font:700 11px/13px Inter,sans-serif;letter-spacing:.04em;text-shadow:0 1px 2px #000;opacity:0;transition:opacity .35s}
 .sv-ok:before{content:"";width:7px;height:7px;border-radius:50%;background:#7fdc8a;box-shadow:0 0 3px #000}
-.touch .sv-ok{bottom:auto;top:max(8px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left))}
+.touch .sv-ok{bottom:calc(max(4px,env(safe-area-inset-bottom)) + 16px);left:max(18px,env(safe-area-inset-left))}
+body.touch .sv-win textarea{font-size:16px} /* (Safari zooms the page when a field has smaller letters) */
 .sv-fade{position:fixed;inset:0;z-index:38;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:opacity 1s;pointer-events:none;text-shadow:0 2px 18px #000a}
 .sv-fade div{font:italic 400 clamp(30px,6vw,54px)/1.1 Anton,Impact,sans-serif;letter-spacing:.02em}.sv-fade small{font:700 14px Inter,sans-serif;letter-spacing:.12em;opacity:.75}
 .sv-win{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(5,0,14,.66);font:500 14.5px/1.5 Inter,sans-serif;color:#fff}
 .sv-win .in{width:min(520px,100%);max-height:100%;overflow:auto;background:linear-gradient(160deg,#2a1140,#150a26);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:20px 22px;box-shadow:0 18px 60px rgba(0,0,0,.6);box-sizing:border-box}
 .sv-win h2{margin:0 0 8px;font:400 26px/1.15 Anton,Impact,sans-serif;letter-spacing:.02em}.sv-win h3{margin:16px 0 4px;font:800 14px Inter,sans-serif}.sv-win p{margin:0 0 10px}
 .sv-win textarea{display:block;width:100%;box-sizing:border-box;height:74px;resize:none;border-radius:8px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.4);color:#fff;font:500 12px/1.35 ui-monospace,Menlo,monospace;padding:8px;word-break:break-all;user-select:text;-webkit-user-select:text}
+.sv-win{padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.sv-win .sv-x{position:sticky;top:-6px;float:right;width:44px;height:44px;margin:-10px -12px 0 8px;border:0;border-radius:50%;background:#2a1140;color:#fff;font:700 18px Inter,sans-serif;cursor:pointer}.sv-win .sv-x:hover{background:#43205f}.sv-win .sv-x:focus-visible{outline:3px solid #29e6ff}
 .sv-win .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.sv-win .bad{color:#ffb09a;font-weight:600}.sv-win .good{color:#8dff9a;font-weight:600}
 .sv-win .it{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,255,255,.12)}.sv-win .it>div{flex:1 1 220px}
 @media (max-width:560px){.sv-two{grid-template-columns:1fr}}
@@ -62,12 +65,13 @@ HWX.boot.push((g) => {
   let win = null;
   const close = () => { if (win) { win.remove(); win = null; } };
   const open = (title, ...kids) => {
-    close(); const back = document.activeElement, box = el('div', 'in', null, el('h2', '', title), ...kids); win = el('div', 'sv-win', null, box); const me = win;
+    close(); const back = document.activeElement, x = el('button', 'sv-x', '✕'), box = el('div', 'in', null, x, el('h2', '', title), ...kids); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', () => { close(); if (back && back.focus) back.focus(); }); // (long windows on a small screen: the way out is always in sight)
+    win = el('div', 'sv-win', null, box); const me = win;
     box.tabIndex = -1; box.style.outline = 'none'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', title);
     // the game listens to keys on the window: typing here must not walk, unpause or open the map (letting go of a key must get through: it may have been pressed before)
     for (const n of ['keydown', 'keypress', 'wheel', 'touchstart', 'touchmove', 'mousedown', 'pointerdown', 'click']) win.addEventListener(n, (e) => { e.stopPropagation(); if (n === 'keydown' && e.key === 'Escape') { e.preventDefault(); close(); if (back && back.focus) back.focus(); } }, { passive: true });
     win.addEventListener('click', (e) => { if (e.target === me) close(); });
-    document.body.appendChild(win); const f = win.querySelector('.main') || win.querySelector('button'); if (f) f.focus(); return win;
+    document.body.appendChild(win); const f = win.querySelector('.main') || win.querySelector('.sv-btn'); if (f) f.focus(); return win;
   };
   const row = (...b) => el('div', 'row', null, ...b);
   const cancel = (t = 'Cancel') => btn(t, close);

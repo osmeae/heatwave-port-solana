@@ -150,10 +150,14 @@ CASES = {
   'phone, storage blocked': dict(touch=True, size='844x390', init=STORE_OFF, check=lambda r: r['ready']),
   # iPhones and the like: the fine picture first; after a start that was lost the plain one, and the lightest only when that is lost too
   'iphone': dict(phone=True, check=lambda r: r['ready'] and r['rich'] and not r['safe'] and r['quality'] == 'high'),
-  'iphone, first start lost': dict(phone=True, init=once("hwGen='3', hwBoot='fine1', hwRich='open:0'"), check=lambda r: r['ready'] and not r['rich'] and not r['safe'] and r['quality'] == 'low'),
-  'iphone, closed while playing': dict(phone=True, init=once("hwGen='3', hwRich='open:0'"), check=lambda r: r['ready'] and not r['rich'] and not r['safe']),
-  'iphone, second start lost as well': dict(phone=True, init=once("hwGen='3', hwBoot='1', hwRich='no:1:' + Date.now()"), check=lambda r: r['ready'] and r['safe'] and not r['rich'] and 'did not finish' in r['note']),
-  'iphone, marks of an older version': dict(phone=True, init=once("hwSafe='1', hwRich='no:3:' + Date.now(), hwBoot='1'"), check=lambda r: r['ready'] and r['rich'] and not r['safe']),
+  'iphone, first start lost': dict(phone=True, init=once("hwGen='4', hwBoot='fine1', hwRich='open:0:0:' + (Date.now() - 3000)"), check=lambda r: r['ready'] and not r['rich'] and not r['safe'] and r['quality'] == 'low'),
+  'iphone, closed by the phone while playing': dict(phone=True, init=once("hwGen='4', hwRich='open:0:0:' + (Date.now() - 6000) + ':long'"), check=lambda r: r['ready'] and not r['rich'] and not r['safe']),
+  'iphone, swept away while playing': dict(phone=True, init=once("hwGen='4', hwRich='open:0:0:' + (Date.now() - 6e5)"), check=lambda r: r['ready'] and r['rich'] and not r['safe']), # (nobody told the page; that says nothing)
+  'iphone, swept away again and again': dict(phone=True, init=once("hwGen='4', hwRich='open:0:3:' + (Date.now() - 6e5)"), check=lambda r: r['ready'] and not r['rich'] and not r['safe']),
+  'iphone, second start lost as well': dict(phone=True, init=once("hwGen='4', hwBoot='1', hwBeat='' + (Date.now() - 3000), hwRich='no:2:0:' + (Date.now() + 1e7)"), check=lambda r: r['ready'] and r['safe'] and not r['rich'] and 'did not finish' in r['note']),
+  'iphone, plain start swept away': dict(phone=True, init=once("hwGen='4', hwBoot='1', hwBeat='' + (Date.now() - 6e5), hwRich='no:2:0:' + (Date.now() + 1e7)"), check=lambda r: r['ready'] and not r['safe'] and not r['rich']),
+  'iphone, plain for a day is over': dict(phone=True, init=once("hwGen='4', hwRich='no:2:0:' + (Date.now() - 1000)"), check=lambda r: r['ready'] and r['rich'] and not r['safe']),
+  'iphone, marks of an older version': dict(phone=True, init=once("hwSafe='1', hwRich='no:3:' + Date.now(), hwBoot='1', hwTune=JSON.stringify({ phone: { v: 1, low: true } })"), check=lambda r: r['ready'] and r['rich'] and not r['safe'] and r['quality'] == 'high'),
   'iphone, shader refused': dict(phone=True, limit=200, reloads2=True, init="const G = WebGL2RenderingContext.prototype.getProgramParameter; let n = 0; WebGL2RenderingContext.prototype.getProgramParameter = function (p, k) { if (k === 35714 && ++n === 7) return false; return G.call(this, p, k); };", check=lambda r: r['ready'] and not r['rich'] and not r['safe']),
   'iphone, picture stays black': dict(phone=True, limit=200, init="const R = WebGL2RenderingContext.prototype.readPixels; WebGL2RenderingContext.prototype.readPixels = function (x, y, w, h, f, t, d) { const r = R.apply(this, arguments); if (d && d.length === 4) d.fill(0); return r; }; if (window === top) sessionStorage.k = 1 + (+sessionStorage.k || 0);", reloads2=True, check=lambda r: r['ready'] and not r['rich'] and r['starts'] == 2),
 }
@@ -169,15 +173,16 @@ async def case(b, port, name, c, a):
     if c.get('kbps') or off: cdp = await cx.new_cdp_session(pg); await cdp.send('Network.enable')
     async def net(down): await cdp.send('Network.emulateNetworkConditions', {'offline': down, 'latency': 60, 'downloadThroughput': (c.get('kbps') or 1e6) * 125, 'uploadThroughput': 1e6})
     if c.get('kbps'): await net(False)
-    for what, how in c.get('route', []):
-        async def trouble(route, how=how):
+    def trouble(how):  # (a function of its own per kind: Playwright counts the parameters, a default value would receive the request)
+        async def answer(route):
             try:
                 if how == 404: await route.fulfill(status=404, body='not here')
                 elif how == 'hang': await asyncio.sleep(400)
                 elif how == 'slow': await asyncio.sleep(9); await route.continue_()
                 elif how == 'text': x = await route.fetch(); await route.fulfill(response=x, headers={'content-type': 'text/plain'})
             except Exception: pass
-        await pg.route(re.compile(re.escape(what)), trouble)
+        return answer
+    for what, how in c.get('route', []): await pg.route(re.compile(re.escape(what)), trouble(how))
     t0 = time.time(); await pg.goto(f'http://127.0.0.1:{port}/index.html' + (f'?q={q}' if q else ''), wait_until='commit')
     while time.time() - t0 < end:
         el = time.time() - t0

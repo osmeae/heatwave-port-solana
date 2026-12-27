@@ -187,8 +187,10 @@ function hwSafeQ(g, p) {
       hwBC('soft safe');
       return p || (q === 'high' || q === 'ultra' ? 'medium' : q);
     }
-    // phones: the start after a lost one with the fine picture gets the plain one (hwRich sees to that); only when that one is lost too, the lightest
-    if (B0 && (D || !B0.startsWith('fine'))) {
+    // phones: the start after a lost one with the fine picture gets the plain one (hwRich sees to that); only when that one is lost too, the lightest. A start that
+    // broke off long ago was most likely just swept away by the player: only one that is repeated within half a minute counts
+    const beat = +L.getItem('hwBeat') || 0, again = Date.now() - beat < 25000; if (!D) { const t = () => { try { if (!document.hidden) L.setItem('hwBeat', '' + Date.now()); } catch (e) {} }; t(); setInterval(t, 4000); }
+    if (B0 && (D || (!B0.startsWith('fine') && again))) {
       L.setItem('hwSafe', '1');
     }
     L.setItem('hwBoot', (!D && L.getItem('hwSafe') !== '1' && hwRich() ? 'fine' : ``) + Date.now());

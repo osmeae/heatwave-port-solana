@@ -12,7 +12,7 @@ export const QUALITY = {
   medium: { pixelRatio: 1.25, shadowSize: 2048, shadowRate: 1, reach: 1, cascades: 3, ao: 16, bloom: 1, mirror: 0, blades: 1, drawDist: 0.75, detail: 1.15, peds: 36, traffic: 30, lampLights: 6, smaa: true, sharpen: 1 },
   low: { pixelRatio: 1, shadowSize: 1024, shadowRate: 0, reach: 1, cascades: 2, ao: 0, bloom: 0, mirror: 0, blades: 0, drawDist: 0.6, detail: 1.3, peds: 24, traffic: 22, lampLights: 3, smaa: false, sharpen: 1, lean: 1 },
 };
-const PHONE = { pixelRatio: 1.5, shadowSize: 1024, cascades: 1, ao: 0, bloom: 0, mirror: 0, blades: 0, smaa: false, drawDist: 0.5, detail: 1.3, peds: 14, traffic: 13, lampLights: 2, lean: 1, hwPh: 1 };
+const PHONE = { pixelRatio: 1.5, shadowSize: 2048, cascades: 1, ao: 0, bloom: 0, mirror: 0, blades: 0, smaa: false, drawDist: 0.5, detail: 1.3, peds: 14, traffic: 13, lampLights: 2, lean: 1, hwPh: 1 };
 // Phones and tablets with enough memory (hwRich in core/vendor-hooks.js; passed as phone = 2) get the shaders of a computer with a smaller top: contact shade,
 // glow, smooth edges, surface detail, two shadow maps, grass. RICH: the same phones when they turned out too slow for that (light shaders, but sharp and full).
 const FINE = { pixelRatio: 2, shadowSize: 2048, shadowRate: 1, reach: 1, cascades: 2, ao: 16, bloom: 1, mirror: 128, blades: 1, smaa: true, drawDist: 0.82, detail: 1, peds: 28, traffic: 24, lampLights: 4, hwPh: 1 };

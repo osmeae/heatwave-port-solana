@@ -1,0 +1,15 @@
+async () => {
+  // A helicopter is no car, but everything that hits cars hits it too: bullets, a bat, a car that drives into it, the tank, a shell. None of that may raise an error.
+  // python3 tests/kit.py js @tests/heli-hits.js --errors
+  const g = window.__game, HWX = window.HWX, pl = g.player, V = pl.renderPos.constructor, out = [], ok = (n, c, m = '') => out.push((c ? 'ok    ' : 'FAIL  ') + n + (m === '' ? '' : '  ' + m)), errs = [], e0 = console.error; console.error = (...a) => { errs.push(a.map(String).join(' ').slice(0, 200)); e0(...a); };
+  if (HWX.life) HWX.life.on = 0; await run(2); g.cheats.god = true; const X = -1300, Z = -150; pl.teleport(new V(X, 0.2, Z), 0); await run(1);
+  const h = HWX.heli.bring(X, 0.2, Z + 14, 0, 'army'), hp = (f) => { const a = h.health; return Promise.resolve(f()).then(() => Math.round(a - h.health)); }; await run(1.5);
+  // the pistol, with the mouse, looking at it
+  HWX.arsenal.give(pl, 'pistol', 90); HWX.arsenal.equip(pl, 'pistol'); await run(0.6); const look = () => { const c = g.engine.camera.position, p = h.group.position; g.cam.yaw = Math.atan2(p.x - c.x, p.z - c.z); g.cam.pitch = -Math.atan2(p.y + 1.2 - c.y, Math.hypot(p.x - c.x, p.z - c.z)); }; g.input.mouse.right = true; for (let i = 0; i < 8; i++) { look(); await run(0.1); }
+  let d = await hp(async () => { for (let i = 0; i < 4; i++) { look(); g.input.mouse.left = g.input.mouse.leftPressed = true; await run(0.08); g.input.mouse.left = false; await run(0.3); } }); g.input.mouse.right = false; ok('bullets hurt it', d > 20, d + ' of 1000');
+  // a bat from close by
+  HWX.arsenal.give(pl, 'bat'); HWX.arsenal.equip(pl, 'bat'); const p = h.group.position; pl.teleport(new V(p.x + 1.9, 0.2, p.z), -Math.PI / 2); await run(0.5); d = await hp(async () => { for (let i = 0; i < 4; i++) { g.input.mouse.left = g.input.mouse.leftPressed = true; await run(0.1); g.input.mouse.left = false; await run(0.8); } }); ok('a bat', d >= 0, d + '');
+  // a car, then the tank drive into it
+  for (const t of ['sedan', 'tank']) { h.reset && h.health < 300 && HWX.heli.mend(h); pl.teleport(new V(p.x + 12, 0.2, p.z - 30), 0); const v = g.vehicles.spawn(t, p.x, 0.6, p.z - 26, 0); v.hwMine = true; await run(0.8); pl.enterCar(v); pl.state = 'car'; pl.entry = null; pl.seatIn(v); g.onEnterVehicle(v); await run(t === 'tank' ? 1.5 : 0.3); const n = errs.length; key('w', true); await run(t === 'tank' ? 5 : 3.2); key('w', false); ok(t + ' runs into it', errs.length === n && Math.hypot(v.group.position.x - p.x, v.group.position.z - p.z) < 14, Math.round(h.health) + ' left'); if (t === 'tank') { const f = v.forward(); d = await hp(async () => { HWX.ordnance.fire({ kind: 'shell', pos: new V(p.x, p.y + 1.3, p.z - 9), dir: new V(0, 0, 1), by: pl, from: v }); await run(0.6); }); ok('a shell', d > 300 || h.dead, d + ''); } pl.exitCar(true); await run(0.5); g.vehicles.remove(v); }
+  HWX.shootCar(h, new V(p.x, 1.5, p.z - 8), new V(0, 0, 1), new V(p.x, 1.5, p.z - 1), 20, pl); HWX.carHole(h, new V(p.x, 1.5, p.z - 8), new V(0, 0, 1)); g.police.clear(); ok('no errors', !errs.length, errs.slice(0, 4).join(' | ')); return out.join('\n');
+}

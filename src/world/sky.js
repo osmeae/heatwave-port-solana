@@ -82,12 +82,14 @@ export class Sky {
     const e = this.engine, q = e.q; if (this.csm) { this.csm.remove(); this.csm.dispose(); this.csm.lights.forEach((l) => l.dispose()); }
     const far = this.reach(q.reach);
     const C = (this.csm = new CSM({ maxFar: far, cascades: Math.min(q.cascades, 3), mode: 'practical', parent: e.scene, shadowMapSize: Math.min(2048, q.shadowSize), lightDirection: this.lightDir.clone(), camera: e.camera, lightIntensity: 3, lightNear: 1, lightFar: 1100, lightMargin: 240, shadowBias: -3e-5 }));
-    gate.suns = C.lights.length; C.fade = true; C.lambda = q.cascades < 3 ? 0.72 : 0.62; C.updateFrustums(); for (const l of C.lights) l.castShadow = true; this.shadowLook(30); this.shadowSet(q.shadowSize, q.reach); if (this.onCSM) this.onCSM(C);
+    gate.suns = C.lights.length; C.fade = true; C.lambda = q.cascades < 3 ? 0.78 : 0.62; C.updateFrustums(); for (const l of C.lights) l.castShadow = true; this.shadowLook(30); this.shadowSet(q.shadowSize, q.reach); if (this.onCSM) this.onCSM(C);
   }
-  // soft long shadows from a low sun, crisp ones at noon; far cascades have bigger texels and need more distance from the surface
-  shadowLook(elev) { const L = this.csm.lights, soft = 1.25 + 1.7 * (1 - smooth(3, 32, elev)); for (let i = 0; i < L.length; i++) { const s = L[i].shadow, c = s.camera, t = (c.right - c.left) / s.mapSize.x; s.radius = i ? 1 + (soft - 1) * 0.6 : soft; s.normalBias = 0.018 + 0.36 * t; } }
+  // soft long shadows from a low sun, crisp ones at noon; far cascades have bigger texels and need more distance from the surface. How much: the filter looks
+  // `radius` + 1 texels to the side, and there a surface that the sun only grazes lies (radius + 1) * texel * sin(angle to the sun) nearer to the light. With less
+  // distance than that flat ground shades itself in stripes (phones, with their big texels, had them on every pavement and all over the beach).
+  shadowLook(elev) { const L = this.csm.lights, soft = 1.25 + 1.7 * (1 - smooth(3, 32, elev)); for (let i = 0; i < L.length; i++) { const s = L[i].shadow, c = s.camera, t = (c.right - c.left) / s.mapSize.x; s.radius = i ? 1 + (soft - 1) * 0.6 : soft; if (this.engine.q.hwPh) s.radius = Math.min(s.radius, 1.9); s.normalBias = Math.max(0.018 + 0.36 * t, 0.85 * (s.radius + 1) * t * Math.cos((Math.max(3, elev) * Math.PI) / 180) - 0.02); } }
 
-  reach(share = 1) { const q = this.engine.q; return (q.hwPh && q.cascades < 2 ? 110 : q.cascades < 3 ? 160 : 280) * share; }
+  reach(share = 1) { const q = this.engine.q; return (q.hwPh && q.cascades < 2 ? 50 : q.cascades < 3 ? 160 : 280) * share; } // (one map alone: near and crisp, farther away the sun map does it)
   // sharper or cheaper shadows while the game runs (core/autotune.js): only buffers and numbers change, no shader. The far cascades give way first.
   shadowSet(size, share) {
     const C = this.csm, far = this.reach(share), z = { 4096: [4096, 4096, 2048], 3072: [4096, 2048, 2048], 1536: [2048, 1536, 1024], 1024: C.lights.length > 2 ? [1536, 1024, 1024] : [1024, 1024], 768: [1024, 768] }[size] || [size, size, size]; let moved = false;

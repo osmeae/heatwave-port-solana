@@ -255,8 +255,9 @@ export class Vehicles {
     eventQueue.drainContactForceEvents((e) => {
       const a = this.byCollider.get(e.collider1()), b = this.byCollider.get(e.collider2());
       const f = e.totalForceMagnitude();
-      if (a) a.onImpact(f, b);
-      if (b) b.onImpact(f, a);
+      // (helicopters are in this list too; for a car they are an obstacle like a wall, not another car)
+      if (a) a.onImpact(f, b && b.T ? b : undefined);
+      if (b) b.onImpact(f, a && a.T ? a : undefined);
     });
     this.impacts();
   }
@@ -531,7 +532,7 @@ export class Vehicle {
     if (this.stowed) return;
     if (this.kinematic && f > this.T.mass * 12 && !(this.ai && other && other === this.ai.pv && !other.driver)) { this.makeDynamic(); if (other && !other.kinematic && other.lastVel) this.shareHit(other); } // (pv: an empty car it shoves aside, see traffic.js)
     if (this.parked && f > 1500) this.parked = false;
-    if (other && other.T.armour && !this.T.armour && this.flatT === undefined && (!this.dead || other.T.tank)) this.crushed(other);
+    if (other && other.T && other.T.armour && !this.T.armour && this.flatT === undefined && (!this.dead || other.T.tank)) this.crushed(other);
     this.contactT = 2; this.contactWith = other || null;
   }
 

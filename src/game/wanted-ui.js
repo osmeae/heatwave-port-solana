@@ -1,3 +1,4 @@
+import { HWX } from '../core/hooks.js';
 import * as THREE from 'three';
 import { clamp } from '../core/utils.js';
 import { CRIMES, STARS_AT } from './crime.js';
@@ -131,7 +132,7 @@ export class WantedUI {
     for (const el of this.ic) {
       const w = el.w; if (!w) continue;
       if (el.gone) { if ((el.gone -= dt) <= 0) { el.gone = 0; el.w = null; w.icon = null; el.style.display = 'none'; el.classList.remove('no'); continue; } } else if (!L.includes(w)) { el.w = null; w.icon = null; el.style.display = 'none'; continue; }
-      const o = w.pos(); this.place(el, o.x, o.y + (w.car ? w.car.v.T.H + 0.75 : 2.15), o.z, true);
+      const o = w.pos(), up = !!(HWX.flying && HWX.flying(this.g.player)), seen = this.place(el, o.x, o.y + (w.car ? w.car.v.T.H + 0.75 : 2.15), o.z, !up); el.style.visibility = seen ? '' : 'hidden'; // from an aircraft only who is in the picture: the edge belongs to the instruments
       const p = Math.round((1 - w.left / w.dur) * 40) / 40; if (el.p !== p) { el.p = p; el.style.setProperty('--p', p); }
       if (el.ph !== w.phase) { el.ph = w.phase; el.innerHTML = w.phase === 'look' ? EYE : PHONE; }
     }

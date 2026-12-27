@@ -75,7 +75,7 @@ HWX.cam.push((cc, dt, p) => {
 });
 HWX.tick.push((g, dt) => {
   const p = g.player; if (S.on && p.state !== 'foot') end(p); const H = HWX.flightHud, T = g.touch && g.touch.enabled;
-  if (active(p) && H) { if (!S.out) { if (S.t > 0.5) H.tip('chute', T ? 'Tap <b>JUMP</b> to open the parachute' : 'Press <b>Space</b> to open the parachute', 4, 9); } else if (S.open > 0.7) { H.clearTip('chute'); if (S.agl > 14) H.tip('chute2', T ? 'Stick left and right to steer · pull down to slow for the landing' : '<b>A/D</b> steer · <b>W</b> faster · hold <b>S</b> just before you land', 6, 4); } }
+  if (active(p) && H) { if (!S.out) { if (S.t > 0.5) H.tip('chute', T ? 'Tap <b>OPEN</b> to open the parachute' : 'Press <b>Space</b> to open the parachute', 4, 9); } else if (S.open > 0.7) { H.clearTip('chute'); if (S.agl > 14) H.tip('chute2', T ? 'Stick left and right to steer · pull down to slow for the landing' : '<b>A/D</b> steer · <b>W</b> faster · hold <b>S</b> just before you land', 6, 4); } }
   // the empty canopy folds up on the ground
   if (S.gone > 0 && S.mesh) { S.gone -= dt; const e = clamp(S.gone / 1.5, 0, 1), m = S.mesh; m.visible = e > 0.02; m.scale.set(lerp(0.55, 1, e), Math.max(0.05, e * e), lerp(0.7, 1, e)); m.position.y -= dt * 2.6 * (1 - e * 0.6); m.position.addScaledVector(_f.set(Math.sin(p.heading), 0, Math.cos(p.heading)), dt * 2.4); void _q2; } else if (S.mesh && !S.out && S.mesh.visible) S.mesh.visible = false; else if (S.mesh && !S.on && S.gone <= 0) S.mesh.visible = false;
 });

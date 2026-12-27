@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { refused, RestOfShaders, prepareRenderer, warmUpShaders } from '../core/shaders.js';
+import { refused, RestOfShaders, prepareRenderer, restOfMeshes, warmUpShaders } from '../core/shaders.js';
 import { gate, setGate } from '../core/shader-gate.js';
 import { caughtUp, nextFrame, uploadTextures } from '../core/gpu.js';
 import { Boot, driverStopped, limit, loadingScreen, nap, pause, tick, tidySoon, tidyUp } from '../core/boot.js';
 import { Held, Stream } from '../core/stream.js';
 import { physicsCode } from '../core/wasm.js';
-import { ANIMS, MORE_ANIMS, AVATARS, FIRST_CAST, NEAR_TEX, PROPS, START_SKIES, person } from '../core/asset-plan.js';
+import { ANIMS, MORE_ANIMS, AVATARS, FIRST_CAST, NEAR_TEX, PHONE_CAST, PROPS, START_SKIES, person } from '../core/asset-plan.js';
 import { View } from '../core/view.js';
 import { Engine } from '../core/engine.js';
 import { assets, RANK } from '../core/assets.js';
@@ -69,6 +69,8 @@ const DEFAULTS = {
 };
 const $ = (id) => document.getElementById(id);
 const about = (R) => { try { const gl = R.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return [e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '', gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VARYING_VECTORS), ['astc', 'etc', 's3tc'].filter((k) => gl.getExtension('WEBGL_compressed_texture_' + k)).join()].join(' | '); } catch { return ''; } };
+
+const FIRST_CARS = ['sedan', 'hatch', 'suv', 'taxi']; // the kinds a phone builds before the first picture, the others follow behind the title screen
 
 export class Game {
   constructor() {
@@ -136,26 +138,28 @@ export class Game {
     await B.step('player', () => this.placePlayer());
     this.addScreens(engine);
     this.exposeForTests();
-    await tidyUp(); await B.step('features', () => this.startFeatures(status)); dropBlocks(); await tidyUp();
+    await B.step('features', () => this.startFeatures(status)); dropBlocks(); await tidyUp();
     await B.step('view', async () => { const view = new View(this); await view.build(); this.view = view; }, () => {}); // what is drawn each frame: culling, LOD, instancing (without it everything is still drawn, only slower)
     await B.waitFor(skyReady);
     await B.step('download', () => B.waitFor(quick ? assets.settled(60000) : assets.settled(Math.max(8000, 45000 - performance.now()))), () => {});
     clearInterval(need.timer);
     await B.step('picture', () => this.firstPicture(B, quick, nodraw));
 
-    hwBC('ready'); this.state = 'title'; window.__ready = true; loadingScreen().done(); engine.onLost = this.onDriverLost;
+    hwBC('ready'); this.startTook = Math.round(performance.now() / 1000); this.state = 'title'; window.__ready = true; loadingScreen().done(); engine.onLost = this.onDriverLost;
     const rest = this.loadTheRest();
     if (quick) { rest.hurry = true; await rest.run(); } else rest.run();
     if (this.lightNote) setTimeout(() => this.hud.notify(this.lightNote), 1500);
-    if (P.has('autostart')) this.start(); else this.hud.showTitle();
+    if (P.has('autostart') || loadingScreen().wanted) this.start(); else this.hud.showTitle(); // (wanted: PLAY was tapped on the loading screen)
     if (!P.has('manual')) this.startLoop();
   }
 
   openGraphics() {
     hwBoot0(); const S = loadingScreen(), asked = this.params.get('q'), unfinished = (() => { try { return localStorage.getItem('hwBoot'); } catch { return null; } })();
     const kinds = ['low', 'medium', 'high', 'ultra']; this.tune = new AutoTune(this);
+    if (window.__hwFresh && hwLean()) this.settings.quality = 'auto'; // the first start of this version on a phone: an old "Low" (older versions wrote it there themselves after a broken start) no longer holds
     const safe = hwSafeQ(this, kinds.includes(asked) ? asked : null), chosen = kinds.includes(this.settings.quality) ? this.settings.quality : null; let q = safe || chosen || this.autoQuality(), engine; this.tuneMode = safe || chosen || 'auto'; this.wish = chosen || 'auto'; // 'auto': the tuner may turn everything, else only the size of the picture
     diary.begin({ v: __HW_BUILD__, web: !!window.__hwWeb, ua: navigator.userAgent.slice(0, 180), size: innerWidth + 'x' + innerHeight + '@' + (window.devicePixelRatio || 1), kind: this.hwSafe ? 'safe' : hwRich() ? 'fine' : hwPh() ? 'plain' : 'computer' });
+    if (window.__hwWhy === 'lost' && hwLean() && !this.hwSafe) this.lightNote = 'Light picture this time, because the last start with the best one broke off. Menu, Settings, Picture brings it back.';
     if (window.__hwLighter && !this.hwSafe) { this.hwSafe = window.__hwSafe = 1; q = asked || 'low'; this.tuneMode = q; } // asked for lighter graphics, but storage is blocked
     if (this.hwSafe || this.hwSoft) {
       this.lightNote = 'Lighter graphics are on for this start. You can change them in Settings.';
@@ -176,7 +180,7 @@ export class Game {
   // everything the first picture needs, most important first; the bar shows the real number of bytes
   startDownloads(B) {
     const phone = hwPh(), me = AVATARS.includes(this.settings.avatar) ? this.settings.avatar : AVATARS[0];
-    const files = phone ? [ANIMS, person(me)] : [ANIMS, person(me), ...START_SKIES, ...PROPS, ...NEAR_TEX.map(p => assets.firstVersion(p)), ...FIRST_CAST.map(person)];
+    const files = phone ? assets.mine([ANIMS, person(me), ...START_SKIES, ...NEAR_TEX, ...PROPS.filter((p) => !/pistol/.test(p)), ...PHONE_CAST.map(person)]) : [ANIMS, person(me), ...START_SKIES, ...PROPS, ...NEAR_TEX.map(p => assets.firstVersion(p)), ...FIRST_CAST.map(person)];
     assets.want(files, RANK.FIRST); B.files = files;
     const mb = n => (n / 1048576).toFixed(1), show = () => {
       const [got, all] = assets.progress(files); B.part('download', got / all);
@@ -202,14 +206,14 @@ export class Game {
     this.audio = new AudioSys(this);
     this.cam = new GameCamera(this); this.cam.baseFov = this.settings.fov;
     this.weapons = new Weapons(this); await this.weapons.init();
-    joinIsle(this.city); this.traffic = new Traffic(this); this.traffic.init();
+    joinIsle(this.city); this.traffic = new Traffic(this); this.traffic.init(); if (hwLean() && !this.noDraw) this.traffic.few = FIRST_CARS;
     // every kind of car is modelled once, then only copied: one kind per slice
-    const kinds = Object.keys(CAR_TYPES); for (const [i, k] of kinds.entries()) { await tick(0); tidySoon(); try { this.vehicles.makeModel(k, 0); } catch (x) { console.warn('[game] car', k, x); } this.booting.part('cars', (i + 1) / kinds.length); }
+    const all = Object.keys(CAR_TYPES), kinds = hwLean() && !this.noDraw ? FIRST_CARS : all; for (const [i, k] of kinds.entries()) { await tick(0); tidySoon(); try { this.vehicles.makeModel(k, 0); } catch (x) { console.warn('[game] car', k, x); } this.booting.part('cars', (i + 1) / kinds.length); }
   }
 
   async placePlayer() {
     this.peds = new Peds(this); this.lib.hold.first.add(this.startAs);
-    const q = this.engine.q, first = q.hwPh ? 0 : 1; if (!first) for (const n of ['Business_Male_06', 'Sports_Male_01', 'Sports_Female_01', 'Business_Female_01']) this.lib.hold.first.add(n);
+    const q = this.engine.q, first = q.hwPh ? 0 : 1; if (!first) for (const n of PHONE_CAST) this.lib.hold.first.add(n);
     await this.peds.init();
     if (!this.peds.civM.length) this.peds.civM = [this.startAs]; if (!this.peds.civF.length) this.peds.civF = [this.startAs];
     this.police = new Police(this); this.police.init();
@@ -281,7 +285,7 @@ export class Game {
   async startFeatures(status) {
     status('Filling the streets…'); const at = this.player.renderPos, T = this.traffic, all = T.hwTN;
     // a few cars per slice instead of all at once
-    for (let n = 4, want = all.call(T); n < want + 4; n += 4) { await tick(0); T.hwTN = () => Math.min(n, want); T.populate(at, true); } delete T.hwTN;
+    for (let n = 4, want = all.call(T); n < want + 4; n += 4) { await tick(0); T.hwTN = () => Math.min(n, want); T.populate(at, true); } delete T.hwTN; T.few = null;
     for (let i = 0; i < 3; i++) { await tick(0); this.peds.populate(at, true); }
     // features register their start in HWX.boot; one that returns a generator or a promise is waited for
     for (const [i, f] of HWX.boot.entries()) {
@@ -301,9 +305,9 @@ export class Game {
     const views = [title, look(S.x + 4, 2.2, S.z, S.x - 20, 1.5, S.z), look(S.x, 2.2, S.z + 4, S.x, 1.5, S.z - 20), look(S.x, 2.2, S.z - 4, S.x, 1.5, S.z + 20), look(S.x - 4, 2.2, S.z, S.x + 20, 1.5, S.z)];
     title(); if (nodraw) return;
     if (quick) { sky.update(0, true); return void (this.noDraw = false); }
-    B.mark('sky light'); await this.readySkyLight(); B.mark(null); const log = await warmUpShaders(this, B, views); B.shaders = log; hwBC('shaders ' + log.programs);
+    B.mark('sky light'); await this.readySkyLight(); B.mark(null); const log = await warmUpShaders(this, B, views, hwLean()); B.shaders = log; hwBC('shaders ' + log.programs);
     const bad = hwLean() ? refused(engine.renderer) : []; if (bad.length) diary.fault(bad.length + ' shaders refused, ' + bad[0]);
-    B.mark('first frames'); for (let i = 0; i < 2; i++) { this.frame(1 / 30, true); if (i && hwRich() && (bad.length || !this.pictureThere())) { diary.fault('the fine picture came out wrong'); try { localStorage.setItem('hwRich', 'no:3:' + Date.now()); } catch { /* */ } window.__hwRich = false; loadingScreen().restart(false, 'plain'); await nap(9000); } await caughtUp(engine.renderer, 4000); await pause(); } B.mark(null);
+    B.mark('first frames'); for (let i = 0; i < 2; i++) { this.frame(1 / 30, true); if (i && hwRich() && (bad.length || !this.pictureThere())) { diary.fault('the fine picture came out wrong'); try { localStorage.setItem('hwRich', 'no:3:0:' + (Date.now() + 6048e5)); } catch { /* */ } window.__hwRich = false; loadingScreen().restart(false, 'plain'); await nap(9000); } await caughtUp(engine.renderer, 4000); await pause(); } B.mark(null);
   }
   // Phones cannot be tried out here one by one. So before the fine picture is shown for the first time: is there anything to see at all? The town lies in the morning sun, so it must be bright and
   // not all the same. If not, the plain picture (other shaders, fewer buffers) takes over.
@@ -326,13 +330,17 @@ export class Game {
 
   // what the first picture did not need, in the order it is likely to be missed
   loadTheRest() {
-    const S = new Stream(this), { lib, peds, vehicles, engine } = this, phone = hwPh(), held = lib.hold; lib.hold = null; assets.live = true; if (this.noDraw) assets.renderer = null;
-    const people = n => S.add(n, async () => { try { await lib.template(n); } finally { const w = held.asked.get(n); if (w) w.go(); } peds.join(n); }, [person(n)]);
+    const S = new Stream(this), breath = (ms) => (this.state === 'play' && !this.paused && !S.hurry ? nap(ms) : nextFrame()), { lib, peds, vehicles, engine } = this, phone = hwPh(), held = lib.hold, file = (n) => assets.mine([person(n)])[0]; lib.hold = null; assets.goLive(); if (this.noDraw) assets.renderer = null;
+    const people = n => S.add(n, async () => { try { await lib.template(n); } finally { const w = held.asked.get(n); if (w) w.go(); } peds.join(n); }, [file(n)]);
+    if (phone && !this.noDraw) { // the start was a quick one: now what lies behind the camera
+      const rest = new RestOfShaders(engine); S.add('the rest of the city', () => restOfMeshes(engine)); S.add('shaders for the rest of the city', async () => { while (!rest.step(1)) await breath(200); }); // (every shader holds up the graphics for a moment: while playing not more than five a second)
+    }
+    if (this.weapons.late) S.add('pistol', () => this.weapons.late(), assets.mine(['props/service_pistol.glb']));
+    if (phone) S.add('more kinds of cars', async () => { for (const k of Object.keys(CAR_TYPES)) { await breath(300); try { vehicles.makeModel(k, 0); } catch (x) { console.warn('[game] car', k, x); } } });
     S.add('gestures', () => lib.init(MORE_ANIMS), [MORE_ANIMS]);
     for (const n of peds.late) people(n);
     S.add('more people on the streets', async () => { for (let i = 0; i < 6 && this.state === 'title'; i++) { peds.populate(this.player.renderPos, true); await nextFrame(); } });
-    for (const [n, w] of held.asked) if (!peds.late.includes(n)) S.add(n, () => lib.template(n).then(w.go, w.go), [person(n)]); // the police, asked for while loading
-    if (phone && hwRich() && !this.noDraw) { const rest = new RestOfShaders(engine); S.add('shaders for the rest of the city', async () => { while (!rest.step()) await nextFrame(); }); }
+    for (const [n, w] of held.asked) if (!peds.late.includes(n)) S.add(n, () => lib.template(n).then(w.go, w.go), [file(n)]); // the police, asked for while loading
     if (!phone) {
       const other = AVATARS.find(n => n !== this.startAs), rest = new RestOfShaders(engine);
       S.add(other, () => lib.template(other), [person(other)]);

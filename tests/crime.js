@@ -128,7 +128,7 @@ async () => {
     for (let n = 1; n <= 5; n++) {
       await calm(); await go(-700, 700, 0); P.crime('mission', pl.renderPos, n); const u0 = P.spawnUnit; P.spawnUnit = () => null; // nobody comes: the plain timer
       await run(0.2); if (NEW) { P.loseSight(); P.lastKnown.x += 45; } let t1 = -1; // inside the circle
-      await run(200, (t) => { if (P.heli && P.heli.on) P.heli.pos.set(9000, 90, 0); if (P.wanted === 0) { t1 = t; return false; } }); P.spawnUnit = u0; // the helicopter must not find you either res.push(`★${n} ${t1 < 0 ? 'never' : t1.toFixed(0) + ' s'}`); const w = [0, 20, 40, 65, 90, 120][n]; check(Math.abs(t1 - w) < w * 0.15 + 3, 'hide2 ' + n);
+      await run(200, (t) => { if (P.heli && P.heli.on) P.heli.pos.set(9000, 90, 0); if (P.wanted === 0) { t1 = t; return false; } }); P.spawnUnit = u0; /* the helicopter must not find you either */ res.push(`★${n} ${t1 < 0 ? 'never' : t1.toFixed(0) + ' s'}`); const w = [0, 20, 40, 65, 90, 120][n]; check(Math.abs(t1 - w) < w * 0.15 + 3, 'hide2 ' + n);
     }
     out.push('hidden inside the circle, nobody finds you            ' + res.join('  '));
   };

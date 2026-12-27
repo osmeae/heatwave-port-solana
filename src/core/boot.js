@@ -20,11 +20,12 @@ export const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 // any more (`old`) is only thrown away by a complete tidy-up. (Looking at it through a WeakRef while waiting would keep it alive; a registry only reports.)
 let old = { a: 1 }, turn = 0, gone = null, asked = -1e9; const registry = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry((k) => { if (gone && k === turn - 1) gone(); }) : null; if (registry) registry.register(old, 0);
 const piles = () => hwLean() && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent);
-function windows(n) { asked = performance.now(); try { for (let i = 0; i < n; i++) { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.append(f); try { void f.contentWindow.length; } catch { /* closed off */ } f.remove(); } return true; } catch { return false; } }
-export function tidySoon(every = 300) { if (performance.now() - asked > every && piles()) windows(8); }
-export async function tidyUp(ms = 900) {
+function windows(n) { asked = performance.now(); (window.__tidyN ||= []).push(n); try { for (let i = 0; i < n; i++) { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.append(f); try { void f.contentWindow.length; } catch { /* closed off */ } f.remove(); } return true; } catch { return false; } }
+// (every window costs a few milliseconds: few of them, and not in every step)
+export function tidySoon(every = 700) { if (performance.now() - asked > every && piles()) windows(4); }
+export async function tidyUp(ms = 350) {
   if (!piles()) return; const t0 = performance.now(), done = new Promise((r) => { gone = r; }); old = { a: 1 }; turn++; if (registry) registry.register(old, turn);
-  if (!windows(8)) return; await Promise.race([done, nap(registry ? ms : 450)]); gone = null; (window.__tidy ||= []).push(Math.round(performance.now() - t0));
+  if (!windows(4)) return; await Promise.race([done, nap(ms)]); gone = null; (window.__tidy ||= []).push(Math.round(performance.now() - t0));
 }
 
 // waits for a promise, but never longer than ms

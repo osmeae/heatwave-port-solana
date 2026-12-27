@@ -38,6 +38,8 @@ the hosted page, and the web version (`npm run build:web` -> `dist-web/`), which
   because it is compiled into every shader. `sky.lamps` 0..1 = the town's lamps are on; `sky.weather` 0..1 = rain sky; `HWX.rain.now(sec)` starts a shower.
   Tools without a browser: `node tests/light-card.mjs OUT.jpg` (the whole day on one sheet), `node tests/citylight-node.mjs OUT.jpg` (the light maps).
   Pictures: `python3 tests/light_views.py OUTDIR "start@17.6 side@night+rain …"`.
+- **Around the game:** a page that hosts the plain build may offer an online store for saves and a Share button. It hands them over as `globalThis.hwHost` (`src/core/host.js`); its few lines are in `page/host.html`, which only the plain build
+  takes in and which is not part of the public code. Without it the game keeps saves on the device.
 - Sound (`src/audio/`, front door `game/audio.js`): almost everything is calculated, by plain number code that runs in a worker, in the page and in Node:
   dsp + kit (tools), engines, sounds-car / -city / -action, voices, instruments (recipes, listed in recipes.js) → bank (stock of buffers, worker, CC0
   recordings in assets/audio/real.json) → mixer (groups, distance, walls, echo, ducking, limiter, `shot()` and `loop()`). Voices that go on: carvoice (your car,
@@ -59,7 +61,7 @@ the hosted page, and the web version (`npm run build:web` -> `dist-web/`), which
 - Drift (player's car only, `v.driver`): `slide()` in `entities/carphysics.js` lets the keys set how fast the slide angle changes, the tyres alone make path and speed; numbers per drive type: `DRIFT` in `entities/carspec.js`. Police and traffic keep the plain handbrake turn. Check: `node tests/handling-node.mjs only=drift` (5 s, last column says ok).
 - **Fort Brava** (army base north of the airfield, x -1610..-960, z -600..-230, gate at (-966, -251)): plan in `src/world/fort.js`, built by `features/west/fort.js`. Vehicles:
   `entities/tankmodel.js` (hull and `Turret`), types `jeep`, `mtruck`, `tank` in cardesign/carspec, tracks in carphysics (`T.tank`). `features/tank.js` drives and fires it, `features/ordnance.js`
-  flies every shell and missile, `entities/tankclimb.js` = getting into the tank and out of it by hand and foot (`plan()` finds the free way over irons, deck, box and roof to the hatch, a score of holds, `pose()`; the surfaces and irons are listed in tankmodel.js), `features/airarms.js` is the gun and the missiles of jet and army helicopter, `features/aircraft-fighter.js` the jet itself. `game/army.js` (`HWX.army`): guards,
+  flies every shell and missile, `entities/tankclimb.js` = getting into the tank and out of it by hand and foot (`plan()` finds the free way over irons, deck, box and roof to the hatch, a score of holds, `pose()`; the surfaces and irons are listed in tankmodel.js), `features/airarms.js` is the gun and the missiles of jet and army helicopter (what one sees of them: `features/gunfx.js`), `features/aircraft-fighter.js` the jet itself. `game/army.js` (`HWX.army`): guards,
   the warning, `theft()` = five stars, `pick()/unit()` = back-up at five stars, fighters that hunt you, radar above 42 m. A car under the tracks: `flatten()` in vehicles.js + `HWX.chase.crumple`.
 - **Water**: `src/world/harbours.js` = jetties and berths (numbers only), `features/boatkits.js` = racer, yacht, inflatable, `features/boats.js` = all boats (`SEA` = where the coastal waters end, `CRUISES` =
   boats under way), `features/seaedge.js` = buoys, storm line and the shark. Land ends: `features/west/edges.js` (promenade walls, quay, log fences, jetties). Cars stop there, walkers do not.
@@ -89,6 +91,7 @@ the hosted page, and the web version (`npm run build:web` -> `dist-web/`), which
 ## Traps we fell into
 - Never put a `//` comment in the middle of a long line, least of all inside a shader string: it swallows the rest. One of those made every person near the camera invisible, and three.js says nothing
   about broken shaders here. `kit.py shot` prints `BROKEN SHADERS` when a program did not link: read that line.
+- `vehicles.byCollider` also holds helicopters, and they have no `T`: check it before reading car data of something that was hit (`tests/heli-hits.js`).
 - `game.time` does not exist; `game.police.law.t` is a clock that runs with the game.
 - `material.clone()` loses shader hooks: copy `userData` and call `world.setupMaterial` again.
 - `beachHeight` knows only the beach. The ground under water everywhere: `HWX.water.bedY(x, z)`.
@@ -115,6 +118,7 @@ Before you finish: `npx vite build` clean, `kit.py boot` reaches READY with no c
 - Jobs: a job you leave before it begins ends 180 m further away; the jobs board has a first row "Give up this job" / "Try again" (`data-do`, `S.quit`, `S.retry` in game/missions2.js; `job()` in features/lists.js knows about it).
 - Saves: `trimSeen(vv, ...keep)` and `covers(a, b)` in core/save.js work on whole documents now; settings changed on the title win over the save (`turned`); a failed start of the online store is tried three more times; `wish` in game.js keeps a lighter start light.
 - Speed: nothing is drawn or judged behind the big map; without a card clock the tuner tries 60 again after 15 calm seconds (core/tuner.js); a shader made for more shadow lights never stands in for one with fewer (core/shader-gate.js).
+- Phones with real fingers: `python3 tests/touchplay.py` (every state, sizes 844x390, 750x340, 390x844) and `tests/air_phone.py`. Every cheat everywhere: `tests/cheats.js`.
 - New tests: `on-foot.js`, `air-traps.js`, `jobs-break.js`, `again.js`, `rude.js` (random real page events for desk, phone, tablet, pad; usage in its header). They were run in Node (jsdom + software WebGL2), never on a real Mac or iPhone.
 
 ## Second round of 24 December 2026: what the player asked for, and where it lives
@@ -136,8 +140,14 @@ Before you finish: `npx vite build` clean, `kit.py boot` reaches READY with no c
 Never tried on a real phone from here. What is known comes from WebKit (`tests/iphone.py`), from its source, and from the diary below.
 - **Three kinds of picture** (core/vendor-hooks.js): *fine* = `hwRich()` (iOS 17+, or Android with 6 GB and 8 cores: the shaders of a computer, preset `FINE` in core/quality.js), *plain* = `hwPlain()` (light shaders),
   *safe* = `window.__hwSafe`. For looks ask `hwPlain()`, for memory and touch ask `hwPh()` / `hwLean()`. `?plain` forces the plain one.
-- **The net:** a fine start or game that ends without a goodbye (the phone closed the page) makes the next start plain, for 1, then 7, then 30 days; a plain start that is lost too makes the next one safe. A black picture (`pictureThere`) or a refused
-  shader (`refused`) goes to plain at once. Marks: `hwBoot` ("fine…" while a fine start runs), `hwRich`, `hwSafe`, `hwGen`. Tests: `python3 tests/loading.py cases iphone "iphone, …"`.
+- **The net** (`hwRich` in core/vendor-hooks.js, `hwSafeQ` in core/device.js): a page that a phone closes for lack of memory says no goodbye, and it is opened again within seconds. Only that counts as lost: the next start is plain, after the
+  second time for a day, after the third for a week. An end without a goodbye alone means nothing: apps that show web pages throw them away like that, and so does sweeping the browser away (until 27 December every such end cost him the fine picture for a day, and `lowNext` in
+  core/autotune.js then kept the phone on the light one for good). A black picture (`pictureThere`) or a refused shader (`refused`) goes to plain at once. Settings, Picture shows which one runs, how long the start took, and brings the best one back. Marks: `hwRich`
+  (state:lost:perhaps:time:long), `hwBoot`, `hwBeat`, `hwSafe`, `hwGen`. Tests: `python3 tests/loading.py cases iphone "iphone, …"`.
+- **A quick start** (27 December: 35 s down to 14 s on the test machine with 20 Mbit/s and 120 ms): all files side by side, never one after the other (each costs a round trip); files of their own for phones, `X.small.gltf.json`, `X.small.jpg`, `X.small.webp`
+  (`tools/art/phone_files.py`, then `node tools/make_manifest.mjs`), chosen by `slim()` in core/assets.js; pictures never hold up the building of the town; `warmUpShaders(…, quick)` makes only what stands near the first view (`putOff`), waits 5 s at most; four kinds of
+  cars, four people; the rest follows behind the title in `loadTheRest` (small bites while playing: `breath`). PLAY can be tapped on the loading screen (`__load.wanted`). Whoever changes a model or a picture that phones use runs the two tools again.
+- **Shadows with few, big texels** need more distance from the surface (`shadowLook` in world/sky.js), or flat ground shades itself in stripes. The light picture has one crisp map for the nearest 50 m; farther away the sun map of citylight.js does it.
 - **The diary** (core/diary.js): the last 8 starts, how far each came, frame rate, faults. In `localStorage.hwDiary`; phones that save online also send it to `data/users/<id>/starts_<device>`. Look there first when a phone has trouble.
 - **Memory of the page**, highest while loading / after a minute, WebKit with 2 GB: 702 / 504 MB before, now 538 / 375 (fine) and 465 / 352 (plain). What keeps it there:
   - `GB` (world/geom.js) writes into typed blocks and empties itself in `build()`; on phones normals, colours and uvs are small types, and `letGo(g)` frees the arrays after the upload. Whoever needs vertices later must read them before the first picture, or copy them.

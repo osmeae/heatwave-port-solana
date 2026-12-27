@@ -53,7 +53,7 @@ function build() {
   metal = make(H.material, 'car-holes'); const c = H.material.clone(); c.map = crackTexture(); glass = make(c, 'car-cracks'); for (let i = 0; i < MAX; i++) list.push({ v: null, m: new THREE.Matrix4(), g: false });
 }
 HWX.carHole = (v, o, dir) => {
-  if (!metal || v.stowed || g.engine.camera.position.distanceToSquared(v.group.position) > 6400) return; v.group.updateWorldMatrix(true, false); I.copy(v.group.matrixWorld).invert(); O.copy(o).applyMatrix4(I); D.copy(dir).transformDirection(I);
+  if (!v.T || !metal || v.stowed || g.engine.camera.position.distanceToSquared(v.group.position) > 6400) return; v.group.updateWorldMatrix(true, false); I.copy(v.group.matrixWorld).invert(); O.copy(o).applyMatrix4(I); D.copy(dir).transformDirection(I);
   const s = skin(v); if (!s) return; const h = list[next++ % MAX]; h.v = v; h.g = s.glass; const k = s.glass ? 2 + Math.random() * 0.9 : 0.34 + Math.random() * 0.14; Q.setFromUnitVectors(Z, N); h.m.compose(P.addScaledVector(N, 0.006), Q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, Math.random() * 6.283)), O.setScalar(k)); return s;
 };
 HWX.carHoles = { list, clear(v) { for (const h of list) if (!v || h.v === v) h.v = null; } };
@@ -65,6 +65,7 @@ function leave(v) { // the driver jumps out and runs, the car rolls on by itself
 }
 HWX.driverOut = leave;
 HWX.shootCar = (v, o, dir, at, dmg, by) => {
+  if (!v.T) { v.health -= dmg * 1.4; return; } // a helicopter: no engine room, no tank, no doors to look for
   I.copy(v.group.matrixWorld).invert(); P.copy(at).applyMatrix4(I); const T = v.T, z = P.z / T.L, low = P.y < T.H * 0.62; let k = T.armour ? 0 : 2.1; if (!T.armour && low) k *= z > 0.24 ? 1.45 : z < -0.3 ? 1.7 : 1; // the engine, the tank
   const was = v.health; v.health -= dmg * k * (v.isPolice ? 0.8 : 1); v.hwShot = 1; HWX.carHole(v, o, dir); if (T.armour) return;
   if (v.health < 100 && was >= 100) g.audio.play('crunch', { pos: v.group.position, vol: 0.5 }); else if (v.health <= 0 && v.hwFz) v.hwFz = Math.min(v.hwFz, v.burnT + 0.25); // it burns already: one more bullet is enough

@@ -41,6 +41,7 @@ const SIGNS = ['.hwi-prompt', '.hww-prompt', '.hwl-chip', '.hwp-chip'], raw = ne
 function gather() { const box = g.hud.prompts; for (const s of SIGNS) { const e = $(s); if (e && e.parentNode !== box) box.appendChild(e); } }
 function paintSigns(all) { for (const s of ['.hwi-prompt', '.hww-prompt']) { const e = $('.hud-prompts ' + s); if (!e) continue; const h = e.innerHTML; if (h.includes('<b>')) raw.set(e, h); else if (!all) continue; const t = translate(raw.get(e) || h); if (t !== h) e.innerHTML = t; } }
 
+HWX.lists = { close() { if (!cur) return false; cur.close(); return true; } }; // for a tap beside an open list (game/touch.js)
 HWX.boot.push((G) => {
   g = G; const hud = g.hud, p = g.player, I = g.input;
   addEventListener('keydown', (e) => { // before the game sees them: arrows and Enter belong to the open list

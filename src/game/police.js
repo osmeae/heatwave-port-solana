@@ -69,7 +69,9 @@ export class Police {
     };
     // hands up: no walking, no driving, until you move again
     HWX.pIn.unshift((pl, dt, inp) => {
-      if (inp.hit('x') && !(pl.state === 'craft' && pl.craft.isPlane && pl.craft.S.id === 'kestrel' && pl.craft.mode === 'air')) this.surrender(!this.surrendering); // (X is the smoke of the stunt plane)
+      const seat = pl.state === 'craft' || (pl.state === 'car' && pl.vehicle && pl.vehicle.turret); // in aircraft, boats and tanks X may be a weapon: see giveUp in features/airarms.js
+      if (seat && HWX.giveUp ? HWX.giveUp(pl, dt, inp) : inp.hit('x')) this.surrender(!this.surrendering);
+      if (this.surrendering && HWX.flying && HWX.flying(pl)) this.surrender(false); // nobody puts his hands up while he flies
       if (!this.surrendering) return false;
       const a = inp.axis();
       if (Math.hypot(a.x, a.y) > 0.5 || inp.mouse.leftPressed || inp.hit(' ') || inp.hit('jump') || inp.hit('fire') || inp.hit('f') || inp.hit('enter')) { this.surrender(false); return false; }

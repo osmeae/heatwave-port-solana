@@ -394,6 +394,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     hud = document.createElement('div');
     hud.style.cssText =
       'position:fixed;left:50%;top:calc(max(20px,env(safe-area-inset-top)) + 50px);transform:translateX(-50%);display:none;flex-direction:column;gap:5px;pointer-events:none;z-index:11;font:800 10px Inter,system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;letter-spacing:.08em';
+    hud.className = 'hws-hud';
     hud.innerHTML =
       '<div style="display:flex;align-items:center;gap:6px"><span style="width:34px;text-align:right">AIR</span><div style="width:130px;height:7px;background:rgba(0,0,0,.55);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:100%;background:#5ec8ff"></i></div></div><div style="display:flex;align-items:center;gap:6px"><span style="width:34px;text-align:right">STAM</span><div style="width:130px;height:7px;background:rgba(0,0,0,.55);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:100%;background:#ffd84a"></i></div></div>';
     document.body.appendChild(hud);

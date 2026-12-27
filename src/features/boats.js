@@ -2805,20 +2805,10 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
         E.di.style.background = b.hp < b.k.hp * 0.3 ? '#e0473a' : '#e8a33d';
       }
     }
-    const T = g.touch && g.touch.root && (S.tb || (S.tb = g.touch.root.querySelector('[data-k="enter"]')));
     let near = null;
     if ((!b && p.state === 'foot') || p.state === 'swim') {
       const n = nearest(p, 3);
       near = n && n.b;
-    }
-    if (T) {
-      const want = b || near ? 'BOAT' : null;
-      if (want && T.textContent !== want) {
-        S.tbo = T.textContent;
-        T.textContent = want;
-      } else if (!want && T.textContent === 'BOAT') {
-        T.textContent = S.tbo || 'CAR';
-      }
     }
     S.hintCD -= dt;
     if (near && S.hintCD <= 0 && g.hud && g.hud.help && g.state === 'play') {
@@ -3054,6 +3044,17 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       near: nearest, // for the sign next to a boat (features/hints.js)
       harbours: HARBOURS,
       home: respawn, // puts a boat back at its place at the jetty
+      // a free racer out on the water, with this player at the wheel (cheats)
+      launch: (p, x, z, yaw) => {
+        const F = S.boats.filter(q => !q.driver && !q.army), b = F.find(q => q.kind === 'race' && q.moored) || F.find(q => q.kind === 'race') || F.find(q => q.kind !== 'yacht');
+        if (!b) {
+          return null;
+        }
+        respawn(b);
+        Object.assign(b, { x, z, yaw, px: x, pz: z, pyaw: yaw, moored: false, mine: true });
+        enterBoat(p, b);
+        return b;
+      },
       marina: {
         x: (PX0 + TX1) / 2,
         z: Zm,

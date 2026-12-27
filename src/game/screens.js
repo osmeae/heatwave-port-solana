@@ -2,6 +2,7 @@
 // Other modules add their own things: a button in .hud-tabs that fills .hud-panel (police record), a block after .hud-tabs or after .play (saves).
 import { HWX } from '../core/hooks.js';
 import { clamp } from '../core/utils.js';
+import { hwLean, hwPlain, hwRichAgain } from '../core/vendor-hooks.js';
 import { glyph, say } from './prompts.js';
 
 const ONOFF = [[true, 'On'], [false, 'Off']], pct = (v) => Math.round(v * 100) + '%', times = (v) => v.toFixed(2) + '×';
@@ -9,7 +10,7 @@ const ONOFF = [[true, 'On'], [false, 'Off']], pct = (v) => Math.round(v * 100) +
 export const SETTINGS = [
   ['Sound', [['master', 'All sound', [0, 1, 0.05, pct]], ['music', 'Radio and music', [0, 1, 0.05, pct]], ['sfx', 'Effects', [0, 1, 0.05, pct]]]],
   ['Mouse, keys and touch', [
-    ['sens', 'Look speed', [0.3, 2.5, 0.05, times]], ['invertY', 'Up and down swapped', ONOFF], ['aimTap', 'Aiming', [[false, 'Hold button'], [true, 'Tap on and off']]],
+    ['sens', 'Look speed', [0.3, 2.5, 0.05, times]], ['invertY', 'Up and down swapped', ONOFF], ['aimTap', 'Aiming', [[false, 'Hold button'], [true, 'Tap on and off']]], ['aimHelp', 'Help with aiming', ONOFF, 'The view turns to enemies near the middle'],
     ['rawMouse', 'Raw mouse movement', ONOFF, 'Turn it off if the trackpad feels slow'], ['flyMouse', 'Plane and helicopter', [[true, 'With the mouse'], [false, 'With keys only']]],
   ]],
   ['Controller', [['padSens', 'Look speed', [0.3, 2.5, 0.05, times]], ['vibrate', 'Vibration', ONOFF]]],
@@ -23,23 +24,23 @@ export const SETTINGS = [
 const CONTROLS = [
   ['On foot', 'foot', [
     ['Walk', '[wasd] or arrow keys', 'Left thumb'], ['Run', 'Hold [shift]', 'Push the thumb all the way'], ['Walk slowly', 'Hold [alt]', 'Push the thumb a little', 'Tilt [mouse:L] a little'], ['Look around', '[mouse]', 'Drag on the right side'], ['Jump', '[space]', '[t:JUMP]'], ['Climb over a wall', '[space] again in the air', '[t:JUMP] twice'],
-    ['Get in, use, talk', '[e] or [f]', 'Tap the sign, or [t:CAR]', '[e]'], ['Camera behind you', '', '', '[R3]'], ['Give up to the police', '[x]', 'Tap the sign'],
+    ['Get in, use, talk', '[e] or [f]', 'Tap the sign, or [t:GET IN]', '[e]'], ['Camera behind you', '', '', '[R3]'], ['Give up to the police', '[x]', 'Tap the sign'],
   ]],
   ['Weapons', 'foot', [
-    ['Hit, shoot, throw', '[left click]', '[t:FIRE]'], ['Aim', 'Hold [right click], or tap [t]', 'Hold [t:AIM]', '[right click]'], ['Reload', '[r]', '[t:RELOAD]'], ['Next weapon', '[scroll] or tap [q]', 'Tap [t:WEAPON]', '[scroll]'], ['See all weapons', 'Hold [q]', 'Hold [t:WEAPON]'], ['Pick a weapon', '1 to 9', ''],
+    ['Hit, shoot, throw', '[left click]', '[t:FIRE]'], ['Aim', 'Hold [right click], or tap [t]', 'Tap [t:AIM], or hold it', '[right click]'], ['Reload', '[r]', '[t:RELOAD]'], ['Next weapon', '[scroll] or tap [q]', 'Tap [t:WEAPON]', '[scroll]'], ['See all weapons', 'Hold [q]', 'Hold [t:WEAPON]'], ['Pick a weapon', '1 to 9', ''],
   ]],
-  ['Car and boat', 'car', [['Gas', '[w]', '[t:GAS]'], ['Brake, then reverse', '[s]', '[t:BRAKE]'], ['Steer', '[a/d]', 'Left thumb'], ['Handbrake', '[space]', '[t:DRIFT]'], ['Horn', '[h]', '[t:HORN]'], ['Radio station', '[r]', '[t:RADIO]'], ['Camera', '[v]', '[t:CAM]'], ['Get out', '[f]', '[t:CAR]']]],
-  ['Tank', 'car', [['Drive, turn on the spot', '[wasd]', '[t:GAS] and left thumb'], ['Turn the gun', '[mouse]', 'Drag on the right side'], ['Fire', '[left click]', '[t:FIRE]'], ['Look through the gun sight', 'Hold [right click], or [v]', '[t:CAM]'], ['Get out', '[f]', '[t:CAR]']]],
-  ['Fighter jet and army helicopter', 'plane', [['Gun', '[left click]', '[t:FIRE]'], ['Missile of the jet', '[space] in the air', '[t:MISSILE]'], ['Rocket of the helicopter', '[x]', '[t:ROCKET]'], ['Lock on', 'Keep the nose on the target until the corners turn red', 'Keep the nose on the target until the corners turn red']]],
+  ['Car and boat', 'car', [['Gas', '[w]', '[t:GAS]'], ['Brake, then reverse', '[s]', '[t:BRAKE]'], ['Steer', '[a/d]', 'Left thumb'], ['Handbrake', '[space]', '[t:DRIFT]'], ['Horn', '[h]', '[t:HORN]'], ['Radio station', '[r]', '[t:RADIO]'], ['Siren (police car)', 'Tap [h]', '[t:SIREN]'], ['Camera', '[v]', '[t:CAM]'], ['Get out', '[f]', '[t:EXIT]']]],
+  ['Tank', 'car', [['Drive, turn on the spot', '[wasd]', '[t:GAS] and left thumb'], ['Turn the gun', '[mouse]', 'Drag on the right side'], ['Fire', '[left click]', '[t:FIRE]', '[space]'], ['Look through the gun sight', 'Hold [right click], or [v]', '[t:CAM]'], ['Get out', '[f]', '[t:EXIT]']]],
+  ['Fighter jet and army helicopter', 'plane', [['Gun', '[left click]', '[t:FIRE]'], ['Missile of the jet', '[space] in the air, or [x]', '[t:MISSILE]', '[q]'], ['Rocket of the helicopter', '[x]', '[t:ROCKET]', '[q]'], ['Lock on', 'Keep the nose on the target until the corners turn red', 'Keep the nose on the target until the corners turn red']]],
   ['Swimming', 'swim', [['Swim', '[wasd]', 'Left thumb'], ['Swim fast', 'Hold [shift]', 'Push the thumb all the way'], ['Dive', 'Hold [c]', 'Hold [t:DIVE]'], ['Come up, climb out', '[space]', '[t:UP]']]],
   ['Helicopter', 'heli', [
-    ['Up', '[space]', '[t:UP]'], ['Down', '[shift]', '[t:DOWN]'], ['Forward and back', '[w/s]', 'Left thumb up and down', '[w/s]'], ['Turn', '[mouse] or [a/d]', 'Left thumb sideways', '[a/d]'], ['Slide sideways', '[q/e]', ''], ['Mouse steering on, off', '[t]', '', ''], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:CAR]'],
+    ['Up', '[space]', '[t:UP]'], ['Down', '[shift]', '[t:DOWN]'], ['Forward and back', '[w/s]', 'Left thumb up and down', '[w/s]'], ['Turn', '[mouse] or [a/d]', 'Left thumb sideways', '[a/d]'], ['Slide sideways', '[q/e]', ''], ['Mouse steering on, off', '[t]', '', ''], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:EXIT]'],
   ]],
   ['Plane', 'plane', [
     ['Power', '[w/s] or [scroll]', '[t:THR +] [t:THR −]', '[w/s]'], ['Steer', '[mouse]', 'Left thumb'], ['Roll', '[a/d]', 'Left thumb sideways'], ['Nose up and down', '[↑/↓]', 'Thumb down to climb'], ['Rudder', '[q/e]', ''], ['Brakes on the ground', '[space]', '[t:BRAKE]'], ['Look around', 'Hold [right mouse]', 'Drag on the right side', '[right mouse]'],
-    ['Mouse steering on, off', '[t]', '', ''], ['Smoke (stunt plane)', '[x]', '[t:HORN]'], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:CAR]'],
+    ['Mouse steering on, off', '[t]', '', ''], ['Smoke (stunt plane)', '[x]', '[t:SMOKE]'], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:EXIT]'],
   ]],
-  ['Parachute', 'chute', [['Open it', '[space]', '[t:JUMP]'], ['Steer', '[a/d]', 'Left thumb'], ['Slow down before landing', '[s]', 'Thumb down']]],
+  ['Parachute', 'chute', [['Open it', '[space]', '[t:OPEN]'], ['Steer', '[a/d]', 'Left thumb'], ['Slow down before landing', '[s]', 'Thumb down']]],
   ['Anywhere', 'foot', [['Map', '[m]', '[t:MAP]'], ['Jobs: choose one and see the way', '[j]', '[t:JOBS]'], ['Phone: money, name in the city, places', '[n]', '[t:PHONE]'], ['Cheats', '[k] or [`]', '[t:MENU], then CHEATS'], ['Full screen', '[l]', '', ''], ['Pause', '[esc]', '[t:MENU]']]],
 ];
 const CREDITS = `<p><b>HEATWAVE — Port Solana</b><br>A game by <b>Syed Usman Ahmed</b></p>
@@ -66,7 +67,15 @@ export class Screens {
     p.addEventListener('keydown', (e) => this.keys(e, p));
     // after a click beside the buttons nothing has the focus: Escape and the arrows must still work in the open menu
     addEventListener('keydown', (e) => { const r = this.open ? p : g.hud && g.hud.titleEl, f = document.activeElement; if (r && (!f || f === document.body) && !document.querySelector('.sv-win')) this.keys(e, r); });
-    this.panel.addEventListener('click', (e) => this.click(e)); this.panel.addEventListener('input', (e) => { const r = e.target.closest('[data-s]'); if (r && e.target.type === 'range') this.change(r.dataset.s, +e.target.value, r); });
+    this.panel.addEventListener('click', (e) => this.click(e)); this.panel.addEventListener('input', (e) => { const r = e.target.closest('[data-s]'); if (r && e.target.type === 'range') this.change(r.dataset.s, +e.target.value, r); }); this.fingers();
+  }
+  // Sliders under a finger: the browser's own ones moved when somebody only wanted to scroll, and on an iPhone one has to hit the little knob. Here a drag sideways anywhere on the line
+  // moves the value along with the finger, a tap jumps there, and a drag up or down scrolls the page (.touch .pm-s in hud-style.js).
+  fingers() {
+    let d = null; const set = (v) => { const i = d.i; v = clamp(Math.round((v - +i.min) / +i.step) * +i.step + +i.min, +i.min, +i.max); if (v !== +i.value) { i.value = v; this.change(d.r.dataset.s, +i.value, d.r); } };
+    this.panel.addEventListener('pointerdown', (e) => { const s = e.pointerType === 'touch' && e.target.closest('.pm-s'); if (!s) return; const i = s.querySelector('input'), b = i.getBoundingClientRect(); d = { id: e.pointerId, i, r: s.closest('[data-s]'), x: e.clientX, v: +i.value, b, on: false, el: s }; });
+    this.panel.addEventListener('pointermove', (e) => { if (!d || e.pointerId !== d.id) return; const dx = e.clientX - d.x; if (!d.on && Math.abs(dx) < 6) return; if (!d.on) { d.on = true; d.x = e.clientX; try { d.el.setPointerCapture(d.id); } catch {} return; } set(d.v + (dx / d.b.width) * (d.i.max - d.i.min)); });
+    const end = (e) => { if (!d || e.pointerId !== d.id) return; if (!d.on && e.type === 'pointerup' && e.clientX > d.b.left - 12 && e.clientX < d.b.right + 12) set(+d.i.min + ((e.clientX - d.b.left) / d.b.width) * (d.i.max - d.i.min)); d = null; }; this.panel.addEventListener('pointerup', end); this.panel.addEventListener('pointercancel', end);
   }
   get open() { return this.pauseEl.style.display === 'block'; }
   leave() { if (this.over) this.closeOver(); else this.g.pause(false); }
@@ -91,20 +100,21 @@ export class Screens {
   }
 
   // ---------------- settings ----------------
-  value(k) { const g = this.g; return k === 'full' ? HWX.window.on() : k === 'quality' ? this.q || g.settings.quality || 'auto' : k === 'camShake' ? g.settings.camShake ?? 1 : k === 'flyMouse' ? g.settings.flyMouse !== false : g.settings[k]; }
+  value(k) { const g = this.g; return k === 'full' ? HWX.window.on() : k === 'quality' ? phoneName(this.q || g.settings.quality || 'auto') : k === 'camShake' ? g.settings.camShake ?? 1 : k === 'flyMouse' ? g.settings.flyMouse !== false : g.settings[k]; }
   settings() {
     const row = ([k, label, o, note]) => {
-      const lb = `<span class="lb">${label}${note ? `<small>${note}</small>` : ''}${k === 'quality' && HWX.tune ? `<small data-live>${this.now3d()}</small>` : ''}</span>`; if (k[0] === '#') return `<div class="pm-r"><span class="lb">${label}</span><button class="pm-b" data-do="${k.slice(1)}">Show again</button></div>`; const v = this.value(k);
+      if (k === 'quality' && hwLean()) o = PHONE_PICTURE;
+      const lb = `<span class="lb">${label}${note ? `<small>${note}</small>` : ''}${k === 'quality' && HWX.tune ? `<small data-live>${this.now3d()}</small>` : ''}${k === 'quality' && hwLean() && hwPlain() ? '<button class="pm-b" data-do="best">Start again with the best picture</button>' : ''}</span>`; if (k[0] === '#') return `<div class="pm-r"><span class="lb">${label}</span><button class="pm-b" data-do="${k.slice(1)}">Show again</button></div>`; const v = this.value(k);
       if (typeof o[0] === 'number') return `<div class="pm-r" data-s="${k}">${lb}<span class="pm-s"><input type="range" min="${o[0]}" max="${o[1]}" step="${o[2]}" value="${v}" aria-label="${label}" style="--f:${fill(o, v)}"><output>${o[3](+v)}</output></span></div>`;
       const c = o.find((x) => x[0] === v || String(x[0]) === String(v)) || o[0]; return `<div class="pm-r" data-s="${k}">${lb}<span class="pm-o" tabindex="0" role="group" aria-label="${label}: ${c[1]}"><button data-d="-1" tabindex="-1" aria-label="Previous">◀</button><span>${c[1]}</span><button data-d="1" tabindex="-1" aria-label="Next">▶</button></span></div>`;
     };
-    const touch = this.g.input.device === 'touch', G = SETTINGS.filter(([n]) => !(touch && n === 'Controller' && !this.g.input.pad.on)).map(([n, r]) => `<div class="pm-g"><h3>${n}</h3>${r.filter(([k]) => !(touch && /rawMouse|flyMouse/.test(k)) && !(k === 'full' && !(HWX.window && HWX.window.can()))).map(row).join('')}</div>`), half = Math.ceil(G.length / 2);
+    const touch = this.g.input.device === 'touch', THUMB = { 'Mouse, keys and touch': 'Touch', 'Without Shift you': 'A small push makes you' }, G = SETTINGS.filter(([n]) => !(touch && n === 'Controller' && !this.g.input.pad.on)).map(([n, r]) => `<div class="pm-g"><h3>${(touch && THUMB[n]) || n}</h3>${r.filter(([k]) => !(touch && /rawMouse|flyMouse|aimTap/.test(k)) && (touch || k !== 'aimHelp') && !(k === 'full' && !(HWX.window && HWX.window.can()))).map(([k, l, o, t]) => row([k, (touch && THUMB[l]) || l, o, touch && k === 'full' ? '' : t])).join('')}</div>`), half = Math.ceil(G.length / 2);
     this.panel.innerHTML = `<div class="pm-cols"><div>${G.slice(0, half).join('')}</div><div>${G.slice(half).join('')}</div></div>`;
   }
   now3d() { return 'Now: ' + HWX.tune.words(); } // what the graphics tuner is doing at the moment (core/autotune.js)
-  def(k) { for (const [, r] of SETTINGS) for (const x of r) if (x[0] === k) return x; return null; }
+  def(k) { for (const [, r] of SETTINGS) for (const x of r) if (x[0] === k) return k === 'quality' && hwLean() ? [k, x[1], PHONE_PICTURE, x[3]] : x; return null; }
   click(e) {
-    const a = e.target.closest('[data-do]'), d = e.target.closest('button[data-dev]'); /* (body carries data-dev too: without "button" every click in the settings opened the controls page) */ if (d) return this.controls(d.dataset.dev); if (a) { if (a.dataset.do === 'hints' && HWX.hints) { HWX.hints.reset(); a.textContent = 'Done'; } return; }
+    const a = e.target.closest('[data-do]'), d = e.target.closest('button[data-dev]'); /* (body carries data-dev too: without "button" every click in the settings opened the controls page) */ if (d) return this.controls(d.dataset.dev); if (a) { if (a.dataset.do === 'best') { this.g.settings.quality = 'auto'; this.g.persist(); hwRichAgain(); a.textContent = 'Starting…'; setTimeout(() => location.reload(), 600); return; } if (a.dataset.do === 'hints' && HWX.hints) { HWX.hints.reset(); a.textContent = 'Done'; } return; }
     const o = e.target.closest('.pm-o'); if (!o) return; const b = e.target.closest('[data-d]'); this.step(o.closest('[data-s]'), b ? +b.dataset.d : 1); o.focus();
   }
   // one step left or right on a row
@@ -156,4 +166,6 @@ export class Screens {
   hint() { const t = this.hud.titleEl && this.hud.titleEl.querySelector('.hint'); if (!t) return; const d = this.g.input.device; t.textContent = d === 'touch' ? 'Turn your phone sideways to play.' : 'Play with keyboard and mouse or with a controller. The game shows you the keys as you go.'; }
   endTitle() { if (this.open) this.closeOver(); if (this.hud.titleEl) { this.hud.titleEl.remove(); this.hud.titleEl = null; } if (document.activeElement) document.activeElement.blur(); const L = document.getElementById('loading'); if (L) L.remove(); }
 }
+// a phone has two kinds of picture; how sharp and how full it is, is measured while playing
+const PHONE_PICTURE = [['auto', 'Auto'], ['low', 'Light'], ['ultra', 'Best']], phoneName = (q) => (!hwLean() || q === 'low' || q === 'auto' ? q : 'ultra');
 const fill = (o, v) => ((100 * (v - o[0])) / (o[1] - o[0])).toFixed(1) + '%';

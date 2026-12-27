@@ -18,6 +18,7 @@ import './features/plane.js';
 import './features/arsenal.js';
 import './features/combat.js';
 import './features/carshot.js';
+import './features/gunfx.js';
 import './features/ordnance.js';
 import './features/tank.js';
 import './features/airarms.js';

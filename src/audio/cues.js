@@ -24,6 +24,7 @@ export class Cues {
   c_pin(p, v) { this.one('pin', 0.13 * v, p, { prio: 2, ref: 3, far: 30 }); } c_clink(p, v) { this.one('clink', 0.24 * v, p, { ref: 4, far: 60, gap: 0.03, send: 0.1 }); } c_whiz(p, v) { this.one('whiz', 0.5 * v, p, { bus: 'weapon', ref: 4, far: 60, prio: 2, gap: 0.05, block: 0, rate: r(0.12) }); }
   c_ricochet(p, v) { this.one('hit_wall', 0.5 * v, p, { ref: 7, far: 160, gap: 0.03, send: 0.15 }); if (many(0.4)) this.one('ricochet', 0.32 * v, p, { ref: 9, far: 160, gap: 0.12, send: 0.25, rate: r(0.18) }); } c_bullet_metal(p, v) { this.one('hit_metal', 0.42 * v, p, { ref: 7, far: 150, gap: 0.03, send: 0.12, rate: r(0.12) }); }
 
+  c_rocket(p, v, o) { this.one('rocket', 0.85 * v, o.mine ? null : p, { bus: 'weapon', ref: 24, far: 800, prio: 3, send: 0.15 }); }
   c_explosion(p, v) {
     const M = this.a.mix, q = M.place(p.x, p.y, p.z, 1, 1e4, {}), near = clamp(1 - q.d / 90, 0, 1); this.one('explosion', 1.15 * v, p, { bus: 'weapon', ref: 34, far: 1700, travel: 1, prio: 3, send: 0.2, rate: r(0.08) * (q.d > 200 ? 0.88 : 1), block: q.d > 40 ? 1 : 0 });
     const w = q.d > 25 ? q.d / 343 : 0; this.one(M.canyon > 0.25 ? 'tail_street' : 'tail_open', 0.75 * v / (1 + q.d / 130), null, { bus: 'weapon', prio: 2, wait: w + 0.05, rate: 0.72, lp: 3500 }); if (q.d < 170) { this.one('debris', 0.42 * v, p, { ref: 10, far: 190, wait: w + 0.35, prio: 2, send: 0.12 }); this.one('glass', 0.25 * v, p, { ref: 9, far: 150, wait: w + 0.12, rate: 0.85, send: 0.15 }); }

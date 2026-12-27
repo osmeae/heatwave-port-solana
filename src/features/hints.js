@@ -20,10 +20,10 @@ const LESSONS = [
   ['gas', 'car', () => 1, () => D.drive > 2, '[w] to drive, [s] to brake', 'Hold [t:GAS] to drive, [t:BRAKE] to stop', 14],
   ['steer', 'car', () => D.drive > 2, () => D.steer > 1.2, '[a/d] to steer', 'Left thumb to steer', 10],
   ['hand', 'car', () => D.drive > 12 && speed() > 11, () => D.hand > 0.25, 'Tap [space] in tight turns', 'Tap [t:DRIFT] in tight turns', 8],
-  ['out', 'car', () => D.drive > 5 && D.stop > 3.5, () => D.out > 0, '[f] to get out', 'Tap [t:CAR] to get out', 8],
+  ['out', 'car', () => D.drive > 5 && D.stop > 3.5, () => D.out > 0, '[f] to get out', 'Tap [t:EXIT] to get out', 8],
   ['view', 'car', () => D.drive > 40, () => D.cam > 0, '[v] changes the view', '[t:CAM] changes the view', 7],
   ['radio', 'car', () => D.drive > 60, () => D.radio > 0, '[r] changes the radio station', '[t:RADIO] changes the station', 7],
-  ['aim', 'foot', () => armed(), () => D.aim > 0.4 && D.shot > 0, () => (g.input.trackpad && g.input.device === 'keys' ? 'Tap [t] to aim, [left click] to shoot' : 'Hold [right click] to aim, [left click] to shoot'), 'Hold [t:AIM] to aim, [t:FIRE] to shoot', 12],
+  ['aim', 'foot', () => armed(), () => D.aim > 0.4 && D.shot > 0, () => (g.input.trackpad && g.input.device === 'keys' ? 'Tap [t] to aim, [left click] to shoot' : 'Hold [right click] to aim, [left click] to shoot'), 'Tap [t:AIM] to aim, [t:FIRE] to shoot', 12],
   ['reload', 'foot', () => armed() && g.player.ammo.reserve > 0 && g.player.ammo.clip <= Math.max(1, HWX.arsenal.W[g.player.weapon].clip * 0.25), () => D.reload > 0, '[r] to reload', '[t:RELOAD] to reload', 8],
   ['swap', 'foot', () => D.shot > 0 && g.player.hwOwn && g.player.hwOwn.size > 2, () => D.swap > 1, '[scroll] for the next weapon, hold [q] to see them all', 'Tap [t:WEAPON] for the next one, hold it to see them all', 9],
   ['boat', 'boat', () => 1, () => D.boat > 3, '[w] to go, [a/d] to steer', 'Hold [t:GAS] to go, left thumb to steer', 10],
@@ -35,6 +35,7 @@ const LESSONS = [
   ['jobs', 'foot car', () => calm() && !busy() && (D.t > 260 || g.missions.done.length > 0) && S.map, () => D.jobs > 0, '[j] shows all jobs in the city', '[t:JOBS] shows all jobs in the city', 9],
   ['phone', 'foot car', () => calm() && !busy() && D.t > 420, () => D.phone > 0, '[n] opens your phone: money, your name in the city, places to go', '[t:PHONE] shows money, your name in the city and places to go', 9],
 ];
+const FOOT = { jobs: 1, phone: 1 }; // buttons a phone shows only while walking
 const speed = () => (g.player.vehicle ? Math.abs(g.player.vehicle.speed) : 0), calm = () => g.police.wanted === 0, busy = () => !!(g.missions.active || g.missions.hwAct);
 
 const H = (HWX.hints = {
@@ -91,5 +92,5 @@ HWX.tick.push((G, dt) => {
     if (!where.includes(situation(G)) || G.deathT !== undefined || cur.t > max) { S[id] = Math.min(8, (S[id] || 0) + (cur.t > max ? 3 : 0)); if (S[id] >= 6) learn(id); else write(); cur = null; gap = 4; hud.hideHelp(); } return;
   }
   if ((gap -= step) > 0 || G.deathT !== undefined || p.state === 'enter' || hud.v.help || hud.cursor || HWX.arsenal.S.wheel) return; const sit = situation(G);
-  for (const l of LESSONS) { const [id, where, when, done] = l; if (S[id] >= 9 || !where.split(' ').includes(sit)) continue; if (done()) { learn(id); continue; } if (when()) { show(l); return; } }
+  for (const l of LESSONS) { const [id, where, when, done] = l; if (S[id] >= 9 || !where.split(' ').includes(sit) || (FOOT[id] && sit !== 'foot' && g.input.device === 'touch')) continue; if (done()) { learn(id); continue; } if (when()) { show(l); return; } }
 });
