@@ -13,6 +13,7 @@ import { springRate } from './carspec.js';
 import { makeState, resetState, stepCar } from './carphysics.js';
 import { Turret } from './tankmodel.js';
 import { carHull, boxPlan, outside } from './carhull.js';
+import { hasKit } from './carkit.js';
 
 // Cars with real rigid-body physics: Rapier moves the body and casts the suspension rays, carphysics.js does springs, tyres, steering,
 // engine and brakes, carspec.js holds the numbers of every car. Traffic cars glide kinematically on their lanes and become full physics
@@ -204,6 +205,8 @@ export class Vehicles {
     }
   }
 
+  // may a car of this kind turn up right now? Its shape has to be there: phones build the rarer kinds one by one behind the title screen
+  ready(type) { return !this.fleet || hasKit(type); }
   snapshot() { for (const v of this.list) v.snapshot(); }
   // crash damage from how hard the car was actually stopped or shoved in one step
   impacts() {
@@ -274,7 +277,7 @@ export class Vehicles {
     let best = null, bd = maxD;
     for (const v of this.list) {
       if (v.dead || v.stowed || (filter && !filter(v))) continue;
-      const d = v.group.position.distanceTo(pos) - v.T.W * 0.5;
+      const d = v.reach(pos);
       if (d < bd) { bd = d; best = v; }
     }
     return best;
@@ -480,6 +483,9 @@ export class Vehicle {
 
   // how far a place on the ground is outside the drawn car (metres; negative: under it)
   gapTo(x, z) { const p = this.group.position, f = this.forward(), l = Math.hypot(f.x, f.z) || 1, dx = x - p.x, dz = z - p.z, fx = f.x / l, fz = f.z / l; return outside(this.plan, dx * fz - dz * fx, dx * fx + dz * fz); }
+
+  // how far somebody has to go to it. Measured from the middle; a lorry or a bus is so long that its driver's door was out of reach that way, so there from its outside
+  reach(p) { const d = this.group.position.distanceTo(p) - this.T.W * 0.5; return this.T.L < 6 ? d : Math.min(d, Math.max(0, this.gapTo(p.x, p.z)) + Math.max(0, Math.abs(p.y - this.group.position.y) - 1)); }
 
   // opens a front door (1: the driver's, left); hold: seconds until it shuts by itself. false: this car has none that open
   door(side, hold = 0, how = 1) { return !this.dead && !this.stowed && !this.turret && (this.doors ||= new Doors(this)).open(side, hold, how); }

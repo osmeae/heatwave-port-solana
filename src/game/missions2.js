@@ -537,7 +537,7 @@ function hwMis(M) {
     g.police.hwMis = 1;
     let C0 = g.police.crime.bind(g.police);
     g.police.crime = function (e, t, n) {
-      if (S.quiet && (e === 'gunfire' || e === 'explosion')) {
+      if (S.quiet && (e === 'gunfire' || e === 'explosion' || e === 'brandish' || e === 'threat' || e === 'aimcop')) {
         return;
       }
       if (n && n.hwSide && (e === 'hitped' || e === 'killped' || e === 'assault')) {
@@ -1053,7 +1053,7 @@ function hwMis(M) {
   }
   /* ---------- mission flow helpers ---------- */
   function obj(a, html) {
-    a.obj = html;
+    a.obj = a.back ? '<b>Get back</b> to the fight, or you lose it.' : html;
   }
   function newRun() {
     S.runId++;
@@ -1089,6 +1089,7 @@ function hwMis(M) {
     if (a.target) {
       t.push({
         x: a.target.x,
+        y: a.targetY,
         z: a.target.z,
         kind: a.targetKind || 'checkpoint',
       });
@@ -1239,11 +1240,7 @@ function hwMis(M) {
       M.fail(msg);
       return true;
     }
-    if (d > r * 0.75) {
-      obj(a, '<b>Get back</b> to the fight.');
-    } else {
-      0;
-    }
+    a.back = d > r * 0.75; // obj() says so
     return false;
   }
   function giveGun(id, ammo) {
@@ -1318,7 +1315,9 @@ function hwMis(M) {
       wave(w1.slice(0, N(6, 4)));
       a.st = 0;
       a.timeLeft = undefined;
-      obj(a, 'Clear the Saltline crew off the <b>west docks</b>.');
+      a.target = new V3(DOCK.x, 0, DOCK.z);
+      a.targetKind = 'checkpoint';
+      obj(a, 'Head to the <b>west docks</b> and clear out the Saltline crew.');
     },
     update(a, dt) {
       if (leftZone(a, DOCK, 230, 'You abandoned the docks.')) {
@@ -1326,8 +1325,10 @@ function hwMis(M) {
       }
       let n = alive().length,
         left = a.total - S.kills;
-      if (a.st === 0 && hyp(ppos().x - DOCK.x, ppos().z - DOCK.z) < 60) {
+      if (a.st === 0 && (hyp(ppos().x - DOCK.x, ppos().z - DOCK.z) < 45 || S.kills || S.en.some(e => e.alert))) {
         a.st = 1;
+        a.target = null;
+        a.showAll = true; // from here on the map shows them all
       }
       if (a.w === 1 && S.kills >= N(3, 2) && n <= N(3, 2)) {
         a.w = 2;
@@ -1543,6 +1544,7 @@ function hwMis(M) {
       S.sniperAlarm = a.alarm;
       if (a.st === 0) {
         if (p.state === 'foot' && hyp(p.renderPos.x - pc.base.x, p.renderPos.z - pc.base.z) < 2.2) {
+          if (HWX.curtain) HWX.curtain.take();
           p.teleport(new V3(pc.x, pc.y, pc.z), pc.yaw);
           g.cam.yaw = pc.yaw;
           g.cam.pitch = 0.08;
@@ -1812,10 +1814,13 @@ function hwMis(M) {
         });
       }
       if (S.boat) {
+        if (a.st && !a.inB) { // no boat yet: the way to one, the courier is only a sign
+          t.push({ x: 600, z: 90, kind: 'checkpoint' });
+        }
         t.push({
           x: S.boat.x,
           z: S.boat.z,
-          kind: 'hwfoe',
+          kind: a.st && a.inB ? 'checkpoint' : 'hwfoe',
         });
       }
       return t;
@@ -1823,7 +1828,7 @@ function hwMis(M) {
     update(a, dt) {
       let p = P(),
         b = S.boat,
-        inB = p.state === 'craft' && p.craft && p.craft.isBoat;
+        inB = (a.inB = p.state === 'craft' && p.craft && p.craft.isBoat);
       stepBoat(b, dt, a);
       if (a.st === 0) {
         a.wait += dt;
@@ -2004,6 +2009,7 @@ function hwMis(M) {
           a.st = 1;
           a.timeLeft = 160;
           a.target = new V3(r.x, 0, r.z);
+          a.targetY = r.top;
           g.hud.subtitle('Fly the cold-box to the <b>blue beacon</b> on the clinic tower and land on the pad.', 6);
         } else {
           return obj(a, 'Get in the <b>Hawkline</b> helicopter in Heron Park.');
@@ -2108,6 +2114,7 @@ function hwMis(M) {
         if (r) {
           t.push({
             x: r.x,
+            y: r.y,
             z: r.z,
             kind: 'checkpoint',
           });
@@ -2198,12 +2205,13 @@ function hwMis(M) {
     start(a) {
       quietLaw(true);
       a.st = 0;
-      for (let c of [...g.vehicles.list]) {
-        if (!c.stowed && c !== P().vehicle && hyp(c.group.position.x + 196, c.group.position.z - 95) < 6) {
-          g.vehicles.remove(c);
-        }
+      let bay = { x: -197, z: 95, yaw: -PI / 2 };
+      if (M.mine(bay.x, bay.z, 5)) { // the player has parked his own car there: the next free bay of this level
+        let L = g.traffic.parkedSpots.filter(s => s.hwY !== undefined && !M.mine(s.x, s.z, 5)).sort((q, r) => hyp(q.x - bay.x, q.z - bay.z) - hyp(r.x - bay.x, r.z - bay.z));
+        if (L.length) bay = { x: L[0].x, z: L[0].z, yaw: L[0].yaw };
       }
-      let v = g.vehicles.spawn('suv', -197, CPF + 0.05, 95, -PI / 2, {
+      M.clearAt(bay.x, bay.z, 4.5);
+      let v = g.vehicles.spawn('suv', bay.x, CPF + 0.05, bay.z, bay.yaw, {
         paint: '#2b2f33',
       });
       v.mission = true;
@@ -2250,7 +2258,7 @@ function hwMis(M) {
           sight: 30,
         },
       );
-      a.target = new V3(-197, 0, 95);
+      a.target = new V3(bay.x, 0, bay.z);
       a.targetKind = 'car';
       obj(a, 'Go down to <b>level -1</b> of the car park and steal the <b>armoured SUV</b>.');
     },
@@ -2585,7 +2593,7 @@ function hwMis(M) {
       x: RACES.race1.x,
       z: RACES.race1.z,
       car: 1,
-      desc: 'Time trial, drive in with any car',
+      desc: 'Time trial. Stop in the light with any car',
     },
     {
       id: 'race2',
@@ -2595,10 +2603,10 @@ function hwMis(M) {
       x: RACES.race2.x,
       z: RACES.race2.z,
       car: 1,
-      desc: 'Time trial, drive in with any car',
+      desc: 'Time trial. Stop in the light with any car',
     },
-    { id: 'gp', name: 'Solana Grand Prix', ic: '⚑', col: '#ff5a2a', x: GRID.x, z: GRID.z, car: 1, desc: 'Three laps on the speedway against five racers' },
-    { id: 'race3', name: 'Speedway Hot Lap', ic: '⚑', col: '#3aa0e0', x: HOTLAP.x, z: HOTLAP.z, car: 1, desc: 'One lap of the speedway against the clock' },
+    { id: 'gp', name: 'Solana Grand Prix', ic: '⚑', col: '#ff5a2a', x: GRID.x, z: GRID.z, car: 1, desc: 'Three laps against five racers. Stop in the light with a car' },
+    { id: 'race3', name: 'Speedway Hot Lap', ic: '⚑', col: '#3aa0e0', x: HOTLAP.x, z: HOTLAP.z, car: 1, desc: 'One lap against the clock. Stop in the light with a car' },
     {
       id: 'courier',
       name: 'Courier Shift',
@@ -2607,7 +2615,7 @@ function hwMis(M) {
       x: 330,
       z: 45,
       car: 1,
-      desc: 'Deliver parcels against the clock',
+      desc: 'Parcels against the clock. Stop in the light with a car',
     },
     {
       id: 'ramp1',
@@ -2675,6 +2683,8 @@ function hwMis(M) {
     };
     hideMissionMarkers();
     actMarkers(false);
+    M.dropMark();
+    M.next = null;
     g.audio.play('checkpoint', {});
     g.hud.big(d.name.toUpperCase(), 'Side job' + (SV.best[d.id] != null ? ` · best ${bestTxt(d.id)}` : ``), true);
     try {
@@ -2700,8 +2710,8 @@ function hwMis(M) {
     g.hud.timer(null);
     if (ok) {
       g.hud.big(msg, sub || ``, true);
-    } else {
-      const t = String(msg || '').replace(/[.!]+$/, ''), why = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+    } else if (msg) { // (without a word when another game is loaded)
+      const t = String(msg).replace(/[.!]+$/, ''), why = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
       g.hud.big('MISSION FAILED', /^job (over|failed)$/i.test(t) && sub ? sub : why + '.' + (sub ? ' ' + sub : ``), false);
       g.hud.timers.big = setTimeout(() => g.hud.big(null), 4200);
       if (g.deathT === undefined) {
@@ -2760,6 +2770,7 @@ function hwMis(M) {
           a.reserve = Math.min(W[id].max, a.reserve + W[id].clip * 3);
         }
         buildRange();
+        quietLaw(true); // nobody calls the police because of the shots at the range
         A.timeLeft = 45;
         A.spawnT = 0.8;
         A.hits = 0;
@@ -3452,10 +3463,14 @@ function hwMis(M) {
       x.m.renderOrder = 8;
       M.group.add(x.m);
     }
-    if (p.state === 'foot' && d < 1.6 && Math.abs(p.renderPos.y - x.top.y) < 2.5) {
-      p.teleport(new V3(x.base.x, x.base.y + 0.1, x.base.z), p.heading);
-      g.hud.notify('You take the service stairs down.');
-      x.t = 0;
+    if (p.state === 'foot' && d < 2.2 && Math.abs(p.renderPos.y - x.top.y) < 2.5 && g.deathT === undefined) {
+      g.hud.prompt('use', '<b>E</b> Take the stairs down', 0.3); // never by itself: he stands right here when the job ends
+      if (g.input.hit('e')) {
+        if (HWX.curtain) HWX.curtain.take();
+        p.teleport(new V3(x.base.x, x.base.y + 0.1, x.base.z), p.heading);
+        g.cam.inited = false;
+        x.t = 0;
+      }
     }
     if ((x.t <= 0 || d > 60) && (Math.abs(p.renderPos.y - x.top.y) > 5 || x.top.y < 5)) { // stays while the player is up there: there is no other way down
       x.m.removeFromParent();
@@ -3647,11 +3662,18 @@ function hwMis(M) {
     if (!A || M.active || S.act) {
       return;
     }
-    let no = g.deathT !== undefined || p.state !== 'foot' ? 'You have to be on foot to try again.' : g.police.wanted ? 'Lose the police first, then try again.' : HWX.interiors && HWX.interiors.x && HWX.interiors.x.zone ? 'Go outside first, then try again.' : ``;
+    if (p.state === 'car' && p.vehicle && Math.abs(p.vehicle.speed) < 3 && !p.vehicle.turret) { // he failed in a car, mostly: no need to get out first
+      p.exitCar();
+      p.leaving = null;
+      p.leaveW = 0;
+    }
+    let no = g.deathT !== undefined || p.state !== 'foot' ? (p.state === 'car' ? 'Stop first, then try again.' : 'You have to be on foot to try again.') : g.police.wanted ? 'Lose the police first, then try again.' : HWX.interiors && HWX.interiors.x && HWX.interiors.x.zone ? 'Go outside first, then try again.' : ``;
     if (no) {
       return g.hud.notify(no);
     }
+    if (HWX.curtain) HWX.curtain.take();
     p.teleport(new V3(A.d.x, g.physics.groundY(A.d.x, A.d.z, 2.5) + 0.05, A.d.z), p.heading);
+    g.cam.inited = false;
     M.start(A.d);
   };
   function touchChip() {
@@ -3751,10 +3773,18 @@ function hwMis(M) {
         m.rotation.y += dt;
       }
       if (G.deathT !== undefined) {
-        if (S.act) {
-          endAct(false, 'JOB FAILED', p.state === 'busted' ? 'You got busted.' : 'You died.');
+        if (S.act && !S.over) {
+          S.over = p.state === 'busted' ? 'You got busted.' : 'You died.';
         }
         return;
+      }
+      if (S.over) {
+        let why = S.over;
+        S.over = ``;
+        if (S.act) {
+          endAct(false, 'JOB FAILED', why);
+          return;
+        }
       }
       if (S.act) {
         let A = S.act;
@@ -3779,9 +3809,18 @@ function hwMis(M) {
         if (D > R0 + 2) {
           d.wait = false;
         }
+        if (d.car ? p.state === 'foot' && !d.wait && hyp(p.renderPos.x - d.x, p.renderPos.z - d.z) < 4.2 : p.state === 'car' && !d.wait && hyp(ppos().x - d.x, ppos().z - d.z) < 4.2) {
+          M.sign(d.name, g.police.wanted ? 'law' : d.car ? 'car' : 'out');
+        }
         if (q && D < R0 && !d.wait) {
-          startAct(d);
-          break;
+          if (g.police.wanted) {
+            M.sign(d.name, 'law');
+          } else if (d.car && Math.abs(p.vehicle.speed) > 3) {
+            M.sign(d.name, 'stop'); // passing by on the road is not a wish to race
+          } else {
+            startAct(d);
+            break;
+          }
         }
       }
     } catch (x) {

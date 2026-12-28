@@ -3,6 +3,7 @@ import { ChunkedBuilder, GB } from './geom.js';
 import { ROADTYPES, MAP } from './citygen.js';
 import { bed } from './shore.js';
 import { ROAD_ATTR, PAINT_UV, groundRect } from './ground.js';
+import { PORT } from './port.js';
 
 const CURB = 0.15;
 const WHITE = [0.62, 0.62, 0.59], YELLOW = [0.66, 0.44, 0.06];
@@ -225,7 +226,8 @@ export function buildGround(e, t, n) {
     v = (x0, z0, x1, z1, key = 'pavers') => {
       for (let x = x0; x < x1 - 0.01; x += 120) {
         for (let z = z0; z < z1 - 0.01; z += 120) {
-          t.get(x + 1, z + 1, key).hrect(x, z, Math.min(x + 120, x1), Math.min(z + 120, z1), CURB);
+          const b = t.get(x + 1, z + 1, key, key === 'road' ? ROAD_ATTR : undefined); if (key === 'road') b.set('aRoad', [0, 0, 0, 0]);
+          b.hrect(x, z, Math.min(x + 120, x1), Math.min(z + 120, z1), CURB);
         }
       }
       n.push({
@@ -242,7 +244,8 @@ export function buildGround(e, t, n) {
   v(g, m - 4.5, _, m, 'walk');
   v(f.x0, h + 4.5, _, f.z1);
   v(g, h, _, h + 4.5, 'walk');
-  v(f.x0, m - 4.5, g - 4.5, h + 4.5);
+  v(f.x0, m - 4.5, PORT.apron, h + 4.5, 'concrete'); // the port: concrete where the cranes roll, asphalt behind it
+  v(PORT.apron, m - 4.5, g - 4.5, h + 4.5, 'road');
   v(g - 4.5, m - 4.5, g, h + 4.5, 'walk');
   let y = (x0, z0, x1, z1) => {
     t.get((x0 + x1) / 2, (z0 + z1) / 2, 'curb').wall(x0, z0, x1, z1, 0, CURB);

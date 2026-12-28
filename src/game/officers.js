@@ -101,7 +101,8 @@ export class Officers {
       while (cop.pi < cop.path.length - 1 && Math.hypot(cop.path[cop.pi].x - q.x, cop.path[cop.pi].z - q.z) < (cop.path[cop.pi].hop || cop.path[cop.pi + 1].hop ? 0.4 : 0.8)) cop.pi++;
       const w = cop.path[cop.pi]; if (!w) { cop.speed = damp(cop.speed, 0, 8, dt); return cop.blocked || d; }
       wx = w.x; wz = w.z;
-      if (w.hop && !(cop.hopT > 0) && Math.hypot(wx - q.x, wz - q.z) < 1.5) cop.hopT = 0.62; // over the wall
+      if (w.hop && !(cop.hopT > 0) && Math.hypot(wx - q.x, wz - q.z) < 1.5) { cop.hopV = Math.max(speed, 3.2); cop.hopT = cop.hopL = clamp((Math.hypot(wx - q.x, wz - q.z) + 0.25) / cop.hopV, 0.45, 0.62); } // over the wall, and all the way: whoever landed too early stood in it
+      if (cop.hopT > 0) speed = Math.max(speed, cop.hopV || 3.2);
       if (cop.blocked && cop.pi === cop.path.length - 1 && Math.hypot(wx - q.x, wz - q.z) < 0.8) { // the end of this way: look for the next one, or there is none
         if (Math.hypot(q.x - cop.sx, q.z - cop.sz) > 3) cop.pathT = 0; else cop.noWay = 1;
         cop.speed = damp(cop.speed, 0, 8, dt); return Math.max(1, cop.blocked);
@@ -175,9 +176,9 @@ export class Officers {
       if (v && !v.dead && !v.stowed && !v.driver && v.T.H < 1.9 && !(cop.shyT > cop.t) && Math.abs(v.speed) < 1 && flat(vp, cop.pos) < 13 && flat(vp, me) > 6 && flat(vp, me) < 42) {
         const f = v.forward(), s = (me.x - vp.x) * f.z - (me.z - vp.z) * f.x > 0 ? -1 : 1, e = (cop.id2 ??= Math.random() < 0.5 ? 1 : -1) * (v.T.L / 2 - 0.55), w = v.T.W / 2 + 0.55;
         cop.cover = { x: vp.x + f.z * s * w + f.x * e, z: vp.z - f.x * s * w + f.z * e };
-        if (!this.nav.free(Math.floor(cop.cover.x), Math.floor(cop.cover.z))) cop.cover = null;
+        cop.cover = this.nav.spot(cop.cover.x, cop.cover.z);
       }
-      if (!cop.cover) { const a = Math.atan2(cop.pos.x - me.x, cop.pos.z - me.z) + (Math.random() - 0.5) * 0.7, r = clamp(cop.d, sw ? 9 : 12, sw ? 20 : 26); cop.cover = { x: me.x + Math.sin(a) * r, z: me.z + Math.cos(a) * r }; if (!this.nav.free(Math.floor(cop.cover.x), Math.floor(cop.cover.z))) cop.cover = null; }
+      if (!cop.cover) { const a = Math.atan2(cop.pos.x - me.x, cop.pos.z - me.z) + (Math.random() - 0.5) * 0.7, r = clamp(cop.d, sw ? 9 : 12, sw ? 20 : 26); cop.cover = this.nav.spot(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r); }
     }
     const k = cop.cover, d = k ? Math.hypot(k.x - cop.pos.x, k.z - cop.pos.z) : 0;
     if (d > 0.7) this.moveTo(cop, k.x, k.z, cop.d < 7 ? 3.4 : d > 5 && !cop.token ? 4.4 : 2.1, dt); else cop.speed = damp(cop.speed, 0, 8, dt);

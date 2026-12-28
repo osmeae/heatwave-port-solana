@@ -5,9 +5,10 @@ import { ChunkedBuilder } from '../../world/geom.js';
 import { membership, GROUPS } from '../../world/physics.js';
 import { hwPh } from '../../core/vendor-hooks.js';
 import { PAINT_UV, ROAD_ATTR, groundRect } from '../../world/ground.js';
+import { DECALS } from '../../world/decal-atlas.js';
 
 export const Y = 0.05, PY = Y + 0.016, TAU = Math.PI * 2;
-export const WH = [0.88, 0.88, 0.86], YE = [0.95, 0.74, 0.12], RD = [0.78, 0.13, 0.1], BK = [0.07, 0.07, 0.075];
+export const WH = [0.88, 0.88, 0.86], YE = [0.95, 0.74, 0.12], RD = [0.78, 0.13, 0.1], BK = [0.07, 0.07, 0.075], ONE = [1, 1, 1];
 const SG = membership(GROUPS.STATIC, 65535);
 const UV8 = [0, 0, 0, 0, 0, 0, 0, 0], PA = [0, 0, 0], PB = [0, 0, 0], PC = [0, 0, 0], PD = [0, 0, 0]; // corners on their way into the builder: used again and again, a shape has thousands of them
 export const dice = (e) => { let s = e | 0; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
@@ -72,6 +73,8 @@ export class Kit {
   }
   // painted line on the ground
   line(x0, z0, x1, z1, w, c = WH, dash = 0, gap = 0, y = PY) { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L, nx = (-uz * w) / 2, nz = (ux * w) / 2, st = dash ? dash + gap : L; for (let s = 0; s < L - 0.01; s += st) { const e = Math.min(L, s + (dash || L)), a = [x0 + ux * s, z0 + uz * s], b = [x0 + ux * e, z0 + uz * e]; this.quad('paint', [a[0] - nx, y, a[1] - nz], [b[0] - nx, y, b[1] - nz], [b[0] + nx, y, b[1] + nz], [a[0] + nx, y, a[1] + nz], [0, 1, 0], c); } } // (plain paint is marked in the uvs)
+  // one of the flat pictures of the town's streets on the ground (oil, skid, crack, patch, web, grate…): middle, size, direction
+  stain(kind, x, z, w, h, yaw = 0, y = PY, i = 0) { const L = DECALS[kind], q = L[i % L.length], c = Math.cos(yaw) / 2, s = Math.sin(yaw) / 2, C = (u, v) => [x + u * w * c + v * h * s, y, z - u * w * s + v * h * c]; this.at(x, z, 'paint').quad(C(-1, 1), C(1, 1), C(1, -1), C(-1, -1), [q[0], q[1], q[2], q[1], q[2], q[3], q[0], q[3]], ONE); } // (without a colour of its own it would be black)
   // a sign from the sheet: middle, size, yaw (0 looks towards +z)
   sign(cell, x, y, z, w, h, yaw, k = 'sign', tilt = 0) { if (!cell) return; const s = Math.sin(yaw), c = Math.cos(yaw), ct = Math.cos(tilt), st = Math.sin(tilt), P = (u, v) => [x + c * u + s * (0.006 - v * st), y + v * ct, z - s * u + c * (0.006 - v * st)], [u0, v0, u1, v1] = cell; this.at(x, z, k).quad(P(-w / 2, -h / 2), P(w / 2, -h / 2), P(w / 2, h / 2), P(-w / 2, h / 2), [u0, v0, u1, v0, u1, v1, u0, v1]); }
   // ---------- solid bodies ----------

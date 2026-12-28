@@ -1278,6 +1278,23 @@ import { letGo } from '../world/geom.js';
     for (const o of ops) {
       carve(g, W.bb(o - d.dw / 2, 0, -0.3, o + d.dw / 2, Y0 + d.dh, 0.6), ['building']);
     }
+    // The post between two doors is round, and a hand's breadth off the middle: who walks straight at it slips past and does not stand there
+    for (let i = 1; i < ops.length; i++) {
+      const x0 = ops[i - 1] + d.dw / 2,
+        x1 = ops[i] - d.dw / 2,
+        m = W.P((x0 + x1) / 2 + 0.04, 0, 0.2),
+        R = P(g).R;
+      carve(g, W.bb(x0, 0, -0.3, x1, Y0 + d.dh, 0.6), ['building']);
+      const c = P(g).world.createCollider(
+        R.ColliderDesc.cylinder(d.dh / 2, (x1 - x0) / 2)
+          .setTranslation(m[0], Y0 + d.dh / 2, m[2])
+          .setCollisionGroups(YG(SG, 65535)),
+        body(g),
+      );
+      P(g).handles.set(c.handle, {
+        kind: 'building',
+      });
+    }
     {
       const rb = W.bb(d.lx0 + 0.02, -0.25, 0.45, d.lx1 - 0.02, Y0 + 0.6, d.D - 0.02);
       CUTQ.push({

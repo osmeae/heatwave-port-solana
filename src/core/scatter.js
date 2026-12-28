@@ -72,6 +72,7 @@ export class ScatterField {
     while (this.queue.length && performance.now() - t < ms) {
       const s = this.queue.shift(); if (s.geo.userData.oneLod || s.geo.index === null && s.geo.attributes.position.count < 60) continue;
       try { s.lods = lodChain(s.geo, ERR, { scale: s.scale, soft: s.mat.alphaTest > 0 }); } catch (e) { console.warn('[game] no LOD for', s.mat.name, e); }
+      if (s.geo.userData.lodK) for (const l of s.lods) l.error *= s.geo.userData.lodK; // crowds: coarser versions from nearer on
       for (let i = s.main.length; i < s.lods.length; i++) s.main.push(this.mesh(s, s.lods[i].geo, 0)); s.sig = -1;
     }
     return !this.queue.length;

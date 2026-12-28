@@ -1,5 +1,5 @@
 // The jobs board: give up a job, and try a failed one again right at its marker. Bodies out of sight do not pile up. Street food is not sold to the healthy.
-const M = g.missions, X = HWX.mis, p = g.player, P = g.police, out = [], ok = (n, c, x = '') => out.push(`${c ? 'ok  ' : 'BAD '} ${n} ${x}`), V = p.renderPos.constructor;
+const R = { click: (e) => e.click() }, M = g.missions, X = HWX.mis, p = g.player, P = g.police, out = [], ok = (n, c, x = '') => out.push(`${c ? 'ok  ' : 'BAD '} ${n} ${x}`), V = p.renderPos.constructor;
 P.patrol.off = true; if (HWX.life) HWX.life.on = 0; const rows = () => [...document.querySelectorAll('.hwm-jobs .r')], sub = () => g.hud.el.sub.textContent;
 const first = async () => { if (!X.jobsOpen) { key('j', true); await run(0.1); key('j', false); } await run(0.3); const r = rows()[0], t = r.textContent; return [r, t]; };
 for (const d of M.defs) {
@@ -11,7 +11,7 @@ let hint = false; await run(9, () => { if (/another go/.test(sub())) hint = true
 // other rows still lead to their job
 X.jobs(true); await run(0.3); const n = rows().findIndex((r) => r.textContent.includes(M.defs[3].title) && !r.dataset.do); R.click(rows()[n]); await run(0.3); const mk = g.hud.maps.mark; ok('a row further down marks its own job', mk && Math.hypot(mk.x - M.defs[3].x, mk.z - M.defs[3].z) < 1, JSON.stringify(mk && [mk.x, mk.z]));
 // while wanted or in a car: no
-M.again = { d: M.defs[0], t: 9 }; P.crime('mission', p.renderPos, 2); X.retry(); ok('not while wanted', !M.active); P.clear(); P.reset(); const c = g.vehicles.spawn('sedan', p.renderPos.x + 3, 0.2, p.renderPos.z, 0, {}); await run(0.5); p.enterCar(c); await run(3); X.retry(); ok('not in a car', !M.active, p.state);
+M.again = { d: M.defs[0], t: 9 }; P.crime('mission', p.renderPos, 2); X.retry(); ok('not while wanted', !M.active); P.clear(); P.reset(); const c = g.vehicles.spawn('sedan', p.renderPos.x + 3, 0.2, p.renderPos.z, 0, {}); await run(0.5); p.enterCar(c); await run(3); X.retry(); await run(1); ok('also from a car that stands: he gets out and starts', !!M.active && p.state === 'foot', p.state); if (M.active) { X.giveUp ? X.giveUp() : M.cleanup(true); await run(1); }
 // side job
 const a = X.acts.find((q) => q.id === 'courier'); out.push('side jobs: ' + X.acts.map((q) => q.id).join(' '));
 return out.join('\n');

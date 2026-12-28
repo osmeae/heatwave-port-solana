@@ -75,6 +75,14 @@ export class Nav {
   pz(ix, iz, low) { const c = this.chunk(ix, iz, low); return iz + AZ[c.a[this.i]]; }
   floor(x, z, low = 0) { const c = this.chunk(Math.floor(x), Math.floor(z), low); return c.s[this.i] === 1 ? c.y[this.i] : null; }
 
+  // where somebody can stand next to this point: the point itself, or the free part of its square metre (a fence may run through it); null = nowhere
+  spot(x, z, low = 0) {
+    const c = this.chunk(Math.floor(x), Math.floor(z), low), i = this.i; if (c.s[i] !== 1) return null;
+    const at = this.at; at.x = x; at.y = c.y[i] + 0.98; at.z = z;
+    if (!this.g.physics.world.intersectionWithShape(at, UPRIGHT, this.shape, undefined, membership(0xffff, GROUPS.STATIC))) return { x, z };
+    return { x: Math.floor(x) + AX[c.a[i]], z: Math.floor(z) + AZ[c.a[i]] };
+  }
+
   // a straight walk without bumping into anything?
   clearLine(x0, z0, x1, z1, low = 0) {
     const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 0.5); let last = this.floor(x0, z0, low), ya = last;

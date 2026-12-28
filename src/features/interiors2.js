@@ -1086,7 +1086,7 @@ import { padLine } from '../game/prompts.js';
       p.pos.set(sp.x, y, sp.z);
       p.y = y;
       p.heading = sp.hy ?? 0;
-    });
+    }, sp);
     function on(p) {
       if (!p) {
         return;
@@ -1102,7 +1102,7 @@ import { padLine } from '../game/prompts.js';
       p.want = 0.95 + rnd() * 0.3;
       p.ixPl = pl;
       if (sp.sit) {
-        p.ixY = y + sp.sit - 0.77;
+        p.ixY = y + sp.sit - 0.49; // the seat that belongs to the movement is 49 cm high (they sank into the sofa to the chest)
       }
       p.brain = dt => {
         try {

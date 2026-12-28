@@ -8,7 +8,7 @@ export function rideAt(p) {
   if (p.state !== 'foot' && p.state !== 'swim') return null; const g = p.g, P = p.renderPos; let best = null;
   const add = (kind, name, d, it, plus = 0) => { const s = d - plus; if (!best || s < best.s) best = { kind, name, d, s, it }; };
   if (p.state === 'foot') {
-    const v = g.vehicles.nearest(P, REACH, (x) => !x.dead && x.driver !== p); if (v) add('car', '', Math.max(0, v.group.position.distanceTo(P) - v.T.W / 2), v);
+    const v = g.vehicles.nearest(P, REACH, (x) => !x.dead && x.driver !== p); if (v) add('car', '', Math.max(0, v.reach(P)), v);
     const h = HWX.heliNear && HWX.heliNear(p, 4.8); if (h) add('heli', 'Fly the helicopter', Math.max(0, h.d - 1.2), h.h, FROM_AIRCRAFT);
     const a = HWX.planeNear && HWX.planeNear(P, 4.2); if (a) add('plane', `Fly the ${a.p.S.name}`, a.d, a.p, FROM_AIRCRAFT);
   }

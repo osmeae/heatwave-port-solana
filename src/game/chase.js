@@ -9,6 +9,7 @@ import { hwCS } from '../core/camshake.js';
 import { GROUPS } from '../world/physics.js';
 import { angWrap } from '../core/utils.js';
 import { carText } from './crime.js';
+import { say } from './prompts.js';
 
 function hwChase(P) {
   'use strict';
@@ -1457,20 +1458,34 @@ function hwChase(P) {
     radio(`All units: roadblock up on ${r.name}${b.spike ? ', spike strip down' : ``}. Suspect ${dirOf(lv.x, lv.z)}bound.`, 1, 2);
     return true;
   }
+  const watched = (x, z) => { let d = Math.hypot(x - g.player.renderPos.x, z - g.player.renderPos.z); return d < 16 || (d < 170 && g.traffic.hwSeen(x, z, 0.8)); };
+  // the block is over. Nothing vanishes before the player's eyes: cars he can see go on as ordinary patrol cars, a strip he can see stays until he looks away
   function clearRB(b) {
-    let i = RB.indexOf(b);
-    if (i >= 0) {
-      RB.splice(i, 1);
-    }
     for (let u of b.cars) {
-      if (P.units.includes(u)) {
-        P.removeUnit(u);
+      if (!P.units.includes(u)) {
+        continue;
       }
-      for (let c of u.v.crew || []) {
-        if (c.alive && c.pos.distanceTo(g.player.renderPos) > 45) {
+      let o = u.v.group.position;
+      if (!u.v.dead && watched(o.x, o.z)) {
+        u.rb = 0;
+        continue;
+      }
+      let crew = (u.v.crew || []).slice();
+      P.removeUnit(u);
+      for (let c of crew) {
+        if (c.alive && !P.inView(c.pos) && c.pos.distanceTo(g.player.renderPos) > 45) {
           g.peds.removePed(c);
         }
       }
+    }
+    b.cars = [];
+    if (b.spike && watched(b.spike.x, b.spike.z)) {
+      b.old = 1;
+      return;
+    }
+    let i = RB.indexOf(b);
+    if (i >= 0) {
+      RB.splice(i, 1);
     }
     if (b.spike) {
       let k = b.spike.k;
@@ -1487,17 +1502,17 @@ function hwChase(P) {
       b.t += dt;
       let along = (b.r.axis === 'z' ? p.z : p.x) - b.s,
         d = Math.hypot(p.x - b.x, p.z - b.z);
-      if (!P.wanted || b.t > 80 || d > 340 || along * b.dir > 95) {
+      if (b.old || !P.wanted || b.t > 80 || d > 340 || along * b.dir > 95) {
         clearRB(b);
       }
     }
-    if (car && P.seen && rbCD <= 0 && RB.length < (lean() ? 1 : P.response.block || 0) && P.wanted >= 3) {
+    if (car && P.seen && rbCD <= 0 && RB.filter(b => !b.old).length < (lean() ? 1 : P.response.block || 0) && P.wanted >= 3) {
       rbCD = placeRB(car) ? (lean() ? 40 : 28) + rnd() * 8 : 2;
     }
   }
   function spikeSub() {
     let car = pcar();
-    if (!car || car.hwFlat) {
+    if (!car || car.hwFlat || car.T.solid) { // (a tank has no tyres)
       return;
     }
     for (let b of RB) {
@@ -1791,10 +1806,19 @@ function hwChase(P) {
         left: 0,
       };
     }
-    let a = rnd() * PI * 2;
+    // it flies to the player only when somebody sees him, else to the last place they know; and it does not turn up in the middle of the picture
+    let c = P.seen ? p : P.lastKnown,
+      a = rnd() * PI * 2;
+    for (let i = 0; i < 12; i++, a += PI / 6) {
+      let x = c.x + Math.cos(a) * 300,
+        z = c.z + Math.sin(a) * 300;
+      if (Math.hypot(x - p.x, z - p.z) > 240 && !g.traffic.hwSeen(x, z, 95)) {
+        break;
+      }
+    }
     P.heli = HL;
     HL.aimT = 0;
-    HL.pos.set(p.x + Math.cos(a) * 260, 95, p.z + Math.sin(a) * 260);
+    HL.pos.set(c.x + Math.cos(a) * 300, 95, c.z + Math.sin(a) * 300);
     HL.vel.set(0, 0, 0);
     HL.beamAt.set(HL.pos.x, 0, HL.pos.z);
     HL.gyT = 0;
@@ -1984,7 +2008,8 @@ function hwChase(P) {
       }
     }
     heliSnd();
-    if (HL.left && Math.hypot(HL.pos.x - p.x, HL.pos.z - p.z) > 380) {
+    let away = Math.hypot(HL.pos.x - p.x, HL.pos.z - p.z);
+    if (HL.left && (away > 900 || (away > 380 && !g.traffic.hwSeen(HL.pos.x, HL.pos.z, HL.pos.y)))) {
       heliOff();
     }
   }
@@ -2002,7 +2027,7 @@ function hwChase(P) {
         sfx('warn', null, 1);
       }
       if (k !== h.fk) {
-        h.fireS.textContent = 'BAIL OUT · ' + k + ' S' + (g.touch && g.touch.enabled ? '  (CAR)' : '  (F)');
+        h.fireS.innerHTML = 'BAIL OUT · ' + k + ' S &nbsp;' + say(g.input.device === 'touch' ? '[t:EXIT]' : '[f]');
       }
     }
     if (k !== h.fk) {

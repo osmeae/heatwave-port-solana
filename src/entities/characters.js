@@ -4,8 +4,9 @@ import { Ragdoll, RAGDOLL_BONES } from './ragdoll.js';
 import { hwShrink } from '../core/device.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BONES as JOINTS, BODY, NB, J } from './motion.js';
-import { S, G, X, H, begin, mix, mixHips, mixed, turn, walk, turnNow, reach, toChild, aimJoint, commit, makeRig, rotV } from './body.js';
+import { S, G, X, H, begin, mix, mixHips, mixed, turn, walk, turnNow, reach, toChild, aimJoint, turnJoint, commit, makeRig, rotV } from './body.js';
 import { Feet, placeFeet, settle } from './gait.js';
+import { closeHands } from './grip.js';
 import { prepareModel, makeLook, wear } from './peoplelook.js';
 import { smallPicture } from './peoplelod.js';
 
@@ -177,6 +178,7 @@ const WALKS = {
 };
 const RUNS = { m: ['m_run_neutral_01', 'm_run_slow_01', 'm_run_neutral_02'], f: ['f_run_neutral_01', 'f_run_slow_01', 'f_run_neutral_02'] };
 const IDLES = { m: ['m_idle_neutral_01', 'm_idle_breathe_02', 'm_idle_neutral_03', 'm_idle_waiting_01', 'm_idle_neutral_05'], f: ['f_idle_neutral_01', 'f_idle_neutral_03', 'f_idle_neutral_05', 'f_idle_neutral_03', 'f_idle_neutral_01'] };
+const HAND_UP = 'm_idle_neutral_05'; // he rubs his face: not with a machete or a shopping bag in that hand
 // old names of recordings that are gone
 const ALIAS = { m_waiting_walk: 'm_idle_waiting_01', f_waiting_walk: 'f_idle_waiting_02', m_sit_down_chair_01: 'm_sit_chair_breathe_01', f_sit_down_chair_01: 'f_sit_chair_breathe_01' };
 
@@ -292,6 +294,7 @@ export class Character {
     this.acts = []; this.gesture = null; this.gestureW = 0; // gestures that fade in, play or fade out
     this.feet = new Feet(); this.size = 1; this.ground = null; this.tilts = false;
     // what the owner sets
+    this.holdR = this.holdL = null; // what the hands are closed around (grip.js)
     this.speed = 0; this.heading = 0; this.turnRate = 0; this.want = undefined; this.vel = null; this.look = null; this.aim = null; this.aimW = 0; this.punchT = 0; this.air = 0; this.dip = 0; this.drive = null;
     // what we keep
     this.vx = this.vz = this.moveSpeed = this.ax = this.az = 0; this.at = new THREE.Vector3(NaN, 0, 0); this.phase = Math.random(); this.dph = 1; this.gait = this.gw = 0; this.going = false; this.startT = 9; this.w = [1, 0, 0]; this.duty = 0.6; this.period = 1; this.kStride = 1; this.legYaw = this.goYaw = this.twist = 0;
@@ -373,8 +376,8 @@ export class Character {
 
   // standing: one recorded idle after the other, each melting into the next
   idleClock(dt) {
-    const L = this.idle.duration; this.clock += dt; this.idleT += dt; if (this.idleB) { this.idleBT += dt; if (this.idleBT >= 0.8) { this.idle = this.idleB; this.idleT = this.idleBT; this.idleB = null; } return; } if (this.idleT < L - 0.8) return;
-    const N = IDLES[this.sex], k = Math.floor(Math.random() * N.length); this.idleB = this.lib.clip(N[k]) || this.clips.idle; this.idleBT = 0;
+    let L = this.idle.duration; this.clock += dt; this.idleT += dt; if (this.holdR && this.idle.name === HAND_UP) L = 0; if (this.idleB) { this.idleBT += dt; if (this.idleBT >= 0.8) { this.idle = this.idleB; this.idleT = this.idleBT; this.idleB = null; } return; } if (this.idleT < L - 0.8) return;
+    const N = IDLES[this.sex]; let n = N[Math.floor(Math.random() * N.length)]; if (this.holdR && n === HAND_UP) n = N[0]; this.idleB = this.lib.clip(n) || this.clips.idle; this.idleBT = 0;
   }
 
   // clocks, speed, rhythm
@@ -420,7 +423,7 @@ export class Character {
 
   poseBody(dt) {
     const rig = this.rig, near = this.isPlayer || !(this.hwD > NEAR), sit = this.gesture && this.gesture.sit, up = !sit && !this.blend && !this.drive, sz = this.size, h = this.heading, sh = Math.sin(h), ch = Math.cos(h), gw = this.gw, me = this.isPlayer ? 1 : 0.7;
-    this.blendClips(near); H[1] += rig.lift;
+    this.blendClips(near); H[1] += rig.lift; if (near && (this.holdR || this.holdL || this._hands)) closeHands(this, dt);
     if (up) {
       // crouching a little before a jump and after a landing
       this.dipS = damp(this.dipS, this.dip, this.dip > this.dipS ? 32 : 12, dt); this.dip = damp(this.dip, 0, 5, dt); const dp = this.dipS; if (dp > 0.004) { H[1] -= 0.3 * dp; H[2] -= 0.06 * dp; turn(J.pelvis, 1, 0, 0, 0.3 * dp); turn(J.spine1, 1, 0, 0, 0.3 * dp); turn(J.neck, 1, 0, 0, -0.35 * dp); }
@@ -435,7 +438,7 @@ export class Character {
     }
     if ((this.look || this.lookW > 0.01) && !this.drive && !this.blend) this.applyLook(dt, near);
     const aiming = this.aimW > 0.01 && this.aim; if (aiming) this.aimSpine();
-    walk(rig);
+    walk(rig); if (near && !sit && !this.blend && !this.drive) this.faceTo(this.aimW > 0.01 ? this.aim || this.eyes : null);
     if (up) { this.landed = placeFeet(this, rig, dt); if (this.landed && this.onStep) this.onStep(this.landed); }
     if (this.punchT > 0) this.punchArms(); else if (aiming) this.aimArms(dt);
     commit(rig, this.joints, near ? NB : BODY); if (near && !this.blend) this.face(dt);
@@ -450,13 +453,29 @@ export class Character {
     const s = this.moveSpeed; this.fat = clamp(this.fat + dt * (s > 5 ? 0.14 : s > 3 ? 0.035 : -0.055), 0, 1); const k = this.fat; this.bp = (this.bp + dt * 6.283 * (0.24 + 0.5 * k)) % 6.283; const b = Math.sin(this.bp), a = (0.008 + 0.034 * k) * (1 - 0.6 * this.runW) * (1 - 0.7 * this.aimW);
     turn(J.spine2, 1, 0, 0, a * (0.35 - b) + 0.05 * k * (1 - this.gw)); turn(J.lclav, 0, 0, 1, a * 0.8 * b); turn(J.rclav, 0, 0, 1, -a * 0.8 * b); turn(J.neck, 1, 0, 0, a * b * 0.6);
   }
-  // jumping: one knee up, the other leg trailing, arms out for balance. For the longer falls features/falls.js adds more
-  airPose() { const a = this.air * Math.max(0, 1 - (this._wm || 0) - (this._wl || 0)), r = this.jumpLeg ? 1 : -1, run = Math.min(1, this.moveSpeed / 4), L = r > 0 ? J.lthigh : J.rthigh, R = r > 0 ? J.rthigh : J.lthigh; turn(L, 1, 0, 0, -a * (0.45 + 0.35 * run)); turn(L + 1, 1, 0, 0, a * (0.75 + 0.35 * run)); turn(R, 1, 0, 0, -a * (0.35 - 0.45 * run)); turn(R + 1, 1, 0, 0, a * (0.6 + 0.2 * run)); const q = 1 - run; turn(J.lup, 1, 0, 0, -a * 0.42 * q); turn(J.rup, 1, 0, 0, -a * 0.5 * q); turn(J.lup, 0, 0, 1, a * 0.4); turn(J.rup, 0, 0, 1, -a * 0.4); turn(J.lfore, 1, 0, 0, -a * (0.25 + 0.55 * q)); turn(J.rfore, 1, 0, 0, -a * (0.25 + 0.6 * q)); turn(J.spine1, 1, 0, 0, a * 0.1); }
+  // jumping: out of a run one knee up, the other leg trailing; from standing the legs stretch, tuck a little at the top and reach for the ground, the arms swing up and
+  // come down again. rise: 1 on the way up, 0 at the top, -1 on the way down. For the longer falls features/falls.js adds more
+  airPose() {
+    const a = this.air * Math.max(0, 1 - (this._wm || 0) - (this._wl || 0)), r = this.jumpLeg ? 1 : -1, run = Math.min(1, this.moveSpeed / 4), q = 1 - run, L = r > 0 ? J.lthigh : J.rthigh, R = r > 0 ? J.rthigh : J.lthigh, up = clamp(this.rise || 0, -1, 1), tk = (1 - 0.7 * q * up * up) * (1 - 0.3 * q), hi = q * smooth(-0.6, 0.9, up);
+    turn(L, 1, 0, 0, -a * (0.45 * tk + 0.35 * run)); turn(L + 1, 1, 0, 0, a * (0.75 * tk + 0.35 * run)); turn(R, 1, 0, 0, -a * (0.35 * tk - 0.45 * run)); turn(R + 1, 1, 0, 0, a * (0.6 * tk + 0.2 * run)); if (q > 0) { turn(L + 2, 1, 0, 0, a * 0.5 * q * up * up); turn(R + 2, 1, 0, 0, a * 0.5 * q * up * up); }
+    turn(J.lup, 1, 0, 0, -a * (0.1 * q + 0.75 * hi)); turn(J.rup, 1, 0, 0, -a * (0.05 * q + 0.8 * hi)); turn(J.lup, 0, 0, 1, a * (0.4 + 0.15 * q)); turn(J.rup, 0, 0, 1, -a * (0.4 + 0.15 * q)); turn(J.lfore, 1, 0, 0, -a * (0.25 + 0.2 * hi)); turn(J.rfore, 1, 0, 0, -a * (0.25 + 0.25 * hi)); turn(J.spine1, 1, 0, 0, a * 0.1 * (1 - 1.6 * hi));
+  }
 
   // eyes first, then the head, a little of the chest
   applyLook(dt, near) {
     const calm = 1 - Math.min(1, this.moveSpeed / 0.9), lim = 0.72 + 0.5 * calm, drop = 1.15 + 0.6 * calm; /* standing: over the shoulder; walking: hardly more than the eyes can reach, and whatever lies behind is let go */ let w = 0; if (this.look) { const P = this.root.position, x = this.look.x - P.x, z = this.look.z - P.z, y = this.look.y - (P.y + 1.62 * this.size), a = angWrap(Math.atan2(x, z) - this.heading), far = Math.hypot(x, z); if (Math.abs(a) < drop) { w = 1 - 0.8 * Math.max(0, (Math.abs(a) - lim) / (drop - lim)) * (1 - calm); this.wantY = clamp(a, -lim, lim); this.wantP = clamp(Math.atan2(y, Math.max(far, 0.3)), -0.45, 0.4); } }
     this.lookW = damp(this.lookW, w, w > this.lookW ? 4 : 6, dt); if (this.lookW < 0.01) return; const k = this.lookW; this.ly = damp(this.ly, clamp(this.wantY || 0, -lim, lim), 8, dt); this.lp = damp(this.lp, this.wantP || 0, 9, dt); const y = this.ly * k * (1 - 0.35 * this.runW) * (1 - this.aimW), p = -this.lp * k; if (Math.abs(y) > 0.003) { turn(J.spine2, 0, 1, 0, y * 0.16); turn(J.neck, 0, 1, 0, y * 0.3); turn(J.head, 0, 1, 0, y * 0.38); } if (Math.abs(p) > 0.003) { const a = this.ly * 0.7, c = Math.cos(a), s = Math.sin(a); turn(J.neck, c, 0, -s, p * 0.35); turn(J.head, c, 0, -s, p * 0.5); } void near;
+  }
+
+  // The clips stare at the ground and look about by themselves, and what applyLook adds comes on top of that: here the face gets the direction that is meant. Aiming: at the
+  // target. Else: level, or where he looks, and never further round than a neck goes. Gestures keep their own head.
+  faceTo(target) {
+    const f = this.rig.face, h = J.head * 3, v = rotV(_w, G, J.head * 4, f[0], f[1], f[2]), fx = v[0], fy = v[1], fz = v[2]; let x, y, z, w = 1;
+    if (target) { this.toMe(target, v); x = v[0] - X[h]; y = v[1] - X[h + 1] - 0.08; z = v[2] - X[h + 2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; w = fade01(this.aimW); if (z < 0.1) return; }
+    else {
+      const k = 1 - this.gestureW, yaw = Math.atan2(fx, fz), pit = Math.asin(clamp(fy, -1, 1)), a = clamp(yaw + (this.ly * 0.84 - yaw) * this.lookW * k, -1.25, 1.25), p = pit + (this.lp * this.lookW - 0.03 - pit) * 0.75 * k; x = Math.sin(a) * Math.cos(p); y = Math.sin(p); z = Math.cos(a) * Math.cos(p);
+    }
+    const ax = fy * z - fz * y, ay = fz * x - fx * z, az = fx * y - fy * x, n = Math.hypot(ax, ay, az); if (n < 1e-4) return; const t = Math.min(1.2, Math.atan2(n, fx * x + fy * y + fz * z)) * w; turnJoint(J.neck, ax / n, ay / n, az / n, t * 0.4); turnJoint(J.head, ax / n, ay / n, az / n, t);
   }
 
   // a world point in this person's space
@@ -467,8 +486,10 @@ export class Character {
     const t = this.toMe(this.aim, _w), w = fade01(this.aimW), i = J.lup * 3, j = J.rup * 3, cx = (X[i] + X[j]) / 2, cy = (X[i + 1] + X[j + 1]) / 2 + 0.05, cz = (X[i + 2] + X[j + 2]) / 2; let dx = t[0] - cx, dy = t[1] - cy, dz = t[2] - cz; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; const fl = Math.hypot(dx, dz) || 1e-3, rx = -dz / fl, rz = dx / fl; // r = to the right of the aim
     const k = this.kick, d = 0.46 - 0.05 * k, up = 0.035 * k; let ux = -dy * dx, uy = 1 - dy * dy, uz = -dy * dz; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
     const hx = cx + dx * d + rx * 0.035, hy = cy + dy * d + up, hz = cz + dz * d + rz * 0.035, a = J.rhand * 3, b = J.lhand * 3;
-    const px = X[a] + (hx - X[a]) * w, py = X[a + 1] + (hy - X[a + 1]) * w, pz = X[a + 2] + (hz - X[a + 2]) * w; reach(this.rig, J.rup, J.rfore, J.rhand, px, py, pz, rx * 0.55 - dx * 0.2, -0.85, rz * 0.55 - dz * 0.2); this.hand(J.rhand, dx, dy, dz, -rx, 0, -rz, w);
-    const gx = hx + dx * 0.015 - rx * 0.045 - ux * 0.02, gy = hy + dy * 0.015 - uy * 0.02, gz = hz + dz * 0.015 - rz * 0.045 - uz * 0.02; reach(this.rig, J.lup, J.lfore, J.lhand, X[b] + (gx - X[b]) * w, X[b + 1] + (gy - X[b + 1]) * w, X[b + 2] + (gz - X[b + 2]) * w, -rx * 0.55 - dx * 0.2, -0.85, -rz * 0.55 - dz * 0.2); this.hand(J.lhand, dx * 0.85 + rx * 0.45 + ux * 0.2, dy * 0.85 + uy * 0.2, dz * 0.85 + rz * 0.45 + uz * 0.2, rx - dx * 0.3, 0.1, rz - dz * 0.3, w);
+    const px = X[a] + (hx - X[a]) * w, py = X[a + 1] + (hy - X[a + 1]) * w, pz = X[a + 2] + (hz - X[a + 2]) * w; reach(this.rig, J.rup, J.rfore, J.rhand, px, py, pz, rx * 0.55 - dx * 0.2, -0.85, rz * 0.55 - dz * 0.2); this.hand(J.rhand, dx - ux * 0.27, dy - uy * 0.27, dz - uz * 0.27, -rx, 0, -rz, w); // (the wrist bends a little: the grip leans back)
+   
+// the second hand lies on the free side of the grip, its fingers over those of the first one
+    const gx = hx + dx * 0.022 - rx * 0.079 - ux * 0.03, gy = hy + dy * 0.022 - uy * 0.03, gz = hz + dz * 0.022 - rz * 0.079 - uz * 0.03; reach(this.rig, J.lup, J.lfore, J.lhand, X[b] + (gx - X[b]) * w, X[b + 1] + (gy - X[b + 1]) * w, X[b + 2] + (gz - X[b + 2]) * w, -rx * 0.55 - dx * 0.2, -0.85, -rz * 0.55 - dz * 0.2); this.hand(J.lhand, dx * 0.84 + rx * 0.4 - ux * 0.2, dy * 0.84 - uy * 0.2, dz * 0.84 + rz * 0.4 - uz * 0.2, rx - dx * 0.45, 0.12, rz - dz * 0.45, w);
   }
   // hand b: fingers point along f, the palm faces p
   hand(b, fx, fy, fz, px, py, pz, w = 1) { rotV(_w, G, b * 4, 1, 0, 0); aimJoint(b, _w[0], _w[1], _w[2], fx, fy, fz, w); const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l; const q = px * fx + py * fy + pz * fz; px -= q * fx; py -= q * fy; pz -= q * fz; rotV(_w, G, b * 4, 0, 1, 0); const e = _w[0] * fx + _w[1] * fy + _w[2] * fz; aimJoint(b, _w[0] - e * fx, _w[1] - e * fy, _w[2] - e * fz, px, py, pz, w); }
@@ -490,6 +511,7 @@ export class Character {
     const C = this.clips; begin(); mix(C.sit, this.clock % C.sit.duration, 1, 0, NB); mix(C.run, 0.1, 9, 22, NB); mixHips(C.sit, this.clock % C.sit.duration, 1); mixed(0, NB); H[1] += rig.lift; walk(rig);
     // the back rests against the seat
     const n = J.neck * 3, lean = Math.atan2(X[n + 2] - X[2], X[n + 1] - X[1]), want = d.lean ?? -0.36; turnNow(rig, J.pelvis, 1, 0, 0, (want - lean) * 0.75, BODY - 1); turnNow(rig, J.spine1, 1, 0, 0, (want - lean) * 0.25 + sway, J.rhand); if (d.L) { const arm = (rig.len[J.lfore] + rig.len[J.lhand]) * 0.9; let far = 0; for (let l = 0; l < 2; l++) { const i = (l ? J.rup : J.lup) * 3, t = P[1 + l]; far = Math.max(far, Math.hypot(t[0] - X[i], t[1] - X[i + 1], t[2] - X[i + 2]) - arm); } if (far > 0) turnNow(rig, J.spine1, 1, 0, 0, Math.min(0.42, far * 2.4), J.rhand); } turnNow(rig, J.spine1, 0, 0, 1, roll, J.rhand); this.lookSeat(dt); const y = this.ly, hp = -want * 0.62 - sway * 0.7; turnNow(rig, J.neck, 1, 0, 0, hp * 0.6, J.head); turnNow(rig, J.neck, 0, 1, 0, y * 0.45, J.head); turnNow(rig, J.head, 0, 1, 0, y * 0.5, J.head); turnNow(rig, J.head, 1, 0, 0, hp * 0.4 - this.lp * 0.6, J.head); turnNow(rig, J.head, 0, 0, 1, -roll * 0.7, J.head);
+    { const f = rig.face, v = rotV(_w, G, J.head * 4, f[0], f[1], f[2]), c = Math.cos(y), n = Math.sin(y); turnJoint(J.head, c, 0, -n, clamp(Math.asin(clamp(v[1], -1, 1)) - (this.lp * 0.7 - 0.04), -0.6, 0.6)); } // the eyes on the road, not in his lap
     for (let l = 0; l < 2; l++) { // legs to the pedals
       const s = l ? -1 : 1, a = l ? J.rthigh : J.lthigh, i = a * 3, u = rig.len[a + 1], c = rig.len[a + 2], hgt = Math.max(0.02, X[i + 1] - P[0][1] - 0.1), D2 = u * u + c * c - 2 * u * c * Math.cos(2 + Math.max(0, 0.3 - hgt) * 0.8), z = Math.sqrt(Math.max(D2 - hgt * hgt, 0.04)); reach(rig, a, a + 1, a + 2, X[i] + s * 0.05, X[i + 1] - hgt, X[i + 2] + z, s * 0.2, 0.6, 0.5); rotV(_w, G, (a + 2) * 4, rig.off[(a + 3) * 3], rig.off[(a + 3) * 3 + 1], rig.off[(a + 3) * 3 + 2]); aimJoint(a + 2, _w[0], _w[1], _w[2], s * 0.08, -0.17, 1); toChild(rig, a + 3);
     }

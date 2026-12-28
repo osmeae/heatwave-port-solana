@@ -6,7 +6,7 @@ import { HWX } from '../core/hooks.js';
 import { membership } from '../world/physics.js';
 import { footCamera } from './footcam.js';
 
-const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _up = new THREE.Vector3(0, 1, 0), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _t = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
 
 // Third-person orbit camera on foot (over-the-shoulder when aiming) and a spring-damped chase camera in cars.
 // Both pull in when something solid is between the camera and the player.
@@ -45,7 +45,7 @@ export class GameCamera {
       (this.pitch = clamp(this.pitch + look.dy, -1, 1.25)),
       p.state !== 'foot' && p.state !== 'swim' && (input.hit('v') || input.hit('c') || input.hit('camera')) && (this.carMode = (this.carMode + 1) % 3), // (on foot nothing showed it: the next car then began in another view)
       (this.kickA = damp(this.kickA, 0, 14, dt)),
-      HWX.cam.some(f => f(this, dt, p, input)) || (p.state === 'car' && p.vehicle ? this.carCam(dt, p.vehicle) : this.footCam(dt, p)),
+      HWX.cam.some(f => f(this, dt, p, input)) || (p.vehicle && (p.state === 'car' || this.gettingIn(p)) ? this.carCam(dt, p.vehicle) : this.footCam(dt, p)),
       this.shakeA > 0.001)
     ) {
       let s = this.shakeA * this.shakeA * 0.12,
@@ -54,6 +54,10 @@ export class GameCamera {
       this.cam.position.y += (Math.sin(t * 47.1 + 1) * 0.75 + Math.sin(t * 73.7) * 0.25) * s;
       this.cam.position.z += Math.sin(t * 37.3 + 2) * s * 0.5;
       this.shakeA = damp(this.shakeA, 0, 5, dt);
+    }
+    { // at the wheel: hands, wheel and window posts are nearer than the usual 30 cm, and one's own head is not in the way
+      const n = this.close ? 0.1 : 0.3, H = p.c && p.c.bones && p.c.bones.head, k = this.close ? 0.01 : 1; this.close = false;
+      if (this.cam.near !== n) { this.cam.near = n; this.cam.updateProjectionMatrix(); } if (H && H.scale.x !== k) H.scale.setScalar(k);
     }
     let fovT = this.fovTarget || this.baseFov;
     this.fov = damp(this.fov, fovT, this.fovRate || 4, dt);
@@ -66,7 +70,11 @@ export class GameCamera {
 
   forwardVec(out) { const cp = Math.cos(this.pitch); return out.set(Math.sin(this.yaw) * cp, -Math.sin(this.pitch), Math.cos(this.yaw) * cp); }
 
-  footCam(dt, p) { footCamera(this, dt, p, this.site || null); } // footcam.js
+  // from the key on the camera belongs to the car: it swings round it while he walks to the door and climbs in. (The camera of the walker was squeezed against the car, and then went through the seats with him.)
+  // Only in the driver's own view it stays with him, and the car is no wall for it
+  gettingIn(p) { if (p.state !== 'enter' || !p.entry || p.entry.stage === undefined) return false; if (this.carMode !== 2) return true; this.skip = p.vehicle.body; return false; }
+
+  footCam(dt, p) { this.carInit = false; footCamera(this, dt, p, this.site || null); } // footcam.js
 
   carCam(dt, v) {
     this.wasCar = true;
@@ -76,21 +84,7 @@ export class GameCamera {
       speed = Math.hypot(vel.x, vel.z);
     this.followCar(dt, v, vel, speed);
     this.fovTarget = this.baseFov + clamp((speed - 9) * 0.17, 0, 8) + (this.hwFx || 0);
-    if (this.carMode === 2) {
-      let M = v.model, local = T.heavy && M.seatZ ? new THREE.Vector3(M.seatX, M.seatY + 0.78, M.seatZ + 0.3) : new THREE.Vector3(0, T.H * 0.82, T.L * 0.12); // truck and bus: at the wheel, not in the load
-      this.cam.position.copy(v.group.localToWorld(local));
-      let f = new THREE.Vector3(0, 0, 1).applyQuaternion(v.group.quaternion);
-      f.y *= 0.5;
-      let rf = f.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.look0 + this.lead * 0.7 + this.slideS * 0.5 * this.drift); // from the seat one looks half way towards the path of a drifting car
-      this.cam.lookAt(
-        this.cam.position
-          .clone()
-          .add(rf.multiplyScalar(10))
-          .add(new THREE.Vector3(0, -this.pitch * 3, 0)),
-      );
-      this.carInit = false;
-      return;
-    }
+    if (this.carMode === 2) return this.seatCam(v);
     let dist = (this.carMode === 1 ? T.L * 1.35 + 5.5 : T.L * 0.95 + 3.4) + clamp(speed * 0.02, 0, 1.2) + this.pull,
       height = T.H * 0.7 + 0.35,
       target = _t.copy(vp).add(_w.set(0, height, 0)),
@@ -131,6 +125,7 @@ export class GameCamera {
       this.pos.copy(desired);
       this.hPrev = desired.clone();
       this.hT = this.cam.position.distanceToSquared(desired) > 400 ? 1 : 0;
+      this.hF = 1;
       this.hP0 = this.cam.position.clone().sub(vp).applyQuaternion(Gi);
       this.hL0 = this.cam.position.clone().addScaledVector(this.cam.getWorldDirection(new THREE.Vector3()), 8).sub(vp).applyQuaternion(Gi);
       this.carInit = true;
@@ -152,13 +147,52 @@ export class GameCamera {
     this.cam.position.copy(this.pos);
     let look = target.clone().addScaledVector(fwd, 6);
     if (((look.y -= 0.25), this.hT < 1)) {
-      this.hT = Math.min(1, this.hT + dt / 0.7);
-      let q = this.hT * this.hT * (3 - 2 * this.hT);
-      this.cam.position.lerpVectors(this.hP0.clone().applyQuaternion(Gq).add(vp), this.pos, q);
-      this.cam.position.y += Math.sin(Math.PI * q) * 0.5;
+      // getting in: from where the camera was to its place behind the car, round the car. (The straight way led through the seats, whenever one came to it from the front or the far side)
+      let A = this.hP0,
+        B = _w.copy(this.pos).sub(vp).applyQuaternion(Gi),
+        a0 = Math.atan2(A.x, A.z),
+        dir = angWrap(Math.atan2(B.x, B.z) - a0),
+        E = this.g.player.entry,
+        way = (this.hWay = this.hT > 0 ? this.hWay + angWrap(dir - this.hWay) : E && Math.abs(dir) > 2.5 && Math.sin(a0 + dir / 2) * E.side < 0 ? dir - Math.sign(dir) * 2 * Math.PI : dir), // (one way round, also when the place behind the car moves on; from the front: past the door he uses)
+        r1 = Math.hypot(B.x, B.z);
+      this.hT = Math.min(1, this.hT + dt / (0.75 + 1.0 * Math.abs(way) / Math.PI));
+      let q = this.hT * this.hT * (3 - 2 * this.hT),
+        up = Math.sin(Math.PI * q),
+        an = a0 + way * q,
+        y = A.y + (B.y - A.y) * q + up * 0.5,
+        body = Math.min(T.W / 2 / Math.max(Math.abs(Math.sin(an)), 1e-3), T.L / 2 / Math.max(Math.abs(Math.cos(an)), 1e-3)) + 0.24 + 0.36 * up,
+        r0 = Math.hypot(A.x, A.z),
+        r = r0 + (r1 - r0) * q;
+      if (y < T.H + 0.3) r = Math.max(r, Math.min(r0, body) + (body - Math.min(r0, body)) * smooth(0, 0.25, q) + (Math.min(body, r1) - body) * smooth(0.7, 1, q)); // (it may begin over the bonnet: not with a jump)
+      this.cam.position.set(Math.sin(an) * r, y, Math.cos(an) * r).applyQuaternion(Gq).add(vp);
+      // a house beside the car: closer to it, and over its roof
+      let to = _w.copy(this.cam.position).sub(target),
+        l = Math.max(0.5, to.length()),
+        wall = this.g.physics.ray(target.x, target.y, target.z, to.x / l, to.y / l, to.z / l, l + 0.3, GROUPS.STATIC, undefined, v.body);
+      this.hF = damp(this.hF, wall && this.hwThin(wall.collider) ? Math.min(1, Math.max(0.4, wall.toi - 0.3) / l) : 1, 9, dt);
+      let f = this.hF + (1 - this.hF) * smooth(0.75, 1, q);
+      if (f < 0.999) {
+        this.cam.position.copy(target).addScaledVector(to, f);
+        this.cam.position.y += Math.max(0, vp.y + T.H + 0.5 - this.cam.position.y) * smooth(0, 0.4, 1 - f);
+      }
       look.lerpVectors(this.hL0.clone().applyQuaternion(Gq).add(vp), look, q);
     }
     this.cam.lookAt(look);
+  }
+
+  // The driver's own view. Cars that are drawn with their inside: from where his eyes are, over dashboard, instruments and steering wheel, turning with the
+  // car. Phones with the plain picture have no such inside: from the bonnet. (It used to stand in the middle under the windscreen, inside the bodywork: one looked through the floor at the road.)
+  seatCam(v) {
+    const M = v.model, T = v.T, K = M.kit, inside = M.hero || T.heavy || (K && K.lods[0] !== K.lods[1]), q = _q.copy(v.group.quaternion), base = K && K.D.cabin && K.D.cabin.base;
+    if (inside) { // his eyes: 72 cm above the seat, but never in the lining of the roof
+      const z = M.seatZ + 0.1, L = K && !T.open && K.D.cabin && K.D.cabin.line; let y = M.seatY + 0.72; if (L) { let i = 0; while (i < L.length - 2 && z > L[i + 1][0]) i++; const k = clamp((z - L[i][0]) / (L[i + 1][0] - L[i][0]), 0, 1); y = Math.min(y, L[i][1] + (L[i + 1][1] - L[i][1]) * k - 0.2); } _w.set(M.seatX, y, z);
+    } else _w.set(0, Math.max(T.H * 0.8, T.belt + 0.34), (base ? base.zf : T.L * 0.2) + 0.12);
+    this.close = inside;
+    this.cam.position.copy(v.group.localToWorld(_w));
+    // half way towards the path of a drifting car; the mouse and a glance into the bend on top of that. The body leans a little more than the head
+    const turn = Math.PI + this.look0 + this.lead * 0.7 + this.slideS * 0.5 * this.drift, tilt = -(this.pitch - 0.14) * 0.9 - (inside ? 0.13 : 0.06);
+    _e.setFromQuaternion(q, 'YXZ'); _e.z *= 0.6; if (!inside) _e.x *= 0.6; this.cam.quaternion.setFromEuler(_e).multiply(_q.setFromAxisAngle(_up, turn)).multiply(_q.setFromAxisAngle(_r.set(1, 0, 0), tilt));
+    this.carInit = false;
   }
 
   // Where the car camera looks. It follows the car like a soft spring without trailing behind in long bends, looks a little into the turn,

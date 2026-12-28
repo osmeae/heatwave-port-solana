@@ -377,9 +377,10 @@ export class Police {
       if (u2.revT > 0) {
         u2.revT -= h2;
         v.throttle = -1;
-        v.steer = -Math.sign(ang);
+        v.steer = u2.revS || -Math.sign(ang);
         v.brake = 0;
       } else {
+        u2.revS = 0;
         v.steer = clamp(ang * 2.2 + (u2.avoid || 0) * 0.7, -1, 1);
         v.throttle = clamp((vDes - spd) * 0.35, -1, 1);
         v.brake = 0;
@@ -389,7 +390,10 @@ export class Police {
           if ((u2.stuckT += h2) > 1.6) {
             u2.stuckT = 0;
             if (Math.hypot(pos.x - (u2.stX ?? 1e9), pos.z - (u2.stZ ?? 1e9)) < 1.6) {
-              u2.revT = 1.3;
+              // again at the same place: further back, and the other way round, or it runs into the same post for minutes
+              u2.jam = Math.hypot(pos.x - (u2.jamX ?? 1e9), pos.z - (u2.jamZ ?? 1e9)) < 9 ? (u2.jam || 0) + 1 : 0; if (!u2.jam) { u2.jamX = pos.x; u2.jamZ = pos.z; }
+              u2.revT = 1.3 + 0.5 * Math.min(u2.jam, 4);
+              u2.revS = u2.jam ? (u2.jam % 2 ? 1 : -1) * (Math.sign(ang) || 1) * (u2.jam > 4 ? 0.4 : 1) : 0;
               u2.stucks++;
               u2.laneT = 5;
             }
@@ -498,7 +502,7 @@ export class Police {
     this.g.hud.notify(`Ticket for ${what.toLowerCase()}: −$${fee.toLocaleString('en-US')}. Drive carefully.`); this.g.audio.play('menu', {}); requestSave('ticket');
   }
   handsUp(p, dt) {
-    const c = p.c, on = this.surrendering && (p.state === 'foot' || p.state === 'car') ? 1 : 0;
+    const c = p.c, on = (p.state === 'busted' && !p.entry) || (this.surrendering && (p.state === 'foot' || p.state === 'car')) ? 1 : 0; // (they also stay up while he is being arrested)
     this.upW = (this.upW || 0) + (on - (this.upW || 0)) * Math.min(1, dt * 9);
     if (this.upW < 0.02 || !c || c.ragdoll) return;
     this.poseHands(c, this.upW, p.state === 'car' ? 0.16 : 0.3);

@@ -128,20 +128,17 @@ export class Missions {
       t: 0,
       stage: 0,
     };
+    this.next = null;
     this.refreshMarkers();
+    this.dropMark();
     g.hud.big(d.title, this.done.includes(d.id) ? 'Replay · 25% pay' : 'Mission', true);
-    g.hud.subtitle(d.intro, 7);
+    g.hud.subtitle(d.intro, clamp(d.intro.replace(/<[^>]+>/g, '').length / 15, 6, 12)); // long enough to be read
     g.audio.play('checkpoint', {});
     let a = this.active;
     if (d.id === 'joyride') {
-      for (let c of [...g.vehicles.list]) {
-        if (!(c.stowed || c === g.player.vehicle)) {
-          if (Math.hypot(c.group.position.x - 399.5, c.group.position.z - 72) < 5.5) {
-            g.vehicles.remove(c);
-          }
-        }
-      }
-      let v = g.vehicles.spawn('ferrari', 399.5, 0.05, 72, Math.PI, {
+      const z = [72, 79, 86, 65, 58].find((q) => !this.mine(399.5, q, 6)) ?? 72; // never where the player has parked his own car
+      this.clearAt(399.5, z, 5.5);
+      let v = g.vehicles.spawn('ferrari', 399.5, 0.05, z, Math.PI, {
         paint: '#b0141c',
       });
       v.mission = true;
@@ -165,7 +162,7 @@ export class Missions {
       a.target = new THREE.Vector3(v.group.position.x, 0, v.group.position.z);
       a.targetKind = 'car';
     } else if (d.id === 'wheelman') {
-      let spots = g.city.parking.filter(p => p.x < -150 && p.z < -350),
+      let spots = g.city.parking.filter(p => p.x < -150 && p.z < -350 && !this.mine(p.x, p.z, 6)),
         sp = spots[Math.floor(Math.random() * spots.length)] || {
           x: -431,
           z: -560,
@@ -180,13 +177,7 @@ export class Missions {
           }
         }
       }
-      for (let c of [...g.vehicles.list]) {
-        if (!(c.stowed || c === g.player.vehicle)) {
-          if (Math.hypot(c.group.position.x - sp.x, c.group.position.z - sp.z) < 4.5) {
-            g.vehicles.remove(c);
-          }
-        }
-      }
+      this.clearAt(sp.x, sp.z, 4.5);
       let v = g.vehicles.spawn(g.vehicles.heroModels.concept ? 'concept' : 'coupe', sp.x, 0.05, sp.z, sp.yaw, {
         paint: '#1c1c22',
         parked: true,
@@ -205,6 +196,32 @@ export class Missions {
     if (d.run) {
       d.run.start(this, a);
     }
+  }
+
+  // can the jobs board be opened now? (a phone shows its button only on foot)
+  atBoard() {
+    const g = this.g, st = g.player.state;
+    return !g.police.wanted && (st === 'foot' || (st === 'car' && g.input.device !== 'touch'));
+  }
+  // is the player's own car (the last one he drove) standing here?
+  mine(x, z, r) {
+    const v = this.g.player.lastCar || this.g.player.vehicle;
+    return !!v && !v.stowed && !v.dead && Math.hypot(v.group.position.x - x, v.group.position.z - z) < r;
+  }
+  // room for a car of the job
+  clearAt(x, z, r) {
+    const g = this.g;
+    for (const c of [...g.vehicles.list]) if (!c.stowed && c !== g.player.vehicle && Math.hypot(c.group.position.x - x, c.group.position.z - z) < r) g.vehicles.remove(c);
+  }
+  // the line on the map belongs to the job now: a marker set before would lead somewhere else
+  dropMark() {
+    const m = this.g.hud.maps;
+    if (m && m.mark) { m.mark = null; m.path = null; m.pathT = 0; }
+  }
+  // a job that cannot begin like this says why; shown while the player is in its light
+  sign(name, why) {
+    const n = name.toLowerCase().replace(/(^|[\s-])\S/g, (c) => c.toUpperCase()), t = { out: '<b>F</b> Get out to start: ', car: 'Come back with a car: ', stop: 'Stop here to start: ', law: 'Lose the police first: ' }[why];
+    this.g.hud.prompt('job', t + n, why === 'stop' ? 1.4 : 0.3, why === 'out' ? 'f' : 'none');
   }
 
   checkpointMesh(p) {
@@ -261,9 +278,14 @@ export class Missions {
     }
     if (!this.active) {
       let A = this.again;
-      if (A && A.t < 9 && g.deathT === undefined && p.state === 'foot' && !g.police.wanted && (A.t += dt) >= 6) {
+      if (A && A.t < 9 && g.deathT === undefined && this.atBoard() && (A.t += dt) >= 6) {
         A.t = 9;
         g.hud.subtitle(`Want another go? Open the jobs board (<b>${g.input.device === 'touch' ? 'JOBS' : 'J'}</b>) and choose <b>Try again</b>.`, 6);
+      }
+      const N = this.next; // after a job: which one comes next, once
+      if (N && g.deathT === undefined && this.atBoard() && (N.t += dt) >= 6.5) {
+        this.next = null;
+        g.hud.subtitle(`Next job: <b>${N.d.title.toLowerCase().replace(/(^|[\s-])\S/g, (c) => c.toUpperCase())}</b>. The jobs board (<b>${g.input.device === 'touch' ? 'JOBS' : 'J'}</b>) shows the way.`, 7);
       }
       if (!this.markerMeshes.length) {
         this.mUp = false;
@@ -282,12 +304,18 @@ export class Missions {
         if (U) {
           d.wait = D < 3;
         }
-        if (D > 3) {
+        if (D > 3 && (p.state !== 'car' || D > 5)) {
           d.wait = false;
         }
-        if (D < 1.6 && !d.wait && p.state === 'foot') {
-          this.start(d);
-          return;
+        if (g.deathT === undefined && !d.wait && ((D < 1.6 && p.state === 'foot') || (D < 4.5 && p.state === 'car'))) {
+          if (g.police.wanted) {
+            this.sign(d.title, 'law');
+          } else if (p.state === 'car') {
+            this.sign(d.title, 'out');
+          } else {
+            this.start(d);
+            return;
+          }
         }
       }
       return;
@@ -346,6 +374,8 @@ export class Missions {
     g.audio.play('mission_pass', {});
     if (!this.done.includes(d.id)) {
       this.done.push(d.id);
+      const n = this.defs.find((q) => !this.done.includes(q.id));
+      this.next = n ? { d: n, t: 0 } : null;
     }
     this.cleanup(false);
     g.persist();

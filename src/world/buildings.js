@@ -6,6 +6,7 @@ import { shopRow, shop, entrance, number, siteFor, mix } from './shopfronts.js';
 import { SIGNS } from './sign-atlas.js';
 import { PAINT_UV } from './ground.js';
 import { HWX } from '../core/hooks.js';
+import { carPark, stationGround } from './carparks.js';
 
 // Buildings on every lot. The walls are plain rectangles for the facade shader (facade.js); ground floors come from shopfronts.js,
 // everything that sticks out or stands on the roof from buildingkit.js. Colours here are written as on a screen (sRGB, 0..1).
@@ -366,26 +367,9 @@ function plaza(e, t, n, r, i) {
     cyl: true,
   });
 }
-function parking(L, r, cb, colliders, props) {
-  (props.parkLots ||= []).push(L);
-  cb.get((L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2, 'road').hrect(L.x0, L.z0, L.x1, L.z1, BASE + 0.02);
-  const W = L.x1 - L.x0, D = L.z1 - L.z0;
-  const along = W > D;
-  const rows = Math.floor((along ? D : W) / 16);
-  for (let k = 0; k < rows; k++) {
-    const c = (along ? L.z0 : L.x0) + 8 + k * 16;
-    const n = Math.floor((along ? W : D) / 2.8);
-    for (let i = 0; i < n; i++) {
-      const a = (along ? L.x0 : L.z0) + 1.4 + i * 2.8;
-      const p = cb.get(along ? a : c, along ? c : a, 'paint');
-      const [x0, z0, x1, z1] = along ? [a - 1.4, c - 5.2, a - 1.3, c - 0.2] : [c - 5.2, a - 1.4, c - 0.2, a - 1.3], y = BASE + 0.035; p.quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], PAINT_UV, [0.62, 0.62, 0.59]);
-      if (r() < 0.55) props.parkedCars.push({ x: along ? a : c - 2.7, z: along ? c - 2.7 : a, yaw: along ? (r() < 0.5 ? 0 : Math.PI) : (r() < 0.5 ? Math.PI / 2 : -Math.PI / 2), lot: true });
-    }
-  }
-}
+function parking(L, r, cb, colliders, props, K) { carPark(L, r, cb, colliders, props, K.rich); }
 function gas(L, r, cb, colliders, props, K) {
-  cb.get((L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2, 'concrete').hrect(L.x0, L.z0, L.x1, L.z1, BASE + 0.02);
-  (props.gasLots ||= []).push(L);
+  (props.gasLots ||= []).push(L); props.marks ||= []; stationGround(L, rng(L.seed + 5), cb, colliders, props, K.rich); // (own dice: the rest of the town stays as it was)
   const cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2, cw = Math.min(22, L.x1 - L.x0 - 6), cd = Math.min(12, L.z1 - L.z0 - 14), top = BASE + 5.6;
   cb.get(cx, cz, 'white').box(cx, top, cz, cw, 0.9, cd, null, false); K.ring({ x0: cx - cw / 2, x1: cx + cw / 2, z0: cz - cd / 2, z1: cz + cd / 2 }, 0.05, 0, top - 0.2, top + 0.2, [0.85, 0.12, 0.1]);
   props.canopies.push({ x: cx, z: cz, y: top - 0.46, w: cw - 0.6, d: cd - 0.6 });

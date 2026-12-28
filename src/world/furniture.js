@@ -9,6 +9,7 @@ import { MAP } from './citygen.js';
 import { bed } from './shore.js';
 import { BRIDGE } from './farmap.js';
 import { STREET, STREET_NAMES } from './street-atlas.js';
+import { hwLean } from '../core/vendor-hooks.js';
 
 const { sin, cos, PI, min, max, hypot, floor } = Math, TAU = PI * 2, N = 1024, PLAIN = { metal: 256, conc: 256, wood: 360, perf: 200, dark: 60, fruit: 150, vent: 0 }; // pixels per metre of the surfaces that have no print on them
 
@@ -102,7 +103,31 @@ const S = {
   drum(k) { // the blue barrels on the beach
     const c = [0.02, 0.14, 0.42]; k.at().look('metal', c, 0.5).lathe([[0.27, 0], [0.285, 0.02], [0.285, 0.28], [0.3, 0.3], [0.285, 0.32], [0.285, 0.58], [0.3, 0.6], [0.285, 0.62], [0.285, 0.86], [0.297, 0.88], [0.275, 0.89], [0.268, 0.7]], 12); k.look('dark', [0.3, 0.3, 0.3], 1).disc(0.27, 0.7, 10);
   },
+  // ---------- port and car parks ----------
+  pallet(k) { S.boards(k, 0, true); },
+  pallets(k) { for (let i = 0; i < 7; i++) S.boards(k, i, i === 6); },
+  reel(k) { // cable on a wooden drum, standing like a wheel
+    const R = 0.8; for (const s of [-1, 1]) k.at(s * 0.44, R, 0, 0, 0, PI / 2).look('wood', [0.86, 0.76, 0.6], 0.85).lathe([[0.07, -0.035], [R, -0.035], [R, 0.035], [0.07, 0.035]], 16); k.at(0, R, 0, 0, 0, PI / 2).look('dark', [0.55, 0.5, 0.45], 0.6).lathe([[0.6, -0.405], [0.6, -0.27], [0.62, -0.13], [0.6, 0], [0.62, 0.13], [0.6, 0.27], [0.6, 0.405]], 14);
+  },
+  cone(k) { const O = [0.8, 0.17, 0.02]; k.at(0, 0.016, 0).look('dark', [0.5, 0.5, 0.5], 0.9).box(0.38, 0.032, 0.38, 'xXYzZ'); k.at().look('metal', O, 0.6).lathe([[0.135, 0.03], [0.1, 0.27]], 9); k.look('metal', [0.9, 0.9, 0.88], 0.45).lathe([[0.1, 0.27], [0.072, 0.46]], 9); k.look('metal', O, 0.6).lathe([[0.072, 0.46], [0.028, 0.72], [0, 0.73]], 9); },
+  cooler(k) { k.at(0, 0.16, 0).look('metal', [0.03, 0.17, 0.42], 0.5).box(0.56, 0.32, 0.34, 'xXzZ'); k.at(0, 0.355, 0).look('metal', [0.86, 0.86, 0.84], 0.5).box(0.6, 0.07, 0.38, 'xXYyzZ'); k.at().tube([[-0.31, 0.26, 0], [-0.33, 0.47, 0], [0.33, 0.47, 0], [0.31, 0.26, 0]], 0.012, 4); },
+  trolley(k) { S.cart(k, 0, true); },
+  trolleys(k) { for (let i = 0; i < 6; i++) S.cart(k, (i - 2.5) * 0.24, i === 5); },
+  forklift(k) { // forks to +z
+    const Y = [0.82, 0.44, 0.015], G = [0.085, 0.09, 0.095]; k.at(0, 0.56, -0.18).look('metal', Y, 0.5).box(1.08, 0.56, 1.3, 'xXYzZ'); k.at(0, 0.3, 0, PI / 2).look('metal', G, 0.55).prism([[0.42, 0.02], [0.98, 0.04], [1.08, 0.2], [1.08, 0.62], [0.96, 0.78], [0.42, 0.78]], 1.04);
+    k.at(0, 1.0, -0.42).look('metal', Y, 0.5).box(0.86, 0.34, 0.74, 'xXYzZ'); k.at(0, 1.22, -0.36).look('dark', [0.6, 0.6, 0.6], 0.8).box(0.5, 0.12, 0.46, 'xXYzZ'); k.at(0, 1.5, -0.62, 0, -0.14).box(0.48, 0.52, 0.1, 'xXYzZ'); k.at().look('metal', G, 0.5, 0.3).tube([[0, 0.84, 0.36], [0, 1.2, 0.16]], 0.03, 5); k.at(0, 1.22, 0.14, 0, -0.5).look('dark', [0.5, 0.5, 0.5], 0.6).lathe([[0.17, 0], [0.18, 0.02], [0.17, 0.04], [0.13, 0.02]], 10);
+    for (const s of [-1, 1]) { k.at().look('metal', G, 0.5, 0.3).tube([[s * 0.49, 0.84, 0.42], [s * 0.45, 2.1, 0.12]], 0.032, 5).tube([[s * 0.49, 1.0, -0.84], [s * 0.45, 2.1, -0.66]], 0.032, 5); k.at(s * 0.3, 1.16, 0.62).box(0.09, 2.2, 0.14, 'xXYzZ'); k.at(s * 0.25, 0.42, 0.78).look('metal', [0.25, 0.25, 0.26], 0.4, 0.7).box(0.12, 0.72, 0.045, 'xXYzZ'); k.at(s * 0.25, 0.085, 1.32).box(0.12, 0.042, 1.08, 'xXYzZ'); }
+    for (let i = 0; i < 5; i++) k.at(0, 2.11, -0.62 + i * 0.18).look('metal', G, 0.5).box(0.98, 0.04, 0.07, 'xXYyzZ'); for (const s of [-1, 1]) k.at(s * 0.47, 2.11, -0.27).box(0.06, 0.05, 0.84, 'xXYyzZ'); for (const y of [0.34, 1.2, 2.2]) k.at(0, y, 0.64).box(0.62, 0.1, 0.09, 'xXYyzZ'); k.at(0, 0.56, 0.75).look('metal', G, 0.5).box(0.86, 0.09, 0.05, 'xXYzZ'); k.at(0.34, 2.13, -0.5).look('metal', [0.9, 0.3, 0.01], 0.3, 0, 0.8).lathe([[0.05, 0], [0.05, 0.1], [0, 0.13]], 7);
+    for (const [x, z, R, w] of [[0.5, 0.36, 0.34, 0.24], [-0.5, 0.36, 0.34, 0.24], [0.47, -0.78, 0.27, 0.2], [-0.47, -0.78, 0.27, 0.2]]) { k.at(x, R, z, 0, 0, PI / 2).look('dark', [0.45, 0.45, 0.45], 0.9).lathe([[R * 0.55, -w / 2], [R * 0.93, -w / 2], [R, -w * 0.3], [R, w * 0.3], [R * 0.93, w / 2], [R * 0.55, w / 2]], 12); k.look('metal', [0.7, 0.68, 0.6], 0.5).lathe([[0, -w * 0.42], [R * 0.56, -w * 0.42]], 10).lathe([[R * 0.56, w * 0.42], [0, w * 0.42]], 10); }
+  },
+  stop(k) { k.at(0, 0.055, 0).look('conc', [0.72, 0.71, 0.67], 0.95).box(1.7, 0.11, 0.15, 'xXYzZ'); for (const x of [-0.5, 0.5]) k.at(x, 0.057, 0).look('metal', [0.7, 0.5, 0.05], 0.7).box(0.3, 0.112, 0.156, 'YzZ'); }, // at the head of a parking bay
 };
+// parts that several of them share
+Object.defineProperties(S, { boards: { value: (k, i, top) => { const y = i * 0.144, c = [[0.8, 0.62, 0.4], [0.62, 0.5, 0.35], [0.72, 0.55, 0.36]][i % 3], o = (((i * 7) % 5) - 2) * 0.008; for (const z of [-0.35, 0, 0.35]) { k.at(o, y + 0.076, z).look('conc', c, 0.9).box(1.2, 0.09, 0.09, 'xXzZ'); k.at(o, y + 0.014, z).box(1.2, 0.024, 0.1, 'xXzZ'); } if (top) for (let j = 0; j < 5; j++) k.at(o - 0.52 + j * 0.26, y + 0.133, 0).look('conc', c, 0.9).box(0.15, 0.022, 0.8, 'xXYzZ'); else k.at(o, y + 0.133, 0).box(1.2, 0.022, 0.8, 'xXzZ'); } },
+  cart: { value: (k, z, last) => { // a shopping trolley pushed to +z; in a row only the last one shows its front
+    const W = 0.25, P = (x, y, d) => [x, y, z + d], A = [P(-W, 0.55, -0.32), P(W, 0.55, -0.32), P(W * 0.86, 0.62, 0.42), P(-W * 0.86, 0.62, 0.42)], B = [P(-W * 1.08, 0.97, -0.4), P(W * 1.08, 0.97, -0.4), P(W * 0.9, 0.93, 0.46), P(-W * 0.9, 0.93, 0.46)], C = [0.75, 0.77, 0.79]; k.at().look('perf', C, 0.35, 0.8); const both = (a, b, c, d) => k.face(a, b, c, d).face(b, a, d, c); both(A[0], A[3], B[3], B[0]); both(A[2], A[1], B[1], B[2]); both(A[1], A[0], B[0], B[1]); if (last) both(A[3], A[2], B[2], B[3]); both(A[0], A[1], A[2], A[3]);
+    k.look('metal', C, 0.3, 0.85).tube([P(-W, 0.13, -0.36), P(-W, 0.5, -0.34), P(-W * 1.05, 1.02, -0.5)], 0.013, 4).tube([P(W, 0.13, -0.36), P(W, 0.5, -0.34), P(W * 1.05, 1.02, -0.5)], 0.013, 4).tube([P(-W, 0.17, -0.36), P(-W * 0.8, 0.17, 0.4)], 0.013, 4).tube([P(W, 0.17, -0.36), P(W * 0.8, 0.17, 0.4)], 0.013, 4); k.look('metal', [0.6, 0.05, 0.03], 0.5).tube([P(-W * 1.1, 1.03, -0.51), P(W * 1.1, 1.03, -0.51)], 0.02, 5); for (const [x, d] of [[-W, -0.36], [W, -0.36], [-W * 0.8, 0.38], [W * 0.8, 0.38]]) k.at(x, 0.065, z + d).look('dark', [0.6, 0.6, 0.6], 0.8).box(0.03, 0.13, 0.13, 'xXzZ'); k.at();
+  } } });
 // things that never move; they get a place in the world first (k.place)
 const F = {
   mail(k) {
@@ -158,7 +183,8 @@ const F = {
   },
 };
 
-export function streetModels(mat) { const M = {}; for (const [name, f] of Object.entries(S)) { const k = new Kit(name.length * 7 + 3); f(k); const geo = k.b.build(); geo.userData.oneLod = true; M[name] = { parts: [{ geo, mat }], size: geo.boundingBox.getSize(new THREE.Vector3()), col: name === 'meter' ? 0.1 : 0.5 }; } return M; }
+// (only the forklift gets coarser versions for far away: every version in the picture is a draw call of its own)
+export function streetModels(mat) { const M = {}; for (const [name, f] of Object.entries(S)) { const k = new Kit(name.length * 7 + 3); f(k); const geo = k.b.build(); geo.userData.oneLod = hwLean() || name !== 'forklift'; M[name] = { parts: [{ geo, mat }], size: geo.boundingBox.getSize(new THREE.Vector3()), col: name === 'meter' ? 0.1 : name === 'stop' ? 0 : 0.5 }; } return M; }
 
 // ---------- where everything goes ----------
 export function furnish(city, P, props, world, rich) {
@@ -193,6 +219,7 @@ export function furnish(city, P, props, world, rich) {
   }
   // the promenade: kiosks, the ways to the beach
   for (const [i, z0] of [-640, -400, -160, 200, 440, 680].entries()) for (let q = 0; q < 24; q++) { const z = z0 + (q % 2 ? 1 : -1) * q * 0.9, x = 414.9; if (![-1.4, 0, 1.4].every((a) => free(x, z + a, 0.9) && free(x + 0.9, z + a, 0.7))) continue; put('kiosk', x, Y, z, -PI / 2, i % 2); solid(x, Y, z, -PI / 2, 0, 0, 1.33, 1.25, 0.87); mark(x, z, 2.2); if (world.lawns) world.lawns.cover(x - 1.95, z - 1.9, x + 1.55, z + 1.9); break; }
+  for (const [name, x, z, yaw, n] of P.stills || []) { put(name, x, 0.19, z, yaw, n); solid(x, 0.19, z, yaw, 0, 0, 1.33, 1.25, 0.87); mark(x, z, 2.2); } // drinks stands on car parks
   for (let z = -800; z <= 780; z += 120) { for (const s of [-1.15, 0, 1.15]) { put('bollard', 429.2, Y, z + s, 0); stick(429.2, Y, z + s, 0.85, 0.11); } const k = kit(428.6, z).place(428.6, Y, z - 2.3, 0); F.post(k, 0, 0, 2.45); F.plate(k, 0, 2.15, 0, -PI / 2, 0.98, 0.59, 'access', false); stick(428.6, Y, z - 2.3, 2.4); if (rich && r() < 0.6) { const n = 3, zz = z + 7 + r() * 3; if (free(413.7, zz, 1) && free(413.7, zz - 2, 1) && free(413.7, zz + 2, 1)) { put('rack', 413.7, Y, zz, PI / 2, n, r); for (let i = 0; i < n; i++) solid(413.7, Y, zz, PI / 2, (i - 1) * 1.95, 0, 0.42, 0.42, 0.03); } } }
   for (const t of (world.beach && world.beach.towers) || []) for (const s of [-1, 1]) { const x = t.x - 3.2 + r() * 2, z = t.z + s * (5 + r() * 9); props.add('drum', x, bed(x, z) - 0.05, z, r() * 6); }
   // the long bridge is closed

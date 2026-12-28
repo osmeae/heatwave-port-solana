@@ -1,19 +1,17 @@
 // Funland, second part: the swinging ship "El Corsario", the chair swing "Wave Swinger", and what makes a fair look like one: bunting, flower beds, stars on the
 // ground in front of the rides, striped towers, balloons, bins and queues.
 import * as THREE from 'three';
-import { FUN, STALLS } from '../../world/isle.js';
+import { FUN, STALLS, BEDS } from '../../world/isle.js';
 import { GB, ChunkedBuilder } from '../../world/geom.js';
 import { Glow } from '../flight-fx.js';
 import { Y, WH, YE, TAU } from './kit.js';
 import { bench } from './land.js';
 import { addRide, riding } from './rides.js';
+import { guest } from './spectators.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UV = [0, 0, 1, 0, 1, 1, 0, 1], sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mul = (c, k) => c.map((v) => v * k);
-const COL = [[0.85, 0.12, 0.12], [0.1, 0.45, 0.75], [0.95, 0.72, 0.1], [0.15, 0.6, 0.35], [0.75, 0.3, 0.65], [0.95, 0.45, 0.1]], GOLD = [0.83, 0.55, 0.12], NAVY = [0.05, 0.13, 0.3], SKIN = [[0.72, 0.5, 0.38], [0.45, 0.29, 0.2], [0.3, 0.19, 0.13]];
+const COL = [[0.85, 0.12, 0.12], [0.1, 0.45, 0.75], [0.95, 0.72, 0.1], [0.15, 0.6, 0.35], [0.75, 0.3, 0.65], [0.95, 0.45, 0.1]], GOLD = [0.83, 0.55, 0.12], NAVY = [0.05, 0.13, 0.3];
 export const SHIP = { x: -980, z: 377, top: 9.7, arm: 8.2 }, SWING = { x: -977, z: 477 };
-
-// somebody on a seat, hips at x, y, z, looking towards +z (dir 1) or -z (dir -1)
-function guest(b, x, y, z, dir, f, up) { const c = mul(COL[Math.floor(f() * 6)], 0.8), s = SKIN[Math.floor(f() * 3)], h = [[0.05, 0.04, 0.04], [0.25, 0.15, 0.08], [0.6, 0.45, 0.22]][Math.floor(f() * 3)], B = (dx, dy, dz, w, hh, d, q) => b.box(x + dx, y + dy, z + dz * dir, w, hh, d, q, false); B(0, 0.3, 0, 0.4, 0.58, 0.25, c); B(0, 0.74, 0.02, 0.18, 0.24, 0.2, s); B(0, 0.84, -0.02, 0.2, 0.12, 0.22, h); B(0, 0.05, 0.26, 0.36, 0.16, 0.46, [0.13, 0.15, 0.22]); B(0, -0.18, 0.46, 0.34, 0.4, 0.12, [0.13, 0.15, 0.22]); for (const e of [-1, 1]) up ? B(e * 0.24, 0.85, 0.08, 0.09, 0.62, 0.1, s) : B(e * 0.24, 0.34, 0.16, 0.09, 0.12, 0.42, s); }
 
 function ship(k, W, { root, movers, f, M }) {
   const { x, z, top, arm } = SHIP, G = new THREE.Group(); G.position.set(x, top, z); root.add(G);
@@ -55,9 +53,8 @@ function trimmings(k, W, f, light) {
   star(mid, 262, 7, [0.5, 0.1, 0.08], [0.6, 0.42, 0.1]); star(mid, 338, 7, [0.07, 0.26, 0.42], [0.6, 0.55, 0.45]); star(mid, 430, 8.5, [0.42, 0.16, 0.36], [0.6, 0.42, 0.1]); star(mid, 516, 7, [0.1, 0.34, 0.2], [0.6, 0.55, 0.45]); star(-963, 377, 4.5, [0.5, 0.1, 0.08], [0.6, 0.55, 0.45]); star(-962, 477, 4.5, [0.07, 0.26, 0.42], [0.6, 0.42, 0.1]);
   // bunting under the strings of lamps
   k.small(); for (let z = 263; z < 566; z += 14) { const n = 26; let p = null; for (let i = 0; i <= n; i++) { const t = i / n, y = 5.9 - Math.sin(Math.PI * t) * 1.05, x = px0 + 0.3 + (px1 - px0 - 0.6) * t; if (p) { const c = COL[(i + z) % 6]; for (const s of [1, -1]) k.quad('vcolor', [p[0], p[1], z], [x - 0.12, y, z], [(p[0] + x) / 2, (p[1] + y) / 2 - 0.55, z + 0.05], [(p[0] + x) / 2, (p[1] + y) / 2 - 0.55, z + 0.05], [0, 0, s], c); } p = [x, y]; } k.pipe('white', [[px0 + 0.3, 5.9, z], [mid, 4.86, z], [px1 - 0.3, 5.9, z]], 0.012, 4); for (const u of [px0 + 0.3, px1 - 0.3]) k.prism('white', u, z, 0.06, Y, 6, 6, null, true, 0.045); } k.small(false);
-  // flower beds with a low hedge wherever no stall stands
-  const bed = (x, z, l) => { k.block('vcolor', x, 0.2, z, 1.5, 0.34, l, [0.7, 0.66, 0.58], 'curb'); k.box('vcolor', x, 0.36, z, 1.3, 0.06, l - 0.2, [0.06, 0.035, 0.02]); k.small(); for (let a = -l / 2 + 0.3; a < l / 2 - 0.2; a += 0.34) for (const o of [-0.42, 0, 0.42]) { const c = o === 0 ? [0.05, 0.16, 0.035] : [[0.75, 0.06, 0.1], [0.9, 0.6, 0.05], [0.8, 0.25, 0.5], [0.85, 0.85, 0.8]][Math.floor(Math.abs(z * 3 + Math.floor((a + l) / 1.4))) % 4], h = (o === 0 ? 0.5 : 0.26) + f() * 0.1; k.prism('vcolor', x + o + (f() - 0.5) * 0.1, z + a, 0.17, 0.37, 0.37 + h, 5, o === 0 ? c : [0.06, 0.18, 0.04], false, 0.2); k.prism('vcolor', x + o + (f() - 0.5) * 0.1, z + a, 0.2, 0.37 + h * 0.8, 0.42 + h, 5, c, true, 0.08); } k.small(false); };
-  for (let z = 262; z < 560; z += 11) { if (STALLS.w.every((s) => Math.abs(s - z) > 6.2) && Math.abs(z - 377) > 9 && Math.abs(z - 477) > 7 && Math.abs(z - 288) > 7 && Math.abs(z - 338) > 9 && Math.abs(z - 430) > 9 && (z < 492 || z > 540)) bed(px0 - 1.3, z, 5); if (STALLS.e.every((s) => Math.abs(s - z) > 6.2) && (z < 316 || z > 338) && (z < 498 || z > 562)) bed(px1 + 1.3, z, 5); }
+  // flower beds wherever no stall stands: here the trough and the soil, the plants grow in world/planting.js (BEDS in world/isle.js)
+  for (const b of BEDS) if (b.trough) { const x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2; k.block('vcolor', x, 0.2, z, 1.5, 0.34, 5, [0.7, 0.66, 0.58], 'curb'); k.box('vcolor', x, 0.36, z, 1.3, 0.06, 4.8, [0.06, 0.035, 0.02]); }
   // stripes and windows on the towers of the gate
   for (const s of [-1, 1]) { const u = mid + s * 13.5, z = 243, r = 2.415, P = (t, y) => [u + Math.cos(t) * r, y, z + Math.sin(t) * r]; for (let i = 0; i < 12; i += 2) { const a = (i / 12) * TAU, b = ((i + 1) / 12) * TAU; k.quad('vcolor', P(a, Y), P(b, Y), P(b, 9), P(a, 9), [Math.cos((a + b) / 2), 0, Math.sin((a + b) / 2)], [0.93, 0.9, 0.82]); } for (const y of [0.05, 4.4, 8.2]) k.prism('vcolor', u, z, 2.62, y, y + 0.5, 12, GOLD); for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.26 * 2; k.obox('darkmetal', u + Math.cos(a) * 2.36, 6.2, z + Math.sin(a) * 2.36, 0.9, 1.5, 0.14, Math.PI / 2 - a); } }
   // balloons, bins, benches

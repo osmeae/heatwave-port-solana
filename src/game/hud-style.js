@@ -169,7 +169,9 @@ body.touch #hwfl{left:max(1.5 * var(--u),env(safe-area-inset-left));top:calc(max
 body.touch #hwflw span,body.touch.armed #hwflw span{left:50%;max-width:calc(100vw - 3em);bottom:calc(max(.7 * var(--u),env(safe-area-inset-bottom)) + 20 * var(--u))}
 body.touch #airarms .m{left:50%!important;bottom:calc(max(.7 * var(--u),env(safe-area-inset-bottom)) + 24 * var(--u))!important}
 }
-@media (max-width:900px) and (orientation:portrait){.hud-sub{max-width:calc(100vw - 3em)}}
+/* a small window on a computer, like the page beside a chat: the words stand next to the map, or above it when the window is narrow */
+@media (max-width:1100px){body:not(.touch) .hud-sub{left:calc(50% + 2.9em);max-width:min(40em,calc(100vw - 27.4em))}}
+@media (max-width:900px) and (orientation:portrait){body:not(.touch) .hud-sub{left:50%;bottom:calc(var(--sb) + 10.9em);max-width:calc(100vw - 3em)}.hud-sub{max-width:calc(100vw - 3em)}}
 `;
 
 export const MENU_CSS = `

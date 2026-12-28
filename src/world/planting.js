@@ -3,7 +3,7 @@
 // avenues, shade trees in the back streets and parks, bushes at house fronts, dune grass, green edges around the island.
 import { rng, clamp } from '../core/utils.js';
 import { MAP, WEST, districtOf } from './citygen.js';
-import { trees as isleTrees, POTS } from './isle.js';
+import { trees as isleTrees, POTS, BEDS } from './isle.js';
 import { PALM_H, PLANTS, trunkAt, trunkRadius } from './plants.js';
 import { SEA, bed, dune, duneGap } from './shore.js';
 import { ISLETS } from './farmap.js';
@@ -62,5 +62,10 @@ export function plantTown(city, P, world, field, rich) {
   for (const t of isleTrees(rich)) { const p = { x: t.x, y: WEST.y, z: t.z, h: t.h, s: r(), isle: true }; if (PALM[t.kind]) palm(p, t.kind); else if (!tree(p, t.kind, 1.25)) continue; P.palms.push(p); }
   // mangrove islets in the bay
   if (rich) for (const [x, z, R] of ISLETS) for (let i = 0; i < R * R / 26; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * (R - 3), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, v = r(), y = SEA - 0.05; if (v < 0.34) field.add('almond', px, y - 0.6, pz, { yaw: a * 7, size: r.range(0.6, 1.05), tint: r() * 0.5 }); else if (v < 0.4) palm({ x: px, y, z: pz, h: r.range(6, 10) }, pick('coco1', 'coco2')); else if (v < 0.5) field.add('oak', px, y - 1.2, pz, { yaw: a * 5, size: r.range(0.5, 0.8), tint: r() * 0.5 }); else bush('grape', px, y, pz, r.range(1.2, 2.2)); }
+  // flower beds: two rows of blossoms, a colour for every few metres, with spiky plants and ferns between them
+  for (const b of BEDS) { const along = b.x1 - b.x0 > b.z1 - b.z0, L = along ? b.x1 - b.x0 : b.z1 - b.z0, w = along ? b.z1 - b.z0 : b.x1 - b.x0, st = rich ? 0.46 : 0.85, n = Math.floor(L / st), at = (a, o) => (along ? [b.x0 + a, (b.z0 + b.z1) / 2 + o] : [(b.x0 + b.x1) / 2 + o, b.z0 + a]); for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const a = (i + 0.5 + s * 0.2) * st + r.range(-0.06, 0.06), q = at(a, s * w * 0.27 + r.range(-0.05, 0.05)), mid = Math.round((a - 2) / 4) * 4 + 2; if (s > 0 && Math.abs(a - mid) < st * 0.5) { const c = at(a, 0); bush(i % 3 ? 'spiky' : 'fern', c[0], b.y + 0.02, c[1], r.range(0.75, 0.95)); } bush('bloom', q[0], b.y, q[1], (rich ? 1 : 1.45) * r.range(0.46, 0.58), { variant: Math.floor(Math.abs(Math.sin(Math.floor(a / 2.6) * 7.7 + b.x0 * 0.7 + b.z0 * 0.31)) * 97) % 3 }); } }
+  // car parks (carparks.js): trees whose kind is given, and what grows under them
+  for (const p of P.lotTrees || []) { if (PALM[p.want] || !tree(p, p.want, p.size || 1)) palm(p, PALM[p.want] ? p.want : 'sabal'); P.palms.push(p); }
+  for (const i of P.lotBushes || []) { const v = r(), s = r.range(0.55, 0.95); if (!rich && r() < 0.5) continue; bush(v < 0.4 ? 'grape' : 'flower', i.x, i.y, i.z, s); P.bushes.push({ x: i.x, y: i.y, z: i.z, r: 0.5 * s, h: 1.1 * s }); }
   return field.n;
 }

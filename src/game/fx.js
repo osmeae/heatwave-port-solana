@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, rng } from '../core/utils.js';
 import { hwPh } from '../core/vendor-hooks.js';
+import { HWX } from '../core/hooks.js';
 
 // Particles (fire, smoke, sparks, dust, blood), tracers, bullet holes, skid marks and light flashes.
 function softTex(kind) {
@@ -36,11 +37,15 @@ class Particles {
     g.setAttribute('col', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, uScale: { value: 600 }, uLight: { value: 1 } },
-      vertexShader: `attribute float size; attribute vec4 col; varying vec4 vCol; uniform float uScale;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * uScale / max(-mv.z, 0.2); gl_Position = projectionMatrix * mv; vCol = col; }`,
-      fragmentShader: `uniform sampler2D map; uniform float uLight; varying vec4 vCol;
-        void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vCol.rgb * t.rgb * ${additive ? '1.0' : 'uLight'}, vCol.a * t.a); }`,
+      uniforms: { map: { value: tex }, uScale: { value: 600 }, uLight: { value: 1 }, uGround: { value: 0 } },
+      // A puff is a flat card: where it dips into the road it was cut off in a straight line, like a slab. So it fades out towards the ground (uGround: the ground
+      // around the player; vG = height of its middle above it, vS = metres from its middle to its edge as one sees it) and is held a touch nearer to the camera (not more: the smoke of a spin hid the whole car).
+      vertexShader: `attribute float size; attribute vec4 col; varying vec4 vCol; varying float vG; varying float vS; uniform float uScale; uniform float uGround;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * uScale / max(-mv.z, 0.2); gl_Position = projectionMatrix * mv; vCol = col;
+          vG = position.y - uGround; vS = vG < -0.4 ? 0.0 : size * viewMatrix[1].y; if (vG < -0.4) vG = 9.0; vG = max(vG, 0.12);
+          vec4 near = projectionMatrix * vec4(mv.xy, mv.z + min(size * 0.07, -mv.z * 0.1), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; }`,
+      fragmentShader: `uniform sampler2D map; uniform float uLight; varying vec4 vCol; varying float vG; varying float vS;
+        void main(){ vec4 t = texture2D(map, gl_PointCoord); float up = vG + (0.5 - gl_PointCoord.y) * vS; gl_FragColor = vec4(vCol.rgb * t.rgb * ${additive ? '1.0' : 'uLight'}, vCol.a * t.a * smoothstep(-0.02, clamp(vS * 0.4, 0.03, 0.6), up)); }`,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; this.points.renderOrder = additive ? 10 : 9;
@@ -252,6 +257,11 @@ export class FX {
     let sc = (g.engine.renderH * g.engine.camera.projectionMatrix.elements[5]) / 2;
     this.add.mat.uniforms.uScale.value = sc;
     this.smoke.mat.uniforms.uScale.value = sc;
+    if ((this.gT = (this.gT || 0) - dt) <= 0) { // the ground around the player: road, roof, deck of a bridge, or the sea
+      this.gT = 0.15; const p = g.player && g.player.renderPos, W = HWX.water; let y = 0;
+      if (p) { y = g.physics.groundY(p.x, p.z, p.y + 0.7); if (W && W.isWater && W.isWater(p.x, p.z)) y = Math.max(y, W.seaY); if (p.y - y > 6) y = 0; }
+      this.add.mat.uniforms.uGround.value = this.smoke.mat.uniforms.uGround.value = Number.isFinite(y) ? y : 0;
+    }
     for (let i = 0; i < 64; i++) {
       if (this.trLife[i] > 0) {
         this.trLife[i] -= dt;

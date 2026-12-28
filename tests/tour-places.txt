@@ -1,0 +1,79 @@
+# name       x     h    z        tx    th  tz      [hour] [rain]     h, th = metres above the ground there; "=12" = absolute height
+# ---- Solana Drive, promenade, beach
+start        402.5 1.7  30       380   5   8
+drive_n      403.5 1.7  -100     386   4   -170
+drive_s      403.5 1.7  330      386   4   240
+drive_farN   403   1.7  -700     386   4   -600
+drive_endS   399   1.7  700      394   2   800
+drive_endN   399   1.7  -740     394   2   -835
+shops_walk   387.4 1.7  -20      384   2.4 -60
+prom         420   1.7  44       417   3.4 -40
+prom_S       420   1.7  600      420   3   700
+beach        500   1.7  70       585   0.6 18
+beach2town   560   1.7  60       430   6   -40
+surf         577   1.4  150      584   0   60
+beach_endS   520   1.7  760      530   0   860
+beach_endN   520   1.7  -760     530   0   -860
+# ---- hotels and back streets
+coral        292   1.7  90       285   6   0
+coral_N      292   1.7  -500     285   8   -600
+coral_S      292   1.7  560      285   6   660
+deco_back    343   1.7  120      343   3   60
+side_st      352   1.7  47.6     300   4   38
+crossing     388   1.7  48       402   1.2 30
+sabal        167.6 1.7  -240     160   8   -340
+tower_foot   283   1.7  -462     262   10  -480
+# ---- middle of town
+midtown      152   1.7  -30      146   3   -90
+poinciana    30    1.7  90       20    3.5 40
+poinciana_N  30    1.7  -450     20    8   -540
+mid_shops    100   1.7  -192     70    3   -186
+gas_mid      40    1.7  26       92    1.5 -20
+park_gate    38    1.7  172      96    2   232
+park_mid     92    1.7  245      92    1   340
+park_S       140   1.7  395      92    1.5 330
+hq           -92   1.7  168      -92   4   185
+hq_yard      -77   1.7  268      -80   2   220
+gas_havana   -20   1.7  296      -62   1.5 340
+# ---- Little Havana
+havana       -215  1.7  47.6     -290  3   40
+havana_ave   -427  1.7  110      -440  4   30
+havana_lot   -160  1.7  60       -240  1.5 110
+havana_back  -665  1.7  -140     -700  2.5 -141
+havana_W     -600  1.7  208      -640  3   200
+# ---- downtown
+downtown     -133  1.7  -232     -141  24  -330
+harbor_blvd  -290  1.7  -309     -420  10  -322
+plaza_A      -222  1.7  -214     -262  2   -246
+plaza_B      -97   1.7  -345     -97   3   -420
+downtown_N   -582  1.7  -560     -592  14  -680
+downtown_W   -732  1.7  -430     -741  6   -540
+# ---- houses in the south
+houses       -60   1.7  471.5    -140  3   463
+houses_yard  -186  1.7  459      -230  1.5 455
+houses_W     -600  1.7  527.6    -680  3   520
+palm_blvd    -560  1.7  653      -640  3   641
+bridge_bay   -735  1.7  650      -830  4   648
+shore_S      -160  1.7  834      -110  0.5 890
+shore_N      -200  1.7  -832     -240  0   -900
+houses_park  -378  1.7  532      -378  1.5 570
+# ---- docks and canal
+dockside     -748.5 1.7 -300     -762  4   -380
+quay         -796  1.7  -360     -802  2   -440
+old_quay     -812  =2.4 -448     -812  =0.5 -470
+canal_bridge -796  1.7  148      -872  3   162
+canal_water  -836  =0.6 200      -836  =2.5 150
+sheds        -770  1.7  30       -790  4   -20
+# ---- close-ups of docks, car parks, beach, gardens
+dock_N       -770  1.7  -500     -778  2   -560
+dock_mid     -757  1.7  -150     -790  3   -190
+dock_S       -770  1.7  330      -780  3   400
+dock_edge    -796  1.7  470      -790  3   560
+beach_mid    470   1.7  -330     540   0.5 -300
+beach_far    545   1.7  420      560   0.5 330
+beach_dune   452   1.7  250      520   0.5 215
+lot_havana   -225  1.7  60       -260  1   100
+lot_gasH     -90   1.7  345      -40   1   300
+lot_gasM     60    1.7  25       120   1   -30
+yard_a       -640  1.7  462      -600  1.2 455
+yard_b       -480  1.7  700      -440  1.2 695

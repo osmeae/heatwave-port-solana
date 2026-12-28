@@ -15,6 +15,7 @@ export function geometryOf(K) { // Skin -> BufferGeometry, group 0 solid, group 
 // the work space of a finished mesh (1.5 MB each) goes back at once; of the far model only the part in use is kept
 const done = (K) => { for (const k of ['P', 'N', 'C', 'M', 'T']) drop(K[k]); }, trim = (K) => { for (const [k, s] of [['P', 3], ['N', 3], ['C', 4], ['M', 4], ['T', 2]]) { const a = K[k]; K[k] = a.slice(0, K.n * s); drop(a); } K.cap = K.n; return K; }, once = (K) => { const g = geometryOf(K); done(K); return g; };
 const kits = new Map(), rims = new Map(); let steer = null;
+export const hasKit = (type) => kits.has(type); // built already? (building one takes a phone longer than a picture)
 export function carKit(type) {
   let k = kits.get(type); if (k) return k; if (TYPES[type].tank) { kits.set(type, (k = tankKit(TYPES[type], geometryOf, hwPlain()))); return k; } const T = TYPES[type], D = DESIGNS[type], tiles = carAtlas().tiles(type), lean = hwPlain(), A = lean ? null : buildCar(T, D, 0, tiles), B = buildCar(T, D, 1, tiles), C = buildCar(T, D, 2, tiles), I = A || B, mid = geometryOf(B.skin);
   k = { type, T, D, lods: [A ? geometryOf(A.skin) : mid, mid, geometryOf(C.skin)], seat: I.seat, floorY: I.floor, wheelPos: I.wheel, lampF: I.lampF, lampR: I.lampR, rim: D.wheels || 'five', rimColor: new THREE.Color(D.rim || '#b4b7bb'), tyre: D.tyre || 0.225, inset: 0.03 + (D.tuck ?? 0.025) + (D.tyre || 0.225) / 2, far: trim(C.skin) }; if (A) done(A.skin); done(B.skin); kits.set(type, k); return k;

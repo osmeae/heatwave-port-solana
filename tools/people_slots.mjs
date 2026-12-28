@@ -3,7 +3,7 @@
 // clothes of their own.   node tools/people_slots.mjs [--sheet OUT.png]  -> src/entities/looks-data.js
 // Needs the colour pictures as 256x256 RGBA in $PEOPLE_TEX (written by tests/people_tex.py).
 import fs from 'node:fs'; import { template, person, lib, Sheet, THREE, ROOT } from '../tests/people-lib.mjs';
-const CH = ROOT + '/public/assets/chars/', names = fs.readdirSync(CH).filter((f) => /gltf\.json$/.test(f)).map((f) => f.replace('.gltf.json', '')); void lib; void THREE;
+const CH = ROOT + '/public/assets/chars/', names = fs.readdirSync(CH).filter((f) => /gltf\.json$/.test(f) && !/\.small\./.test(f)).map((f) => f.replace('.gltf.json', '')); void lib; void THREE;
 const lin = (x) => Math.pow(x / 255, 2.2), out = {};
 for (const n of names) {
   const T = await template(n), o = { s: {}, c: {}, skin: null }; let head = null, body = null; T.scene.traverse((m) => { if (m.isSkinnedMesh) { if (m.material.name === 'head') head = m; if (m.material.name === 'body') body = m; } });
@@ -15,7 +15,9 @@ for (const n of names) {
   for (let t = 0; t < ix.length; t += 3) { const a = find(ix[t]), b = find(ix[t + 1]), c = find(ix[t + 2]); par[b] = a; par[find(c)] = a; }
   const isl = new Map(), sk = o.skin, sl = sk[0] + sk[1] + sk[2], like = (c) => { const r = lin(c[0]), G = lin(c[1]), b = lin(c[2]), l = r + G + b; if (l < 0.02) return false; const d = Math.abs(r / l - sk[0] / sl) + Math.abs(G / l - sk[1] / sl) + Math.abs(b / l - sk[2] / sl); return d < 0.13 && l > sl * 0.35 && l < sl * 2.6; };
   for (let i = 0; i < N; i++) { const r = find(i); let e = isl.get(r); if (!e) isl.set(r, (e = { v: [], n: { torso: 0, arm: 0, hand: 0, leg: 0, foot: 0, head: 0 }, skin: 0, y: 0 })); e.v.push(i); const b = bone(body, i); e.n[/Finger|Hand/.test(b) ? 'hand' : /Foot|Toe/.test(b) ? 'foot' : /Thigh|Calf/.test(b) ? 'leg' : /Arm|Clav/.test(b) ? 'arm' : /Head|Neck|Eye|Jaw/.test(b) ? 'head' : /Pelvis|Spine/.test(b) ? 'torso' : 'head']++; if (like(texel(body, g.attributes.uv.getX(i), g.attributes.uv.getY(i)))) e.skin++; }
-  const slot = new Uint8Array(N); let info = []; for (const e of isl.values()) { const n2 = e.v.length, f = (k) => e.n[k] / n2; let s; if (f('hand') > 0.6) s = 0; else if (f('foot') > 0.45) s = 3; else if (f('leg') > 0.5) s = 2; else if (f('head') > 0.6) s = 1; else s = 1; if (e.skin / n2 > 0.8) s = 0; for (const i of e.v) slot[i] = s; info.push([n2, s, (e.skin / n2).toFixed(1)]); }
+  // a bare arm is often paler than the face: red over green over blue, and as bright as skin
+  const bare = (e) => e.v.filter((i) => { const [r, G, b] = texel(body, g.attributes.uv.getX(i), g.attributes.uv.getY(i)).map(lin); return r > G * 1.35 && G > b * 1.15 && r + G + b > sl * 0.4; }).length / e.v.length;
+  const slot = new Uint8Array(N); let info = []; for (const e of isl.values()) { const n2 = e.v.length, f = (k) => e.n[k] / n2; let s; if (f('hand') > 0.6) s = 0; else if (f('foot') > 0.45) s = 3; else if (f('leg') > 0.5) s = 2; else if (f('head') > 0.6) s = 1; else s = 1; if (e.skin / n2 > 0.8 || (s === 1 && f('torso') + f('leg') + f('foot') < 0.1 && bare(e) > 0.8)) s = 0; for (const i of e.v) slot[i] = s; info.push([n2, s, (e.skin / n2).toFixed(1)]); }
   // boots stay boots; a piece that holds shirt and trousers in one is cut at the belt: by height first, near the belt by colour
   const c0 = await person(n); c0.poseClip(lib.clip(T.rig.male ? 'm_idle_breathe_01' : 'f_idle_breathe_01'), 0); const bm = c0.meshes.find((m) => m.material.name === 'body'), V = new THREE.Vector3(), ys = new Float32Array(N); bm.skeleton.update(); for (let i = 0; i < N; i++) { V.fromBufferAttribute(g.attributes.position, i); bm.applyBoneTransform(i, V); ys[i] = V.applyMatrix4(bm.matrixWorld).y; }
   for (const e of isl.values()) {

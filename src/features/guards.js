@@ -111,6 +111,9 @@ HWX.tick.push(g => {
     if (w) {
       w.visible = false;
     }
+    if (HWX.arsenal) {
+      HWX.arsenal.hideAll(); // no gun that floats in the air
+    }
   } else {
     if (P.hwHide) {
       P.hwHide.visible = true;

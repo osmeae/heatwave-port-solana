@@ -40,8 +40,9 @@ export function wear(meshes, look) {
 // ---------------- shader ----------------
 const LIGHT = `
 // skin and cloth are softer than the standard surface: light creeps a little round the edge of the shadow, reddish under skin
-varying float vEye; flat varying vec4 vTint; flat varying vec4 vSkin; uniform vec4 pSkin; uniform vec4 pRef; float pSk = 0.0;
+varying float vEye; flat varying vec4 vTint; flat varying vec4 vSkin; uniform vec4 pSkin; uniform vec4 pRef; float pSk = 0.0, pHr = 0.0;
 void RE_Direct_People( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  if ( pHr > 0.5 ) { reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 2.1 ) * directLight.color * material.diffuseColor * RECIPROCAL_PI * 1.25; return; } // the same light as on the strips of hair around it
   RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   float d = dot( geometryNormal, directLight.direction ), w = mix( 0.18, 0.42, pSk ), s = max( 0.0, ( d + w ) / ( ( 1.0 + w ) * ( 1.0 + w ) ) ) - max( 0.0, d ) * 0.92;
   reflectedLight.directDiffuse += max( s, 0.0 ) * directLight.color * mix( vec3( 0.55 ), vec3( 1.0, 0.36, 0.22 ), pSk ) * material.diffuseColor * RECIPROCAL_PI;
@@ -63,14 +64,17 @@ function bodyHook(sh, U) {
   f = put(f, '#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LIGHT);
   f = put(f, '#include <map_fragment>', `#include <map_fragment>
 { vec3 c = diffuseColor.rgb; float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), t = c.r + c.g + c.b + 0.001; vec3 q = abs( c / t - pSkin.rgb );
-  pSk = max( vSkin.a, ( 1.0 - smoothstep( 0.1, 0.17, q.r + q.g + q.b ) ) * smoothstep( 0.14, 0.34, l / pSkin.a ) ) * ( 1.0 - vEye );
-  if ( vTint.a != 0.0 ) { float pl = step( vTint.a, 0.0 ), r = l / abs( vTint.a ), hi = max( c.r, max( c.g, c.b ) ), sat = ( hi - min( c.r, min( c.g, c.b ) ) ) / ( hi + 0.004 ); c = mix( vTint.rgb * pow( clamp( r, 0.0, mix( 2.5, 1.2, pl ) ), 0.85 ), c, max( pSk, ( 1.0 - pl ) * smoothstep( 2.6, 5.0, r ) * ( 1.0 - 0.6 * sat ) ) ); }
-  c = mix( c * 0.96 + 0.021, c * vSkin.rgb, pSk ); // the blackest cloth still sends back three or four percent of the light
+  // most of the hair, and beards, are painted on the head itself. Taken for skin they shone like a rubber cap: they get the light of hair, and strands that show
+  { float m = dot( texture2D( map, vMapUv, 3.0 ).rgb, vec3( 0.2126, 0.7152, 0.0722 ) ); pHr = vSkin.a * ( 1.0 - vEye ) * ( 1.0 - smoothstep( 0.2, 0.34, m / pSkin.a ) ); c *= mix( 1.0, clamp( ( l + 0.002 ) / ( m + 0.002 ), 0.25, 2.6 ), 0.8 * pHr ); }
+  pSk = max( vSkin.a * ( 1.0 - pHr ), ( 1.0 - smoothstep( 0.1, 0.17, q.r + q.g + q.b ) ) * smoothstep( 0.14, 0.34, l / pSkin.a ) ) * ( 1.0 - vEye );
+  // (the 0.004: pictures of black cloth hold little but noise, and dyed red it came out in stains)
+  if ( vTint.a != 0.0 ) { float pl = step( vTint.a, 0.0 ), r = ( l + 0.004 ) / ( abs( vTint.a ) + 0.004 ), hi = max( c.r, max( c.g, c.b ) ), sat = ( hi - min( c.r, min( c.g, c.b ) ) ) / ( hi + 0.004 ); c = mix( vTint.rgb * pow( clamp( r, 0.0, mix( 2.5, 1.2, pl ) ), 0.85 ), c, max( pSk, ( 1.0 - pl ) * smoothstep( 2.6, 5.0, r ) * ( 1.0 - 0.6 * sat ) ) ); }
+  c = mix( mix( c * 0.96 + 0.021, c + 0.005, pHr ), c * vSkin.rgb, pSk ); // the blackest cloth still sends back three or four percent of the light
   diffuseColor.rgb = vEye > 0.5 ? c * 0.8 : c; }`);
   f = put(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = vEye > 0.5 ? 0.09 : mix( 0.88, 0.5 + 0.12 * smoothstep( 0.35, 0.05, diffuseColor.g ), pSk );');
   f = put(f, '#include <lights_physical_fragment>', `if ( vEye > 0.5 ) normal = nonPerturbedNormal;
 #include <lights_physical_fragment>
-{ float k = vEye > 0.5 ? 0.9 : mix( 0.55, 0.78, pSk ); material.specularColor *= k; material.specularColorBlended *= k; }`);
+{ float k = vEye > 0.5 ? 0.9 : mix( mix( 0.55, 0.16, pHr ), 0.78, pSk ); material.specularColor *= k; material.specularColorBlended *= k; }`);
   sh.fragmentShader = put(f, '#include <lights_fragment_end>', `#if defined( RE_IndirectDiffuse ) && defined( USE_ENVMAP )
 iblIrradiance *= mix( vec3( 1.2 ), vec3( 1.3, 1.2, 1.15 ), pSk ); { float e = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ); iblIrradiance *= 1.0 + ( 1.0 - pSk ) * 0.5 * e * e * e; } // people stand out a little from the shade; cloth has a soft edge
 #endif
@@ -78,13 +82,13 @@ iblIrradiance *= mix( vec3( 1.2 ), vec3( 1.3, 1.2, 1.15 ), pSk ); { float e = 1.
 }
 function hairHook(sh) {
   sh.vertexShader = softShadow(sh.vertexShader); let f = sh.fragmentShader;
-  f = put(f, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = diffuseColor.rgb * 0.95 + 0.011;');
+  f = put(f, '#include <map_fragment>', '#include <map_fragment>\n{ const vec3 L = vec3( 0.2126, 0.7152, 0.0722 ); float k = ( dot( diffuseColor.rgb, L ) + 0.002 ) / ( dot( texture2D( map, vMapUv, 3.0 ).rgb, L ) + 0.002 ); diffuseColor.rgb = diffuseColor.rgb * mix( 1.0, clamp( k, 0.3, 2.4 ), 0.7 ) + 0.005; }');
   f = put(f, '#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;'); // the strands are lit like one round head of hair
   f = put(f, '#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
 void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   float d = dot( geometryNormal, directLight.direction ), w = saturate( ( d + 0.45 ) / 2.1 ); reflectedLight.directDiffuse += w * directLight.color * material.diffuseColor * RECIPROCAL_PI * 1.25;
   vec3 h = normalize( directLight.direction + geometryViewDir ), up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); float t = dot( h, normalize( up + geometryNormal * 0.25 ) ), s = sqrt( max( 0.0, 1.0 - t * t ) ); // a soft band of light across the strands
-  reflectedLight.directSpecular += directLight.color * saturate( d * 1.6 + 0.2 ) * pow( s, 28.0 ) * ( 0.01 + 0.16 * material.diffuseColor );
+  reflectedLight.directSpecular += directLight.color * saturate( d * 1.6 + 0.2 ) * pow( s, 28.0 ) * ( 0.003 + 0.2 * material.diffuseColor );
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Hair

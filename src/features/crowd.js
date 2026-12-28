@@ -7,6 +7,7 @@ import { BEACH, Ped, Peds } from '../game/peds.js';
 import { damp, angDamp, clamp } from '../core/utils.js';
 import { crowdSets } from '../core/crowdmesh.js';
 import { LOOKS } from '../entities/looks-data.js';
+import { makeLook, lookColors } from '../entities/peoplelook.js';
 
 /*HWX:life*/
 (() => {
@@ -658,6 +659,16 @@ import { LOOKS } from '../entities/looks-data.js';
     C.initMs = performance.now() - t0;
   }
   /* ---------- far agents ---------- */
+  // the average colours of what a.tn wears (a.lk): the same clothes that he has on when he is drawn as a full person
+  const tcol = new Float32Array(18);
+  function paint(a) {
+    const t = lookColors(a.tn, a.lk, C.tc.get(a.tn), tcol);
+    for (let r = 0; r < 18; r++) {
+      if (t[r] >= 0) {
+        a.col[r] = t[r];
+      }
+    }
+  }
   function look(a, beach) {
     const sk = pick(P_SKIN),
       c = a.col || (a.col = new Float32Array(18)),
@@ -675,7 +686,7 @@ import { LOOKS } from '../entities/looks-data.js';
     put(4, swim ? pick(P_SWIM) : pick(P_BOT));
     put(5, swim ? sk : pick(P_SHOE));
     a.sc = 0.93 + rnd() * 0.13;
-    a.tn = null;
+    a.tn = a.lk = null;
     try {
       const K = HWX.g && HWX.g.peds;
       if (K && C.tc.size && C.vr.length) {
@@ -686,14 +697,10 @@ import { LOOKS } from '../entities/looks-data.js';
         }
         const ok = L0.filter(n => C.tc.get(n));
         if (ok.length) {
-          const nm = ok[Math.floor(rnd() * ok.length)],
-            t = C.tc.get(nm);
-          for (let r = 0; r < 18; r++) {
-            if (t[r] >= 0) {
-              c[r] = t[r];
-            }
-          }
+          const nm = ok[Math.floor(rnd() * ok.length)];
           a.tn = nm;
+          a.lk = makeLook(nm, rnd);
+          paint(a);
           a.sc = 0.97 + rnd() * 0.05;
           const j = C.vr.findIndex(v => v.B.name === nm);
           if (j >= 0) {
@@ -702,6 +709,13 @@ import { LOOKS } from '../entities/looks-data.js';
         }
       }
     } catch (x) {}
+  }
+  // a friend is somebody else and not a twin
+  function other(f, a, beach) {
+    for (let i = 0; i < 4 && f.tn && f.tn === a.tn; i++) {
+      f.vi = Math.floor(rnd() * C.vr.length);
+      look(f, beach);
+    }
   }
   function setAgent(a, sp, vi) {
     a.on = 1;
@@ -803,6 +817,7 @@ import { LOOKS } from '../entities/looks-data.js';
             break;
           }
           setAgent(f, sp);
+          other(f, a, sp.beach);
           f.lead = a;
           f.lg = a.gen;
           f.side = (j ? -1 : 1) * (0.62 + rnd() * 0.12) * (a.k === 1 && sp.lx > MAP.beachX0 - 6 && !sp.beach ? -1 : 1);
@@ -831,6 +846,7 @@ import { LOOKS } from '../entities/looks-data.js';
             break;
           }
           setAgent(f, sp);
+          other(f, a, sp.beach);
           const an = c0 + ((j + 1) * 6.28) / (n + 1);
           f.x = a.x + Math.sin(c0) * 0.55 + Math.sin(an) * 0.55;
           f.z = a.z + Math.cos(c0) * 0.55 + Math.cos(an) * 0.55;
@@ -1253,10 +1269,13 @@ import { LOOKS } from '../entities/looks-data.js';
                 ? 0
                 : Math.PI
               : Math.atan2((sp.sd > 0 ? sp.bx : sp.ax) - sp.x, (sp.sd > 0 ? sp.bz : sp.az) - sp.z);
+      if (opt.look) {
+        e.c.dress(opt.look);
+      }
       if (opt.init) {
         opt.init(e);
       }
-    });
+    }, sp);
   }
   function spawnGroup(K, sp, init) {
     const h = K.g.sky ? K.g.sky.hour : 12,
@@ -1399,6 +1418,7 @@ import { LOOKS } from '../entities/looks-data.js';
         },
         {
           names: a.tn ? [a.tn] : names,
+          look: a.lk,
           h: a.h,
           want: a.vw,
         },
@@ -1423,6 +1443,7 @@ import { LOOKS } from '../entities/looks-data.js';
                 },
                 {
                   names: f.tn ? [f.tn] : C.vr[f.vi].f ? K.civF : K.civM,
+                  look: f.lk,
                   h: L.heading,
                   want: L.want,
                   init: e => {
@@ -1487,15 +1508,11 @@ import { LOOKS } from '../entities/looks-data.js';
     a.mode = a.m0 = 0;
     a.dd = d;
     {
-      const nm = e.c && e.c.T && e.c.T.name,
-        t = nm && C.tc.get(nm);
-      if (t) {
-        for (let r = 0; r < 18; r++) {
-          if (t[r] >= 0) {
-            a.col[r] = t[r];
-          }
-        }
+      const nm = e.c && e.c.T && e.c.T.name;
+      if (nm && C.tc.get(nm)) {
         a.tn = nm;
+        a.lk = e.c.outfit;
+        paint(a);
         a.sc = 1;
         const j = C.vr.findIndex(v => v.B.name === nm);
         if (j >= 0) {
@@ -1774,6 +1791,7 @@ import { LOOKS } from '../entities/looks-data.js';
         bag.matrix.decompose(bag.position, bag.quaternion, bag.scale);
         bag.scale.set(1, 1, 1);
         H.add(bag);
+        c.holdR = 'fist'; // the hand is closed around the handles
       } catch (x) {
         C.st.err++;
       }
@@ -1810,15 +1828,20 @@ import { LOOKS } from '../entities/looks-data.js';
     }
     return oBrain.call(this, e, t);
   };
-  kp.spawnPed = function (e, t) {
-    return oSpawn.call(this, e, n => {
-      t(n);
-      try {
-        dress(this, n);
-      } catch (x) {
-        C.st.err++;
-      }
-    });
+  kp.spawnPed = function (e, t, at) {
+    return oSpawn.call(
+      this,
+      e,
+      n => {
+        t(n);
+        try {
+          dress(this, n);
+        } catch (x) {
+          C.st.err++;
+        }
+      },
+      at,
+    );
   };
   kp.panic = function (e, t, n = 40) {
     oPanic.call(this, e, t, n);

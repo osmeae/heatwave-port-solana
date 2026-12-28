@@ -592,7 +592,7 @@ export class Game {
   onEnterVehicle(v) {
     this.hud.vehicleName(VEHICLE_NAMES[v.type] || 'Car');
     this.audio.enterCar(v);
-    this.cam.carInit = false; this.cam.lastLook = 10;
+    if (this.cam.camCar !== v) this.cam.carInit = false; this.cam.lastLook = 10; // (else it is on its way round this car already: since the door opened)
     this.missions.onEnterVehicle(v);
   }
   onExitVehicle(v) { this.audio.exitCar(v); this.missions.onExitVehicle(v); }

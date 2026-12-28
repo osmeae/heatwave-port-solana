@@ -35,7 +35,7 @@ function free(T, car, off, a, b) {
 function pullOver(T, car, h) {
   const U = car.pull, P = car.path, R = P && P.kind === 'lane' ? ROADTYPES[P.rd.type] : null; U.t += h;
   if (U.go === undefined) { // look for room while rolling on slowly
-    car.yt = 0.5; car.ycap = 6; if (!R) return true; const rest = P.stopS - car.s, inner = R.lanes > 1 && !P.k, kerb = R.lanes > 1 ? -0.78 : -0.9; car.yo = inner ? 0.62 : kerb; if (rest < 14 && rest > -4 && U.t < 12) return true; // too close to the junction: after it
+    car.yt = 0.5; car.ycap = 6; if (!R) return true; const rest = P.stopS - car.s, inner = R.lanes > 1 && !P.k, kerb = R.lanes > 1 ? -0.78 : -0.9; car.yo = inner ? 0.62 : kerb; if (rest < 5 || ((rest < 14 || car.s < 7 + car.v.T.L / 2) && U.t < 12)) return true; // too close to a junction: after it (they used to stop on the crossing)
     const w = R.lanes > 1 ? (inner ? -(R.lw + 0.78) : kerb) : R.parking ? -(R.lw + R.parking) / 2 : kerb; if (w === kerb || free(T, car, w, -8, 10)) U.go = w; else if (U.t > 6) U.go = car.yo; else return true;
   }
   if (!U.there) { car.yt = 0.5; car.ycap = 4.2; car.yo = U.go; if (R && (Math.abs((car.oc || 0) - U.go) < 0.18 || U.t > 14)) { U.there = 1; U.s = 0; } return true; }

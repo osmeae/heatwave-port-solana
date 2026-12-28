@@ -96,5 +96,7 @@ export class Ways {
     pts.push(z ? { x: r.pos - s * k, z: D.a, end: 1, lane: 1 } : { x: D.a, z: r.pos + s * k, end: 1, lane: 1 });
     return pts;
   }
-  fromHere(r, o, f) { if (f && r.length > 1 && (r[0].x - o.x) * f.x + (r[0].z - o.z) * f.z < 0) r.shift(); return r; } // the first junction is already behind us
+  fromHere(r, o, f) { // the first junction is already behind us, and we are on the road to the next one. Without the second half police cars that stood beside a junction drove at the corner house, again and again
+    if (f && r.length > 1 && (r[0].x - o.x) * f.x + (r[0].z - o.z) * f.z < 0) { const a = r[0], b = r[1]; if (Math.abs((o.x - a.x) * (b.z - a.z) - (o.z - a.z) * (b.x - a.x)) / (flat(a, b) || 1) < 9) r.shift(); } return r;
+  }
 }

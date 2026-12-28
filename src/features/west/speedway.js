@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TRACK, PADDOCK, trackPath, trackAt } from '../../world/isle.js';
 import { Y, PY, WH, YE, RD, BK, dice, TAU } from './kit.js';
 import { slab, mast } from './land.js';
+import { fans } from './spectators.js';
 
 const ADS = ['ad0', 'ad1', 'ad2', 'ad3', 'ad4', 'ad5', 'ad6', 'ad7'];
 
@@ -54,10 +55,12 @@ export function* speedway(k, W) {
     const top = 1.1 + rows * 0.62, zb = zf - rows * 1.6; k.box('white', (X0 + X1) / 2, top / 2, zb - 0.2, X1 - X0, top + 1.4, 0.4); k.tris([X0, 0.5, zf, X1, 0.5, zf, X0, top, zb, X1, top, zb], [0, 1, 2, 1, 3, 2], 'ground'); k.body(X0, 0, zb - 0.4, X1, top + 1, zb); for (const x of [X0, X1]) { k.quad('white', [x, 0, zf], [x, 0, zb], [x, top, zb], [x, 0.5, zf], [x === X0 ? -1 : 1, 0, 0]); k.body(x - 0.04, 0, zb, x + 0.04, 4, zf - 6); }
     for (let x = X0 + 4; x < X1; x += 19) { k.pipe('white', [[x, 0, zb - 0.6], [x, 14, zb - 0.9], [x, 16.6, zf - 5]], 0.24, 8); k.pipe('white', [[x, 9.5, zb - 0.8], [x, 15.6, zf - 15]], 0.14, 6); } for (const [z0, z1, y0, y1] of [[zb - 3, zf - 12, 14.2, 16], [zf - 12, zf + 1, 16, 17.6]]) { k.quad('white', [X0 - 1, y0, z0], [X1 + 1, y0, z0], [X1 + 1, y1, z1], [X0 - 1, y1, z1], [0, 1, 0]); k.quad('white', [X0 - 1, y0 - 0.25, z0], [X1 + 1, y0 - 0.25, z0], [X1 + 1, y1 - 0.25, z1], [X0 - 1, y1 - 0.25, z1], [0, -1, 0]); } k.quad('white', [X0 - 1, 17.35, zf + 1], [X1 + 1, 17.35, zf + 1], [X1 + 1, 17.6, zf + 1], [X0 - 1, 17.6, zf + 1], [0, 0, 1]); k.box('neon', (X0 + X1) / 2, 17.3, zf + 1.05, X1 - X0 + 1.6, 0.08, 0.06, [1.6, 0.25, 0.1]); k.sign(C.speed2, (X0 + X1) / 2, 19, zf - 3, 46, 3.2, 0, 'board'); k.box('darkmetal', (X0 + X1) / 2, 17.4, zf - 3.2, 46, 0.2, 0.4);
     for (let x = X0 + 8; x < X1; x += 18) { k.box('light', x, 16.9, zf - 4, 2.4, 0.08, 0.7, [1, 0.96, 0.88], true); W.light(x, 16.4, zf - 6, [420, 400, 360], 40, 'lamp'); }
-    // spectators: head and body, seated, drawn only from near
-    k.small(); const TOP = [[0.85, 0.84, 0.8], [0.7, 0.12, 0.1], [0.12, 0.25, 0.55], [0.9, 0.65, 0.12], [0.1, 0.1, 0.12], [0.2, 0.45, 0.35], [0.85, 0.45, 0.55], [0.5, 0.65, 0.8]], SK = [[0.72, 0.5, 0.38], [0.5, 0.32, 0.22], [0.3, 0.19, 0.13], [0.8, 0.6, 0.47]], HR = [[0.06, 0.05, 0.04], [0.2, 0.12, 0.07], [0.5, 0.38, 0.2], [0.75, 0.14, 0.1]], share = k.rich ? 0.56 : 0.3;
-    for (let r = 0; r < rows; r++) for (let b = 0; b < 5; b++) for (let u = 0; u < 42; u++) { if (f() > share * (r < 2 ? 0.5 : 1) * (0.7 + 0.5 * Math.sin(b * 2.1 + r * 0.4 + u * 0.13))) continue; const x = X0 + b * 32 + 1.8 + u * 0.69 + f() * 0.12, y = 1.1 + r * 0.62 + 0.4, z = zf - 1.6 * r - 1.12 + f() * 0.1, c = TOP[Math.floor(f() * 8)], s = SK[Math.floor(f() * 4)], up = f() < 0.06 ? 0.42 : 0; k.obox('vcolor', x, y + 0.3 + up, z, 0.42, 0.6, 0.26, f() * 0.4 - 0.2, c); k.box('vcolor', x, y + 0.72 + up, z + 0.02, 0.17, 0.22, 0.19, s); k.box('vcolor', x, y + 0.81 + up, z - 0.02, 0.19, 0.1, 0.21, HR[Math.floor(f() * 4)]); if (!up) k.box('vcolor', x, y + 0.06, z + 0.3, 0.38, 0.16, 0.42, [0.12, 0.14, 0.2]); }
-    k.small(false);
+    // the way up between the blocks: a step on every row; nobody walks through the people on the benches
+    for (let b = 0; b <= 5; b++) { const x0 = Math.max(X0, X0 + b * 32 - 1.4), x1 = Math.min(X1, X0 + b * 32 + 1.4), x = (x0 + x1) / 2; for (let r = 0; r + 1 < rows; r++) k.box('concrete', x, 1.255 + r * 0.62, zf - 1.6 * r - 1.2, x1 - x0, 0.31, 0.8); k.block('concrete', x, 0.17, zf + 0.62, x1 - x0, 0.26, 0.5, null, 'curb'); k.block('concrete', x, 0.3, zf + 0.2, x1 - x0, 0.5, 0.4, null, 'curb'); }
+    for (let r = 0; r < rows; r++) for (let b = 0; b < 5; b++) k.body(X0 + b * 32 + 1.5, 1.1 + r * 0.62, zf - 1.6 * r - 1.36, X0 + b * 32 + 30.5, 2.3 + r * 0.62, zf - 1.6 * r - 0.84, 'prop');
+    // spectators in small groups; a few stand up, wave or clap (spectators.js)
+    const seats = [], share = k.rich ? 0.54 : 0.28; for (let r = 0; r < rows; r++) for (let b = 0; b < 5; b++) for (let u = 0; u < 41; u++) { if (f() > share * (r < 2 ? 0.55 : 1) * (0.66 + 0.6 * Math.sin(b * 2.1 + r * 1.7 + Math.floor(u / 3.4) * 1.9))) continue; const up = f() < 0.07; seats.push([X0 + b * 32 + 2 + u * 0.69 + (f() - 0.5) * 0.14, 1.1 + r * 0.62, zf - 1.6 * r - (up ? 0.6 : 1.1), (f() - 0.5) * 0.4, up]); }
+    fans(g, seats, f);
   }
   yield;
   // ---------- gantry over the start line, with the start lamps ----------

@@ -9,7 +9,7 @@ import { HWX } from '../core/hooks.js';
 import { clamp, angDamp, damp, angWrap } from '../core/utils.js';
 import { POSTS, WALKS, HQ, inFort } from '../world/fort.js';
 import { shoot } from '../features/tank.js';
-import { solveTwoBone } from '../entities/characters.js';
+import { holdLong } from '../entities/longgun.js';
 
 const V = () => new THREE.Vector3(), _a = V(), _b = V(), _c = V(), _d = V(), rnd = Math.random, flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const NAMES = ['Police_Male_02', 'Police_Male_02', 'Police_Female_01'], SAY = ['Halt! Military area!', 'Stop! You are not allowed in here!', 'Turn around, now!', 'Last warning!'], CENTRE = { x: -1285, z: -415 }, WARN = 9;
@@ -21,14 +21,14 @@ export const uniform = (c) => c.dress({ plain: 1, id: 7100 + ((rnd() * 900) | 0)
 A.uniform = uniform;
 
 // both hands on the rifle: across the chest while walking, at the shoulder when aiming. Runs right after the body has been posed
-const UP = new THREE.Vector3(0, 1, 0), _s = V(), _y = V(), _z = V(), _o = V(), _t = V(), _e = V(), _m4 = new THREE.Matrix4();
+const UP = new THREE.Vector3(0, 1, 0), _s = V(), _y = V(), _z = V(), _o = V(), _t = V(), _m4 = new THREE.Matrix4(), FORE = [0.22, 0.05];
 A.carry = (cop, mesh) => {
   const c = cop.c; mesh.visible = c.root.visible && !c.ragdoll && (c.hwD || 0) < 170; if (cop.held) return; cop.held = 1;
   c.after = () => {
     const B = c.bones; if (c.ragdoll || !B.rup || !B.lup || !B.spine2) return; c.root.updateMatrixWorld(true); const h = c.heading, w = clamp(c.aimW || 0, 0, 1), F = _a.set(Math.sin(h), 0, Math.cos(h)), R = _b.set(-Math.cos(h), 0, Math.sin(h)), ch = B.spine2.getWorldPosition(_c), sh = B.rup.getWorldPosition(_d);
     _s.set(0, 0, 0).addScaledVector(R, -0.6).addScaledVector(F, 0.36).addScaledVector(UP, -0.6).normalize(); if (w > 0.01 && c.aim) { _t.copy(c.aim).sub(sh).normalize(); _s.lerp(_t, w).normalize(); } else if (w > 0.01) _s.lerp(F, w).normalize();
     _o.copy(ch).addScaledVector(R, 0.13).addScaledVector(F, 0.25).addScaledVector(UP, -0.15); _t.copy(sh).addScaledVector(F, 0.3).addScaledVector(R, -0.06).addScaledVector(UP, -0.07); _o.lerp(_t, w); _z.crossVectors(_s, UP).normalize(); _y.crossVectors(_z, _s).normalize(); _m4.makeBasis(_s, _y, _z); _m4.setPosition(_o.x, _o.y, _o.z);
-    _t.copy(_o).addScaledVector(_y, -0.02); _e.copy(sh).addScaledVector(UP, -0.4).addScaledVector(R, 0.3); solveTwoBone(B.rup, B.rfore, B.rhand, _t, _e, 1); _t.copy(_o).addScaledVector(_s, 0.3).addScaledVector(_y, 0.01); B.lup.getWorldPosition(_e); _e.addScaledVector(UP, -0.4).addScaledVector(R, -0.12); solveTwoBone(B.lup, B.lfore, B.lhand, _t, _e, 1);
+    c.holdR = 'grip'; c.holdL = 'under'; holdLong(B, _o, _s, _y, _z, FORE, F, R); _m4.setPosition(_o.x, _o.y, _o.z);
     mesh.matrix.copy(_m4); mesh.matrixWorldNeedsUpdate = true;
   };
 };

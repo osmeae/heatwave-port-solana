@@ -11,6 +11,9 @@ export const TRACK = { x0: -1604, x1: -1016, z0: 240, z1: 586, w: 13, start: -13
 export const FUN = { x0: -1012, x1: -878, z0: 236, z1: 586, px0: -956, px1: -936 };
 export const STALLS = { w: [272, 283, 312, 368, 379, 390, 470, 481, 548], e: [272, 283, 294, 349, 362, 490] }; // along the mile of the funfair: west side, east side
 export const POTS = [[-1396, 146], [-1364, 146.6], [-1322, 146.6], [-1276, 146.6], [-1244, 146.6], [-1198, 146.6], [-1156, 146.6], [-1124, 146], [-1396, 112], [-1124, 112], [-1270, 122.6], [-1250, 122.6]]; // big plants in the hall of the airport
+// flower beds: in the garden (edged with stone) and along the mile of the funfair (in troughs). planting.js fills them, land.js and funland2.js build the edges
+export const BEDS = [[-1110, 170.4, -1100, 171.6], [-1092, 170.4, -1082, 171.6], [-1158, 189, -1118, 190.2], [-1158, 195.8, -1118, 197], [-1076, 189, -1032, 190.2], [-1076, 195.8, -1032, 197]].map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, y: 0.14 }));
+{ const bed = (x, z) => BEDS.push({ x0: x - 0.62, x1: x + 0.62, z0: z - 2.35, z1: z + 2.35, y: 0.38, trough: 1 }), off = (l, z, d) => l.every((s) => Math.abs(s - z) > d); for (let z = 262; z < 560; z += 11) { if (off(STALLS.w, z, 6.2) && off([377, 338, 430], z, 9) && off([477, 288], z, 7) && (z < 492 || z > 540)) bed(FUN.px0 - 1.3, z); if (off(STALLS.e, z, 6.2) && (z < 316 || z > 338) && (z < 498 || z > 562)) bed(FUN.px1 + 1.3, z); } }
 export const BLOCK = { x0: -1449, x1: -898, z0: 166, z1: 219 };
 export const LOT2 = { x0: -1400, x1: -1176, z0: 172, z1: 217 }; // car park of the terminal
 export const EXOTIC = { x0: -1024, x1: -906, z0: 172, z1: 217 }; // sports car hire

@@ -105,7 +105,7 @@ function tree(kind, lod) {
   }
   return m;
 }
-const BUSHES = { grape: { R: [0.95, 0.75], y: 0.62, tex: 'grape', n: [18, 8], s: [0.8, 1.05] }, flower: { R: [0.62, 0.5], y: 0.42, tex: 'flower1', n: [15, 7], s: [0.62, 0.85] } };
+const BUSHES = { grape: { R: [0.95, 0.75], y: 0.62, tex: 'grape', n: [18, 8], s: [0.8, 1.05] }, flower: { R: [0.62, 0.5], y: 0.42, tex: 'flower1', n: [15, 7], s: [0.62, 0.85] }, bloom: { R: [0.66, 0.42], y: 0.1, tex: 'flower1', n: [15, 8], s: [0.6, 0.8] } };
 function bush(kind, lod) {
   const B = BUSHES[kind], m = new Shape(lod), r = rand(kind.length * 57 + 3), hub = [0, B.y, 0], N = B.n[lod]; for (let i = 0; i < N; i++) { const a = i * 2.39996 + r.r(-0.3, 0.3), t = (i + 0.5) / N, up = mix(0.15, 1, t), k = sqrt(1 - (up * 0.93) ** 2), d = norm([cos(a) * k * 0.75, 0.35 + up * 0.9, sin(a) * k * 0.75]), s = r.r(...B.s) * (lod ? 1.25 : 1), p = [cos(a) * k * B.R[0] * 0.5, up * B.R[1] * 0.75 - 0.02, sin(a) * k * B.R[0] * 0.5]; card(m, r, B.tex, add(p, d, -s * 0.12), d, s, s, hub, B.R, { sway: 0.25, nu: lod ? 1 : 2, bends: 0.16, turn: i % 3 === 0 ? r.r(-0.3, 0.3) : r.r(0.9, 2.2) }); }
   return m;
@@ -149,6 +149,7 @@ export const PLANTS = {
   areca: { lods: [0, 1].map((l) => () => areca(l)), dist: [24, 95], pic: 7 },
   grape: { lods: [0, 1].map((l) => () => bush('grape', l)), dist: [20, 170], pic: -1 },
   flower: { lods: [0, 1].map((l) => () => bush('flower', l)), dist: [18, 130], pic: -1, kinds: 3 },
+  bloom: { lods: [0, 1].map((l) => () => bush('bloom', l)), dist: [18, 130], pic: -1, kinds: 3 }, // flower beds: a low cushion
   hedge: { lods: [0, 1].map((l) => () => hedge(l)), dist: [22, 420], pic: -1 },
   pot: { lods: [0, 1].map((l) => () => potted(l)), dist: [14, 75], pic: -1 },
   oats: { lods: [() => tuft('oats', 4, 0.95, 1.12, 0, { lean: 0.32, spread: 0.3 })], dist: [260], pic: -1, shade: 0 },

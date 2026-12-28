@@ -8,9 +8,12 @@ import { Props } from './props.js';
 import { ChunkedBuilder, GB } from './geom.js';
 import { makeWater, buildSea } from './ocean.js';
 import { buildBeachProps, umbrella } from './beachkit.js';
+import { beachLife } from './beachlife.js';
 import { rng } from '../core/utils.js';
 import { HWX } from '../core/hooks.js';
 import { layDecals } from './ground.js';
+import { planPort } from './port.js';
+import { terminalPark, workYards } from './carparks.js';
 import { SignSet, sideFrame } from './wallkit.js';
 import { SIGNS } from './sign-atlas.js';
 import { hwFlk } from '../entities/carmodels.js';
@@ -147,110 +150,14 @@ gl_FragColor.rgb *= uNeon * vThin;`,
       beds: [], shutters: [], decals: [], graffiti: [], spill: [], // where the ground and wall decals may go
     });
     await buildBuildings(city, cb, colliders, P2, tick);
+    planPort(cb, colliders, P2, cb.rich); terminalPark(P2, rng(3107), cb.rich); workYards(P2, cb.rich);
     layDecals(city, cb, P2, cb.rich);
     const sand = await makeSand(this.assets, this);
     for (const g of [buildBeach(this.group, sand), buildEdges(this.group, sand)]) while (!g.next().done) await tick();
-    if (cb.rich) {
-      let R = rng(5150),
-        C = [
-          [0.75, 0.25, 0.18],
-          [0.2, 0.38, 0.68],
-          [0.2, 0.55, 0.35],
-          [0.9, 0.5, 0.18],
-          [0.7, 0.72, 0.74],
-          [0.15, 0.55, 0.6],
-          [0.92, 0.92, 0.9],
-          [0.5, 0.16, 0.16],
-          [0.9, 0.75, 0.2],
-        ],
-        B = (x, y, z, w, h, beach, k, o) => cb.get(Math.max(x, MAP.x0 + 1), z, k).box(x, y, z, w, h, beach, o);
-      for (let z0 = MAP.z0 + 25; z0 < MAP.z1 - 75; z0 += 78) {
-        if ((z0 + 62 > -75 && z0 < 35) || Math.abs(z0 + 31 - 640) < 42 || (z0 + 62 > 144 && z0 < 176) || R() < 0.2) { // (free: airfield road, bridge, the road to Isla Brava)
-          continue;
-        }
-        for (let b of [-783.5, -764.5]) {
-          for (let k = 0; k < 4; k++) {
-            let x = b + (k - 1.5) * 2.6;
-            for (let w = 0; w < 4; w++) {
-              if (R() < 0.2) {
-                continue;
-              }
-              let L = R() < 0.7 ? 12.2 : 6.1,
-                z = z0 + w * 15 + L / 2,
-                H = 1 + Math.floor(R() * R() * 3.4);
-              for (let j = 0; j < H; j++) {
-                B(x, 1.44 + j * 2.6, z, 2.44, 2.58, L, 'corrugated', R.pick(C));
-              }
-              colliders.push({
-                x,
-                y: 0.15 + H * 1.3,
-                z,
-                hx: 1.22,
-                hy: H * 1.3,
-                hz: L / 2,
-                kind: 'building',
-              });
-            }
-          }
-        }
-      }
-      for (let z of [-560, 180, 600]) {
-        let k = R.pick([
-          [0.8, 0.18, 0.14],
-          [0.15, 0.3, 0.6],
-          [0.9, 0.62, 0.12],
-        ]);
-        for (let x of [-798.5, -790.5]) {
-          for (let s of [-7, 7]) {
-            B(x, 19.15, z + s, 1, 38, 1, 'vcolor', k);
-            colliders.push({
-              x,
-              y: 19.15,
-              z: z + s,
-              hx: 0.5,
-              hy: 19,
-              hz: 0.5,
-              kind: 'building',
-            });
-          }
-          B(x, 38.1, z, 1.2, 1.2, 15, 'vcolor', k);
-        }
-        for (let s of [-7, 7]) {
-          B(-794.5, 12, z + s, 9, 1, 1, 'vcolor', k);
-        }
-        B(-807.5, 39.3, z, 65, 2.2, 3.2, 'vcolor', k);
-        B(-784, 42.2, z, 9, 3.6, 6, 'vcolor', [0.92, 0.92, 0.9]);
-        B(-820, 37.5, z, 3, 1.4, 3.6, 'vcolor', [0.2, 0.2, 0.22]);
-      }
-      for (let z = MAP.z0 + 8; z < MAP.z1 - 8; z += z === -96 ? 32 : 16) {
-        if (z > 148 && z < 172) continue;
-        B(-799.2, 0.5, z, 0.32, 0.7, 0.32, 'darkmetal');
-        colliders.push({
-          x: -799.2,
-          y: 0.5,
-          z,
-          hx: 0.16,
-          hy: 0.35,
-          hz: 0.16,
-          kind: 'pole',
-          cyl: true,
-        });
-      }
-      B(-791, 4.65, -20, 14, 9, 36, 'corrugated', [0.8, 0.82, 0.84]);
-      B(-783.95, 2.9, -20, 0.1, 5.5, 10, 'darkmetal');
-      colliders.push({
-        x: -791,
-        y: 4.65,
-        z: -20,
-        hx: 7,
-        hy: 4.5,
-        hz: 18,
-        kind: 'building',
-      });
-      P2.sg.flat(sideFrame(-798, -38, -784, -2, 'e'), 13, 23, -0.06, 6.6, 8, SIGNS.hotel.find((s) => s[4] === 'SOLANA FREIGHT'), 2);
-    }
+    if (cb.rich) P2.sg.flat(sideFrame(-798, -38, -784, -2, 'e'), 13, 23, -0.1, 6.75, 8.15, SIGNS.hotel.find((s) => s[4] === 'SOLANA FREIGHT'), 2);
     let beach = buildBeachProps(cb, colliders, rng(77));
     P2.umbrellas.push(...beach.umbrellas);
+    { const own = new ChunkedBuilder(150); beachLife({ get: (x, z, key) => own.get(0, z, key) }, colliders, P2, beach, cb.rich); this.sandLife = own.emit(this.group, { vcolor: M.vcolor }).map((m) => ({ m, c: m.geometry.boundingSphere.center, r: m.geometry.boundingSphere.radius })); }
     this.beach = beach;
     await tick();
     this.buildDetails(cb, P2, colliders);
@@ -269,6 +176,7 @@ gl_FragColor.rgb *= uNeon * vThin;`,
         g.translate((p.x0 + p.x1) / 2, p.y + 0.01, (p.z0 + p.z1) / 2);
         P.push(g);
       }
+      for (const f of P2.fountains) for (const [r, y] of [[f.r - 0.36, 0.47], [(1.1 * f.r) / 3, 1.42], [(0.55 * f.r) / 3, 2.23]]) { const g = new THREE.CircleGeometry(r, 24); g.rotateX(-Math.PI / 2); g.translate(f.x, f.y + y, f.z); P.push(g); }
       let m = P.length ? mergeGeometries(P) : null;
       if (m) {
         let t = new THREE.Mesh(m, poolMat);
@@ -282,7 +190,7 @@ gl_FragColor.rgb *= uNeon * vThin;`,
     let props = (this.props = new Props(this, this.assets, mats));
     await props.loadModels();
     props.place(city, P2);
-    HWX.townNotes = { ...Object.fromEntries(['decks', 'crowns', 'yards', 'trees', 'palms', 'gasLots', 'parkLots'].map((k) => [k, P2[k] || []])), roofItems: [...P2.items.filter((i) => i.type === 'ac' && i.roof).map((i) => [i.x, i.y, i.z, 0.9]), ...P2.tanks.map((t) => [t.x, t.y, t.z, 1.8])] }; // for features/west/topside.js
+    HWX.townNotes = { ...Object.fromEntries(['decks', 'crowns', 'yards', 'trees', 'palms', 'gasLots', 'parkLots', 'lotMasts', 'lotBoards'].map((k) => [k, P2[k] || []])), port: P2.port, roofItems: [...P2.items.filter((i) => i.type === 'ac' && i.roof).map((i) => [i.x, i.y, i.z, 0.9]), ...P2.tanks.map((t) => [t.x, t.y, t.z, 1.8])] }; // for features/west/topside.js
     await props.build(colliders);
     this.group.add(props.group);
     this.blades = new Blades(props.leaves, this.lawns);
@@ -316,7 +224,7 @@ gl_FragColor.rgb *= uNeon * vThin;`,
       }
     }
     // beach and cafe umbrellas
-    for (const u of P.umbrellas) umbrella(cb.get(u.x, u.z, 'vcolor'), u);
+    for (const u of P.umbrellas) if (!u.own) umbrella(cb.get(u.x, u.z, 'vcolor'), u);
     // rooftop water tanks
     for (const t of P.tanks) {
       const g = cb.get(t.x, t.z, 'planks'), R = 1.6, H = 3.4, n = 12;
@@ -328,15 +236,11 @@ gl_FragColor.rgb *= uNeon * vThin;`,
       for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box(t.x + ox, t.y + 1, t.z + oz, 0.15, 2, 0.15);
       k.box(t.x, t.y + 2 + H + 0.3, t.z, 3.2, 0.6, 3.2);
     }
-    // fountains
+    // fountains: a basin with a broad rim, a foot, two bowls one above the other; the water comes with the pools
     for (const f of P.fountains) {
-      const g = cb.get(f.x, f.z, 'white'), n = 20;
-      for (let i = 0; i < n; i++) {
-        const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-        g.wall(f.x + Math.cos(a1) * f.r, f.z + Math.sin(a1) * f.r, f.x + Math.cos(a0) * f.r, f.z + Math.sin(a0) * f.r, f.y, f.y + 0.6);
-        g.wall(f.x + Math.cos(a0) * (f.r - 0.35), f.z + Math.sin(a0) * (f.r - 0.35), f.x + Math.cos(a1) * (f.r - 0.35), f.z + Math.sin(a1) * (f.r - 0.35), f.y, f.y + 0.6);
-      }
-      g.box(f.x, f.y + 1.2, f.z, 0.6, 2.4, 0.6);
+      const g = cb.get(f.x, f.z, 'white'), n = 24, C = (r, y, i) => [f.x + Math.cos((i / n) * Math.PI * 2) * r, f.y + y, f.z + Math.sin((i / n) * Math.PI * 2) * r], ring = (r0, y0, r1, y1) => { for (let i = 0; i < n; i++) { const a = C(r0, y0, i + 1), b = C(r0, y0, i); g.quad(a, b, C(r1, y1, i), C(r1, y1, i + 1), [i * 0.5, y0, i * 0.5 + 0.5, y0, i * 0.5 + 0.5, y1, i * 0.5, y1]); } };
+      ring(f.r, 0, f.r, 0.5); ring(f.r, 0.5, f.r + 0.08, 0.52); ring(f.r + 0.08, 0.52, f.r + 0.08, 0.62); ring(f.r + 0.08, 0.62, f.r - 0.4, 0.62); ring(f.r - 0.4, 0.62, f.r - 0.35, 0.05);
+      const k = f.r / 3; ring(0.62 * k, 0.05, 0.3 * k, 0.5); ring(0.3 * k, 0.5, 0.24 * k, 1.0); ring(0.24 * k, 1.0, 1.2 * k, 1.38); ring(1.2 * k, 1.38, 1.2 * k, 1.46); ring(1.2 * k, 1.46, 1.08 * k, 1.46); ring(1.08 * k, 1.46, 0.2 * k, 1.28); ring(0.2 * k, 1.28, 0.15 * k, 1.95); ring(0.15 * k, 1.95, 0.62 * k, 2.2); ring(0.62 * k, 2.2, 0.62 * k, 2.26); ring(0.62 * k, 2.26, 0.54 * k, 2.26); ring(0.54 * k, 2.26, 0.09, 2.14); ring(0.09, 2.14, 0.03, 2.5);
       (this.fountains = this.fountains || []).push(f);
     }
     // gas station canopy light panels
@@ -355,6 +259,7 @@ gl_FragColor.rgb *= uNeon * vThin;`,
     this.uniforms.uDay.value = Math.min(1, sky.lum * 1.2);
     this.uniforms.uHour.value = sky.hour;
     this.uniforms.uNeon.value = 0.12 + on * 0.66;
+    for (const q of this.sandLife || []) { const d = Math.hypot(q.c.x - camPos.x, q.c.y - camPos.y, q.c.z - camPos.z) - q.r; q.m.visible = d < 330 * this.engine.q.drawDist; q.m.castShadow = d < 12; }
     if (this.nature) this.nature.update(dt, camPos);
     this.light.update(dt, sky);
     this.props.updateLights(camPos, on, sky.night); this.props.updateSiren(camPos, on);

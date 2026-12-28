@@ -325,6 +325,7 @@ export class Props {
       }
     }
     for (const l of LAMPS) this.lamps.push({ ...l });
+    for (const [x, z] of (P.port && P.port.lamps) || []) for (const yaw of [Math.PI / 2, -Math.PI / 2]) this.lamps.push({ x, z, yaw, h: 12 }); // light masts of the port
     plantTown(city, P, this.world, this.field, this.world.engine.q.drawDist > 0.6);
     this.palms = P.palms;
     this.bushes = P.bushes;
@@ -393,10 +394,10 @@ export class Props {
             dummy.updateMatrix();
             im.setMatrixAt(i2, dummy.matrix);
           }
-          im.castShadow = !['ac', 'box', 'crate'].includes(type);
+          im.castShadow = !['ac', 'box', 'crate', 'stop', 'cone', 'cooler', 'pallet', 'trolley'].includes(type);
           im.receiveShadow = true;
           im.computeBoundingSphere();
-          im.userData.far = ['hydrant', 'trash', 'ubox', 'chair', 'box', 'crate', 'barrel', 'news', 'meter', 'drum'].includes(type)
+          im.userData.far = ['hydrant', 'trash', 'ubox', 'chair', 'box', 'crate', 'barrel', 'news', 'meter', 'drum', 'pallet', 'cone', 'cooler', 'trolley', 'stop', 'pallets', 'reel', 'trolleys'].includes(type)
             ? 110
             : ['ac', 'cafe', 'plant', 'bench'].includes(type)
               ? 170

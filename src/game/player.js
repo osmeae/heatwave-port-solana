@@ -162,6 +162,7 @@ export class Player {
       walk = input.down('alt'), keys = input.device === 'keys', jog = g3.settings.pace === 'jog',
       target = this.aiming ? AIMWALK * mag : sprint ? SPRINT * mag : walk ? STROLL * mag : keys ? (jog ? JOG : WALK) * mag : mag < (input.device === 'touch' ? 0.93 : 0.72) && !jog ? WALK * Math.min(1, 0.45 + mag * 0.77) : JOG * mag,
       k = 0;
+    if (this.fireHold > 0 && !this.aiming && mag > 0.001) target = Math.min(target, (wx * fx + wz * fz > 0.6 ? 4.6 : 2.4) * mag); // shooting from the hip he faces the way he shoots: nobody sprints sideways
     hwMove(this, dt, wx, wz, mag, target, cy);
     if (
       ((input.hit(' ') || input.hit('space') || input.hit('jump')) && (this.jb = 0.15),
@@ -296,7 +297,7 @@ export class Player {
       c.air = damp(c.air, up ? 1 : 0, up ? 13 : 18, dt);
       c.speed = this.grounded ? gv.length() : Math.hypot(this.vel.x, this.vel.z) * 0.6;
       c.aimW = damp(c.aimW, this.aiming || this.fireHold > 0 ? 1 : 0, 15, dt);
-      c.aim = this.weapon === 'pistol' && c.aimW > 0.01 ? g.cam.aimPoint(this) : null;
+      c.aim = this.weapon === 'pistol' && c.aimW > 0.01 ? g.cam.aimPoint(this) : null; c.eyes = !c.aim && c.aimW > 0.01 && this.weapon !== 'fists' ? g.cam.aimPoint(this) : null; c.rise = this.grounded ? 0 : this.vy / 5;
       // the head follows the view
       if (c.aimW < 0.3) { const L = g.cam.cam.getWorldDirection(this._lk || (this._lk = new THREE.Vector3())); L.y *= 0.5; L.multiplyScalar(20).add(this.renderPos); L.y += 1.6; c.look = L; } else c.look = null;
       if (this.punchClock >= 0) {
@@ -471,7 +472,7 @@ export class Player {
     g.onExitVehicle(v);
   }
 
-  forceOut() { if (this.entry && this.entry.tank) return this.endClimb(); this.vehicle = null; this.entry = null; this.g.engine.scene.add(this.c.root); this.collider.setEnabled(true); this.state = 'foot'; this.c.stopGesture(0); this.c.drive = null; }
+  forceOut() { if (this.entry && this.entry.tank) return this.endClimb(); const v = this.vehicle; if (v && v.driver === this) v.driver = null; /* or nobody could ever get into that car again */ this.vehicle = null; this.entry = null; this.g.engine.scene.add(this.c.root); this.collider.setEnabled(true); this.state = 'foot'; this.c.stopGesture(0); this.c.drive = null; }
 
   // -------- damage --------
   hitByCar(v, rel) {

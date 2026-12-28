@@ -313,7 +313,7 @@ export class SaveGame {
   clearWorld() { // ends everything that is going on, without banners
     const g = this.g, p = g.player, X = HWX.mis, I = HWX.interiors && HWX.interiors.x, c = p.craft, T = (f) => { try { f(); } catch (e) { console.warn('[game] clearing', e); } };
     T(() => { if (I) { if (I.menu && I.closeMenu) I.closeMenu(); if (I.act) { const s = g.state; g.state = 'title'; for (const f of HWX.tick) if (I.act) f(g, 0.001); g.state = s; } } });
-    T(() => { if (X && X.act && X.endAct) X.endAct(false, null); }); T(() => { if (g.missions.active) g.missions.cleanup(true); });
+    T(() => { if (X && X.act && X.endAct) X.endAct(false, null); }); T(() => { if (g.missions.active) g.missions.cleanup(true); g.missions.again = g.missions.next = null; /* they belong to the game before */ });
     T(() => g.police.clear()); T(() => { g.hud.timer(null); g.hud.big(null); if (g.hud.mapOpen) g.hud.toggleMap(false); });
     if (g.deathT !== undefined) { g.deathT = undefined; g.engine.grade.uniforms.get('saturation').value = 1.12; } g.slowmo = 1;
     T(() => { if (c) { if (c.isBoat) HWX.boat.exit(p); else if (c.isPlane) c.ejectPilot(false, null); else c.reset(); } }); T(() => { if (HWX.swim && HWX.swim.on) HWX.swim.exit(p); });

@@ -6,7 +6,8 @@ import { hwPh } from '../core/vendor-hooks.js';
 import { HWX } from '../core/hooks.js';
 
 // Guns and fists: hitscan bullets against the city, cars and people; muzzle flash, tracers, impacts.
-const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+const TILT_C = Math.cos(0.26), TILT_S = Math.sin(0.26); // the grip of a pistol leans 15 degrees against the barrel
 
 export class Weapons {
   constructor(game) { this.g = game; this.guns = new Map(); }
@@ -20,18 +21,19 @@ export class Weapons {
     const g = await this.g.assets.gltf('props/service_pistol.glb');
     g.scene.updateMatrixWorld(true);
     const geos = []; let mat = null;
+    // The file is a tray with the pistol laid out in pieces: the full magazine lies 10 cm behind it and belongs into the grip
+    const PARTS = /^service_pistol_(pistol_a|slide_a|hammer_a|trigger_a|magazine_loaded)$/;
     g.scene.traverse((o) => {
-      if (!o.isMesh) return;
-      if (!/^service_pistol_(pistol_a|slide_a|hammer_a|magazine_loaded)$/.test(o.name) && !/^service_pistol_(pistol_a|slide_a|hammer_a|magazine_loaded)$/.test(o.parent.name)) return;
-      const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
+      if (!o.isMesh) return; const part = PARTS.test(o.name) ? o : PARTS.test(o.parent.name) ? o.parent : null; if (!part) return;
+      const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); if (/magazine/.test(part.name)) geo.translate(-part.position.x, 0, 0);
       for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a);
       geos.push(geo.index ? geo.toNonIndexed() : geo); mat = o.material;
     });
     let geo = mergeGeometries(geos);
     geo.computeBoundingBox();
     const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3());
-    // muzzle along +x, grip at the origin: centre the gun on the grip area
-    geo.translate(-(bb.min.x + size.x * 0.32), -(bb.min.y + size.y * 0.55), -(bb.min.z + bb.max.z) / 2);
+    // muzzle along +x, y up; the origin is the middle of the grip, where the fist closes
+    geo.translate(0.014, 0.006, -(bb.min.z + bb.max.z) / 2);
     this.gunGeo = geo; this.gunMat = mat; this.gunLen = size.x;
     this.g.world.setupMaterial(mat);
   }
@@ -44,22 +46,19 @@ export class Weapons {
   }
   dropGun(owner) { const m = this.guns.get(owner); if (m) { m.removeFromParent(); this.guns.delete(owner); } }
 
-  // put the gun in the right hand, barrel along the aim (or along the forearm when lowered)
+  // put the gun in the right hand: the grip lies in the closed fist, the barrel goes with the hand, or points at the target when he aims
   placeGun(owner, c, aimPoint, visible) {
     const m = this.gunFor(owner);
     m.visible = visible; if (owner.soldier && owner.c && HWX.army) { HWX.army.carry(owner, m); return; } // long guns are held with both hands
+    const up = c.aimW > 0.4 && !!aimPoint; if (owner !== this.g.player) { c.holdR = visible ? 'grip' : null; c.holdL = visible && up ? 'wrap' : null; }
     if (!visible) return;
-    const hand = c.bones.rhand.getWorldPosition(_a), fore = c.bones.rfore.getWorldPosition(_b);
-    let dir;
-    if (aimPoint && c.aimW > 0.5) dir = _v.copy(aimPoint).sub(hand).normalize();
-    else dir = _v.copy(hand).sub(fore).normalize();
-    const up = new THREE.Vector3(0, 1, 0);
-    if (Math.abs(dir.dot(up)) > 0.95) up.set(Math.sin(c.heading), 0, Math.cos(c.heading));
-    const z = new THREE.Vector3().crossVectors(dir, up).normalize(), y = new THREE.Vector3().crossVectors(z, dir).normalize();
-    _m.makeBasis(dir, y, z);
-    const off = new THREE.Vector3(0.02, -0.01, 0).applyMatrix4(_m);
-    _m.setPosition(hand.x + off.x + dir.x * 0.03, hand.y + off.y + dir.y * 0.03, hand.z + off.z + dir.z * 0.03);
-    m.matrix.copy(_m); m.matrixWorldNeedsUpdate = true;
+    const at = c.bones.rhand.getWorldPosition(_a), q = c.bones.rhand.getWorldQuaternion(_q), X = _x.set(1, 0, 0).applyQuaternion(q), Z = _z.set(0, 0, 1).applyQuaternion(q);
+    at.addScaledVector(X, 0.078).addScaledVector(_y.set(0, 1, 0).applyQuaternion(q), 0.034);
+    const dir = _v.copy(X).multiplyScalar(TILT_C).addScaledVector(Z, TILT_S), top = _y.copy(Z).multiplyScalar(TILT_C).addScaledVector(X, -TILT_S); // (a pistol grip leans back)
+    if (aimPoint && c.aimW > 0.3) { const w = clamp((c.aimW - 0.3) / 0.5, 0, 1) * (1 - (owner.hwRlK || 0)); // (not while he changes the magazine)
+      _b.copy(aimPoint).sub(at).normalize(); dir.lerp(_b, w).normalize(); top.lerp(UP, w); if (Math.abs(top.dot(dir)) > 0.95) top.set(Math.sin(c.heading), 0.2, Math.cos(c.heading)); }
+    const z = _z.crossVectors(dir, top).normalize(); top.crossVectors(z, dir).normalize();
+    m.matrix.makeBasis(dir, top, z).setPosition(at); m.matrixWorldNeedsUpdate = true;
   }
 
   // ray against people: standing capsules, or the body on the ground

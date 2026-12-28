@@ -5,7 +5,7 @@ import { clamp } from '../core/utils.js';
 
 // What the police know. They act on what somebody sees right now, or else on the last place, direction and description they
 // have. Out of sight, a search area grows around that place and the stars go one by one.
-export const STEP = [0, 20, 20, 25, 32, 52]; // seconds out of sight until this star goes (20 s for one star, two and a half minutes for five)
+export const STEP = [0, 20, 20, 25, 27, 34]; // seconds out of sight until this star goes (20 s for one star, two minutes for five)
 const FAR = [1, 1, 1, 1.05, 1.2, 1.5]; // how much further they see: more eyes, field glasses, at five stars the army's heat cameras
 const KEEP = 1.8;                            // seconds without a clear view before they have lost you
 const _d = new THREE.Vector3();
@@ -122,7 +122,7 @@ export class Search {
     if (flat(this.P.body(), this.P.lastKnown) > this.radius() * 1.05) r *= 1.35;
     if (this.match() < 0.5) r *= 1.6;
     if (this.inside()) r *= 1.4;
-    return Math.min(r, 2.2) * (this.P.wanted > 4 ? 0.8 : 1);
+    return Math.min(r, 2.2);
   }
   get left() { return Math.max(0, (STEP[this.P.wanted] - this.hide) / (this.hideRate() || 1)); }
   radius() {

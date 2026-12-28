@@ -87,6 +87,7 @@ export function makeRig(THREE, scene, names, idle) {
   scene.updateMatrixWorld(true); const B = names.map((n) => scene.getObjectByName('Bip01_' + n)); if (!B[0]) return null;
   m.copy(scene.matrixWorld).invert().multiply(B[0].parent.matrixWorld).decompose(v, q, s); rig.armQ.set([q.x, q.y, q.z, q.w]); rig.armP.set([v.x, v.y, v.z]); rig.armS = s.x;
   for (let b = 1; b < NB; b++) if (B[b]) { const p = B[b].position; rig.off.set([p.x * s.x, p.y * s.x, p.z * s.x], b * 3); rig.len[b] = Math.hypot(p.x, p.y, p.z) * s.x; }
+  rig.face = B[J.head] ? new THREE.Vector3(0, 0, 1).applyQuaternion(B[J.head].getWorldQuaternion(q).invert()).toArray() : [0, 1, 0]; // where the face looks, in the head's own directions (the model stands upright here)
   rig.male = rig.len[J.lcalf] < 0.415; const clip = idle(rig.male); if (!clip) return rig;
   // the lowest points of heel and ball in the standing pose
   begin(); mix(clip, 0, 1, 0, NB); mixHips(clip, 0, 1); mixed(0, NB); walk(rig); const best = [[9, 0, 0, 0], [9, 0, 0, 0], [9, 0, 0, 0], [9, 0, 0, 0]], w = new Float64Array(3);

@@ -2497,7 +2497,7 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
     cc.fovTarget = cc.baseFov + clamp((sp - 8) * 0.36, 0, 12);
     if (cc.carMode === 2) {
       const kt = b.kit,
-        e = b.group.localToWorld(new THREE.Vector3(kt.seat[0], kt.seat[1] + 0.78, kt.seat[2] + 0.1));
+        e = b.group.localToWorld(V1.set(kt.seat[0], kt.seat[1] + (kt.bars ? 0.78 : 0.62), kt.seat[2] + 0.06)); // through the windscreen: its frame stood across the horizon
       C.position.copy(e);
       const f = new THREE.Vector3(0, 0, 1).applyQuaternion(b.group.quaternion);
       f.y *= 0.4;
@@ -2506,8 +2506,9 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
       C.lookAt(
         V3b.copy(e)
           .addScaledVector(f, 10)
-          .add(V2.set(0, -cc.pitch * 3, 0)),
+          .add(V2.set(0, -cc.pitch * 3 - 1.1, 0)),
       );
+      cc.close = true; // hands and wheel are nearer than the usual 30 cm
       S.camInit = 0;
       return true;
     }
@@ -2575,18 +2576,29 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
         },
       },
       transparent: true,
+      side: THREE.DoubleSide, // (the strip faces down: seen from above it was thrown away and nobody ever saw a wake)
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-      vertexShader: `attribute vec4 aDir;attribute vec2 aInf;uniform float uTime;varying float vA;varying vec2 vW;varying float vS;
-void main(){float age=max(uTime-aInf.x,0.);float life=7.;vec3 p=position;float spr=aDir.w+age*(0.9+aInf.y*1.6);p.x+=aDir.x*aDir.z*spr;p.z+=aDir.y*aDir.z*spr;
-vA=aInf.y*pow(clamp(1.-age/life,0.,1.),1.6)*(age<.15?age/.15:1.);vS=aDir.z;vW=p.xz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-      fragmentShader: `uniform float uLight;uniform float uTime;varying float vA;varying vec2 vW;varying float vS;
+      // a strip of foam behind every boat: white water where the propeller was, which dies away soon, and the two arms of the bow wave, which spread and last.
+      // It lies flat while the sea moves up and down, so it is held towards the camera (same place in the picture) and no wave swallows it
+      vertexShader: `attribute vec4 aDir;attribute vec2 aInf;uniform float uTime;varying float vA;varying float vG;varying vec2 vW;varying float vS;
+void main(){vG=max(uTime-aInf.x,0.);vec3 p=position;float spr=aDir.w+vG*(0.7+aInf.y*1.5);p.x+=aDir.x*aDir.z*spr;p.z+=aDir.y*aDir.z*spr;
+vA=aInf.y*smoothstep(0.,.1,vG+.05);vS=aDir.z;vW=p.xz;vec4 mv=viewMatrix*vec4(p,1.);float l=length(mv.xyz);mv.xyz*=1.-min(.25,1.3/l);gl_Position=projectionMatrix*mv;}`,
+      fragmentShader: `${phone() ? '#define LEAN' : ''}
+uniform float uLight;uniform float uTime;varying float vA;varying float vG;varying vec2 vW;varying float vS;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-void main(){float e=abs(vS);float edge=smoothstep(.45,.95,e)*.9+.35*(1.-smoothstep(0.,.35,e));float fo=n(vW*2.3+uTime*.15)*.6+n(vW*6.1)*.4;
-float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)discard;gl_FragColor=vec4(vec3(.93,.96,.97)*uLight,a*.85);}`,
+void main(){float e=abs(vS),old=clamp(1.-vG/7.,0.,1.);
+#ifdef LEAN
+vec2 q=vW;float f1=n(q*1.2+uTime*.1),f2=n(q*3.6-uTime*.07),fo=f1*.55+f2*.45;
+#else
+vec2 q=vW+.55*vec2(n(vW*.8+3.1),n(vW*.8+17.3));float f1=n(q*1.2+uTime*.1),f2=n(q*3.6-uTime*.07),fo=f1*.46+f2*.32+n(q*9.3)*.22;
+#endif
+float mid=1.-smoothstep(.1,.78+.5*(f1-.5),e),arm=smoothstep(.52,.86,e)*(1.-smoothstep(.88,1.,e));
+float cover=max(mid*(.66*exp(-vG*1.1)+.36*old),arm*.62*pow(old,.8));
+float a=vA*smoothstep(1.-cover,1.42-cover,fo+.06)*smoothstep(0.,.35,cover);if(a<.01)discard;gl_FragColor=vec4(mix(vec3(.5,.76,.8),vec3(1.06,1.1,1.1),smoothstep(.1,.7,a))*(.74+.42*f2)*uLight,a*.92);}`,
     });
     const mesh = new THREE.Mesh(G, M);
     mesh.frustumCulled = false;
@@ -2622,6 +2634,9 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
         t,
         i: inten,
         w: b.beam * 0.35,
+        c,
+        s,
+        y: waterBase(bx, bz).y + 0.03,
       };
       return;
     }
@@ -2632,7 +2647,7 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       i = W.i;
     W.i = (W.i + 1) % W.n;
     const o = i * 4;
-    const seg = (k, x, z, tt, ii, w, sd) => {
+    const seg = (k, x, z, tt, ii, w, sd, c, s, y) => {
       const q = o + k;
       W.pos[q * 3] = x;
       W.pos[q * 3 + 1] = y;
@@ -2645,10 +2660,10 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       W.inf[q * 2 + 1] = ii;
     };
     const w0 = b.beam * 0.35;
-    seg(0, last.x, last.z, last.t, last.i, last.w, -1);
-    seg(1, last.x, last.z, last.t, last.i, last.w, 1);
-    seg(2, bx, bz, t, inten, w0, -1);
-    seg(3, bx, bz, t, inten, w0, 1);
+    seg(0, last.x, last.z, last.t, last.i, last.w, -1, last.c, last.s, last.y);
+    seg(1, last.x, last.z, last.t, last.i, last.w, 1, last.c, last.s, last.y);
+    seg(2, bx, bz, t, inten, w0, -1, c, s, y);
+    seg(3, bx, bz, t, inten, w0, 1, c, s, y);
     W.dirty = 1;
     b.wk = {
       x: bx,
@@ -2656,6 +2671,9 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       t,
       i: inten,
       w: w0,
+      c,
+      s,
+      y,
     };
   }
   function spray(b, dt) {
@@ -2671,27 +2689,28 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
       s = Math.sin(b.yaw),
       c = Math.cos(b.yaw),
       wy = waterBase(b.x, b.z).y;
-    const rate = (ph ? 0.5 : 1) * (sp / b.k.vmax) * (b.k.jet ? 50 : 34) * (0.4 + 0.6 * b.p);
+    const way = () => { const q = Math.random() * dt; return V4.set(-b.vx * q, 0, -b.vz * q); }; // somewhere on the way since the last picture, or the drops stand on the water like a string of beads
+    const rate = (ph ? 0.5 : 1) * (sp / b.k.vmax) * (b.k.jet ? 170 : 150) * (0.4 + 0.6 * b.p);
     b.sprayA += rate * dt;
     while (b.sprayA >= 1) {
       b.sprayA -= 1;
       const r = Math.random,
         side = r() < 0.5 ? -1 : 1,
-        fz = b.len * (0.18 + 0.1 * r()),
+        fz = b.len * (0.02 + 0.28 * r()), out = side * (1.5 + sp * 0.12) * (0.35 + 1.1 * r()),
         lx = side * b.beam * 0.5;
       const P = V1.set(b.x + s * fz + c * lx, wy + 0.05, b.z + c * fz - s * lx),
-        vel = V2.set(c * side * (1.5 + sp * 0.12) + b.vx * 0.55, 1.1 + sp * 0.09 * r(), -s * side * (1.5 + sp * 0.12) + b.vz * 0.55);
-      F.emit(P, vel, 0.7 + 0.5 * r(), 0.35 + 0.25 * r(), 1.6, [0.92, 0.95, 0.97, 0.38], [0.9, 0.93, 0.96, 0], 1.2, 7);
+        vel = V2.set(c * out + b.vx * (0.3 + 0.4 * r()), 0.5 + sp * 0.11 * r(), -s * out + b.vz * (0.3 + 0.4 * r()));
+      F.emit(P.add(way()), vel, 0.7 + 0.5 * r(), 0.07 + 0.16 * r(), 1.4, [0.95, 0.975, 0.99, 0.5], [0.93, 0.96, 0.98, 0], 1.2, 7);
     }
     const tw = Math.abs(b.yr) * sp;
     if (tw > 5 && Math.random() < (ph ? 0.4 : 0.9)) {
       const side = b.yr > 0 ? -1 : 1,
         P = V1.set(b.x - s * b.len * 0.3 + c * side * b.beam * 0.55, wy + 0.1, b.z - c * b.len * 0.3 - s * side * b.beam * 0.55);
       F.emit(
-        P,
+        P.add(way()),
         V2.set(c * side * sp * 0.35, 1.6 + Math.random(), -s * side * sp * 0.35),
         0.9,
-        0.5,
+        0.12 + 0.26 * Math.random(),
         2.2,
         [0.94, 0.96, 0.98, 0.32],
         [0.9, 0.93, 0.96, 0],
@@ -2701,17 +2720,18 @@ float a=vA*edge*smoothstep(.25,.75,fo+.25*edge)*smoothstep(1.,.88,e);if(a<.01)di
     }
     if (b.thr > 0.4 && sp > 5 && Math.random() < (ph ? 0.35 : 0.8)) {
       const P = V1.set(b.x - s * b.len * 0.55, wy + 0.15, b.z - c * b.len * 0.55);
+      P.x += c * (Math.random() - 0.5) * b.beam * 0.5; P.z -= s * (Math.random() - 0.5) * b.beam * 0.5;
       F.emit(
-        P,
+        P.add(way()),
         V2.set(
           -s * 2 + b.vx * 0.4 + (Math.random() - 0.5),
-          1.8 + Math.random() * 1.5 * (b.k.jet ? 1.5 : 1),
+          1.8 + Math.random() * 2.2 * (b.k.jet ? 1.5 : 1),
           -c * 2 + b.vz * 0.4 + (Math.random() - 0.5),
         ),
         0.8,
         0.4,
         1.8,
-        [0.95, 0.97, 0.98, 0.35],
+        [0.96, 0.98, 0.99, 0.6],
         [0.9, 0.93, 0.96, 0],
         1.3,
         8,

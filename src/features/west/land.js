@@ -2,7 +2,7 @@
 // The places themselves are in terminal.js, speedway.js and funland.js. The plan (where what is): world/isle.js.
 import * as THREE from 'three';
 import { WEST, CROSS } from '../../world/citygen.js';
-import { ROADS, RD, T2, TRACK, FUN, BLOCK, LOT2, EXOTIC, LAMPS, deckY } from '../../world/isle.js';
+import { ROADS, RD, T2, TRACK, FUN, BLOCK, LOT2, EXOTIC, LAMPS, BEDS, deckY } from '../../world/isle.js';
 import { membership, GROUPS } from '../../world/physics.js';
 import { ROAD_ATTR, groundRect } from '../../world/ground.js';
 import { Y, PY, WH, YE, dice } from './kit.js';
@@ -22,7 +22,7 @@ export function lawn(k, key, R, holes, y = Y) {
 // rows of parking bays along x; `face` = the way the nose points (+1 = south)
 export function bays(k, spots, x0, x1, z, face, { w = 2.8, l = 5, share = 0.5, seed = 1, type } = {}) {
   const r = dice(seed * 7919), n = Math.floor((x1 - x0) / w); for (let i = 0; i <= n; i++) k.line(x0 + i * w, z, x0 + i * w, z + face * l, 0.11);
-  k.line(x0, z + face * l, x0 + n * w, z + face * l, 0.11); for (let i = 0; i < n; i++) if (r() < share && spots) spots.push({ x: x0 + (i + 0.5) * w, z: z + face * 2.7, yaw: r() < 0.78 ? (face > 0 ? 0 : Math.PI) : face > 0 ? Math.PI : 0, used: null, lot: true, ...(type ? { type } : {}) });
+  k.line(x0, z + face * l, x0 + n * w, z + face * l, 0.11); for (let i = 0; i < n; i++) if (r() < share && spots) spots.push({ x: x0 + (i + 0.5) * w, z: z + face * 2.7, yaw: r() < 0.78 ? (face > 0 ? 0 : Math.PI) : face > 0 ? Math.PI : 0, used: null, lot: true, busy: 1, ...(type ? { type } : {}) });
 }
 
 export function* land(k, W) {
@@ -94,7 +94,7 @@ export function* land(k, W) {
     W.fountain = { x, y: 3.2, z }; W.light(x, 2.6, z, [16, 40, 60], 22, 'ball');
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.39; bench(k, x + Math.cos(a) * 14.5, z + Math.sin(a) * 14.5, Math.atan2(-Math.cos(a), -Math.sin(a))); }
     const nx = -1096, nz = 172.6; k.block('white', nx, 1.15, nz, 27, 2.2, 0.7); k.box('white', nx, 2.32, nz, 27.6, 0.16, 1.1); k.sign(W.cells.isle, nx, 1.2, nz - 0.36, 24, 1.8, Math.PI); k.sign(W.cells.isle, nx, 1.2, nz + 0.36, 24, 1.8, 0); for (const s of [-1, 1]) k.box('neon', nx, 2.43, nz + s * 0.5, 27.4, 0.05, 0.05, [0.1, 0.9, 1.4]); W.light(nx, 1.3, nz - 1.4, [22, 26, 34], 16, 'wall', 0, -1);
-    k.small(); const f = dice(4711); for (const [a, b, c, d] of [[-1110, 170.4, -1100, 171.6], [-1092, 170.4, -1082, 171.6], [-1158, 189, -1118, 190.2], [-1158, 195.8, -1118, 197], [-1076, 189, -1032, 190.2], [-1076, 195.8, -1032, 197]]) for (let u = a; u < c; u += 0.55) for (let v2 = b; v2 < d; v2 += 0.55) { const s = 0.16 + f() * 0.14, c1 = [[0.9, 0.25, 0.35], [0.95, 0.75, 0.2], [0.9, 0.5, 0.75], [0.95, 0.93, 0.9]][Math.floor(f() * 4)]; k.obox('vcolor', u + f() * 0.3, Y + 0.12, v2 + f() * 0.3, s * 1.6, 0.24, s * 1.6, f() * 3, [0.16, 0.3, 0.12]); k.obox('vcolor', u + f() * 0.3, Y + 0.3, v2 + f() * 0.3, s, 0.14, s, f() * 3, c1); } k.small(false);
+for (const b of BEDS) if (!b.trough) { const X = (b.x0 + b.x1) / 2, Z = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0; k.box('vcolor', X, Y + 0.05, Z, w, 0.1, d, [0.07, 0.042, 0.026]); for (const s of [-1, 1]) { k.box('white', X, Y + 0.075, Z + s * (d / 2 + 0.07), w + 0.28, 0.15, 0.14); k.box('white', X + s * (w / 2 + 0.07), Y + 0.075, Z, 0.14, 0.15, d); } } for (const [a, b] of [[-1148, 188.2], [-1130, 188.2], [-1114, 197.8], [-1140, 197.8], [-1078, 188.2], [-1058, 188.2], [-1040, 197.8], [-1068, 197.8], [-1096, 206.6]]) globe(k, W, a, Y, b, 3.1); // flower beds; the plants grow in world/planting.js
   }
   for (const l of LAMPS) { if (l.x > CROSS.x1) continue; const h = l.x > -899 || Math.abs(l.z - 153) < 1.2 || (l.z > 166 && l.z < 169.5) || (l.z > 216 && l.z < 219) || (l.z > 231 && l.z < 234) ? 0 : 1; if (h) k.box('concrete', l.x, Y + 0.06, l.z, 0.7, 0.14, 0.7); }
   // the big lawn; terminal, track and funfair cut their own ground out of it

@@ -37,10 +37,10 @@ function metre(P, n) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9, e = 1e9, f = -1
 
 // gives a person the shadow body and, for passers-by, the one-piece version
 export function attach(c) {
-  const f = c.meshes[0]; for (const m of c.meshes) { m.castShadow = false; m.boundingSphere = ball(); } c.shade = null; c.mid = null; const r = midOf(c.T); if (!r) { for (const m of c.meshes) m.castShadow = true; return; } const add = (geo, mat, layer) => { const m = new THREE.SkinnedMesh(geo, mat); m.bind(f.skeleton, f.bindMatrix); m.layers.set(layer); m.boundingSphere = ball(); f.parent.add(m); return m; };
+  // the ball for "is he in the picture" stands around the whole person, in metres; the meshes hang in a node that has its own place and counts in centimetres. (It was a ball of 3 cm at the hips: whoever's hips were out of the picture vanished, the player too when he aimed at the sky)
+  const f = c.meshes[0]; c.root.updateWorldMatrix(true, true); const own = new THREE.Matrix4().copy(f.matrixWorld).invert().multiply(c.root.matrixWorld), ball = () => new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5).applyMatrix4(own); for (const m of c.meshes) { m.castShadow = false; m.boundingSphere = ball(); } c.shade = null; c.mid = null; const r = midOf(c.T); if (!r) { for (const m of c.meshes) m.castShadow = true; return; } const add = (geo, mat, layer) => { const m = new THREE.SkinnedMesh(geo, mat); m.bind(f.skeleton, f.bindMatrix); m.layers.set(layer); m.boundingSphere = ball(); f.parent.add(m); return m; };
   c.shade = add(r.shad[Math.min(c.isPlayer ? 0 : 1, r.shad.length - 1)].geo, dark, 4); c.shade.castShadow = true; c.shade.receiveShadow = false; if (!c.isPlayer) { c.mid = add(r.lods[0].geo, r.mat, 2); c.mid.castShadow = false; c.mid.receiveShadow = true; c.mid.visible = false; }
 }
-const ball = () => new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5);
 
 // called by core/view.js for people in view: d = metres to the camera, px = metres per pixel at one metre. (Inside a car the car's own shadow is enough)
 export function detail(c, d, px, chain, ref, inCar) {

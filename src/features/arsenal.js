@@ -209,29 +209,29 @@ const HWW = (() => {
     },
   };
   const ORDER = ['fists', 'pistol', 'bat', 'machete', 'smg', 'shotgun', 'rifle', 'sniper', 'grenade'];
-  /* grip geometry per long gun (gun frame: x forward, y up, z right; origin = right-hand grip centre) */
+  /* grip geometry per long gun (gun frame: x forward, y up, z right; origin = right-hand grip centre; fg = middle of the left fist, 17 mm above the underside of the fore-end) */
   const GRIP = {
     smg: {
       butt: [-0.29, 0.045],
-      fg: [0.165, -0.005],
+      fg: [0.19, 0.012],
       muz: [0.335, 0.063],
       eject: [0.06, 0.075],
     },
     shotgun: {
       butt: [-0.345, -0.005],
-      fg: [0.26, 0.006],
+      fg: [0.29, 0.026],
       muz: [0.7, 0.068],
       eject: [0.12, 0.07],
     },
     rifle: {
       butt: [-0.335, 0.025],
-      fg: [0.22, 0.018],
+      fg: [0.22, 0.05],
       muz: [0.61, 0.06],
       eject: [0.04, 0.075],
     },
     sniper: {
       butt: [-0.395, -0.005],
-      fg: [0.18, 0.012],
+      fg: [0.18, 0.036],
       muz: [0.85, 0.07],
       eject: [0.0, 0.08],
     },
@@ -467,6 +467,11 @@ const HWW = (() => {
       let fp = [...prof.map(([x, r]) => [x, y + r]), ...[...prof].reverse().map(([x, r]) => [x, y - r])];
       return this.geo(new LATHE(pts, seg), hex, m, fp);
     }
+    /* the magazine: a piece of its own while it is being changed */
+    mag(...a) {
+      this.magPart = a;
+      return this.bare ? this : this.prism(...a);
+    }
     build() {
       let g = new BGEO();
       g.setAttribute('position', new F32(this.P, 3));
@@ -522,7 +527,7 @@ const HWW = (() => {
         C_BLK,
         0.004,
       ); /* grip */
-      k.prism(
+      k.mag(
         [
           [0.045, 0.032],
           [0.088, 0.032],
@@ -737,7 +742,7 @@ const HWW = (() => {
         C_BLK,
         0.004,
       );
-      k.prism(
+      k.mag(
         [
           [0.032, -0.008],
           [0.08, -0.008],
@@ -848,7 +853,7 @@ const HWW = (() => {
       k.geo(new CYL(0.011, 0.011, 0.02, 10, 1), C_BLK, new M4().makeRotationX(Math.PI / 2).premultiply(new M4().makeTranslation(0.06, 0.142, 0.022)));
       k.box(-0.035, -0.012, 0.09, 0.13, -0.016, 0.016, C_BLK, 0.002);
       k.box(0.13, 0.153, 0.09, 0.13, -0.016, 0.016, C_BLK, 0.002);
-      k.prism(
+      k.mag(
         [
           [0.02, -0.012],
           [0.07, -0.012],
@@ -1008,7 +1013,22 @@ const HWW = (() => {
     if (geos[id]) {
       return geos[id];
     }
-    let k = new GK();
+    let k = new GK(),
+      [base, part] = id.split('-'); // 'rifle-bare' = without its magazine, 'rifle-mag' = only that
+    if (part) {
+      k.bare = true;
+      if (base === 'pistol') {
+        k.magPart = [[[-0.014, 0.05], [0.014, 0.05], [0.014, -0.05], [-0.014, -0.05]], -0.009, 0.009, C_BLK, 0.002];
+      } else {
+        MODELS[base](k);
+      }
+      if (part === 'mag') {
+        let q = k.magPart;
+        k = new GK();
+        k.prism(...q);
+      }
+      return (geos[id] = k.build());
+    }
     MODELS[id](k);
     geos[id] = k.build();
     if (!icons[id]) {
@@ -1372,6 +1392,10 @@ const HWW = (() => {
         e = m.matrix.elements;
       return unwall(p, new V3(gr.muz[0], gr.muz[1], 0).applyMatrix4(m.matrix));
     }
+    let own = id === 'pistol' && p.c.aimW > 0.8 && !(p.hwRl > 0) && g.weapons.guns.get(p);
+    if (own && own.visible) {
+      return unwall(p, new V3(0.188, 0.068, 0).applyMatrix4(own.matrix));
+    }
     let h = p.c.bones.rhand.getWorldPosition(new V3()),
       cam = g.cam,
       a = cam.aimPoint(p),
@@ -1682,7 +1706,7 @@ const HWW = (() => {
       if (p.hwBuf > 0 && !p.hwTh && p.hwEq <= 0 && p.hwA.grenade.clip > 0) {
         p.hwBuf = 0;
         p.hwTh = {
-          t: 0,
+          t: p.aiming && p.c.aimW > 0.7 ? 0.3 : 0, // the arm is up already
           out: false,
         };
         p.fireHold = Math.max(p.fireHold, 0.9);
@@ -2057,6 +2081,55 @@ const HWW = (() => {
       [0.75, [-0.22, -0.15, 0.12]],
       [1, [-0.22, -0.3, 0.05]],
     ];
+  /* changing the magazine: where its lower end sits in the gun, and the way of the left hand: gun, belt, gun. t runs from 0 to 1 */
+  const MAGS = { smg: [0.073, -0.1625], rifle: [0.0845, -0.145], sniper: [0.045, -0.06], pistol: [-0.015, -0.052] },
+    MAG_T = [0, 0.13, 0.2, 0.37, 0.46, 0.63, 0.72, 0.92, 1];
+  function fetchMag(t, home, seat, u, B, F, Rt) {
+    let belt = B.pelvis.getWorldPosition(new V3()).addScaledVector(Rt, -0.18).addScaledVector(F, 0.14).add(new V3(0, 0.03, 0)),
+      K = [home, seat, seat, belt, belt, seat.clone().addScaledVector(u, -0.11), seat, home, home],
+      i = 0;
+    while (i < MAG_T.length - 2 && t > MAG_T[i + 1]) {
+      i++;
+    }
+    return lerpV(K[i], K[i + 1], ss(clamp((t - MAG_T[i]) / (MAG_T[i + 1] - MAG_T[i]), 0, 1)));
+  }
+  function pistolReload(p, c, B, F, Rt, chest) {
+    let rl = p.hwRl > 0 ? clamp(1 - p.hwRl / p.hwRlT, 0, 1) : -1;
+    p.hwRlK = 0;
+    if (rl < 0) {
+      return;
+    }
+    let k = (p.hwRlK = ss(clamp(rl / 0.16, 0, 1)) * (1 - ss(clamp((rl - 0.84) / 0.16, 0, 1)))),
+      dir = localDir(F, Rt, [-0.22, 0.38, 0.9]),
+      top = ortho(UP, dir).applyAxisAngle(dir, 0.35),
+      X = dir.clone().multiplyScalar(0.966).addScaledVector(top, -0.257),
+      Z = dir.clone().multiplyScalar(0.257).addScaledVector(top, 0.966),
+      Y = new V3().crossVectors(Z, X),
+      Sr = B.rup.getWorldPosition(new V3()),
+      Sl = B.lup.getWorldPosition(new V3()),
+      O = local(chest, F, Rt, [0.09, -0.02, 0.34]);
+    solveTwoBone(B.rup, B.rfore, B.rhand, O.clone().addScaledVector(X, -0.078).addScaledVector(Y, -0.034), Sr.addScaledVector(Rt, 0.4).add(new V3(0, -0.5, 0)), k);
+    handFrame(B.rhand, X, Y, Z, k);
+    O = B.rhand.getWorldPosition(new V3()).addScaledVector(X, 0.078).addScaledVector(Y, 0.034);
+    let l = new V3().crossVectors(dir, top),
+      seat = O.clone().addScaledVector(dir, MAGS.pistol[0]).addScaledVector(top, MAGS.pistol[1] + 0.017),
+      Yl = top.clone().multiplyScalar(0.9).addScaledVector(l, 0.35).normalize(),
+      Xl = ortho(l.clone().multiplyScalar(0.75).addScaledVector(dir, 0.65), Yl),
+      at = fetchMag(rl, seat.clone().addScaledVector(l, -0.05), seat, top, B, F, Rt),
+      w = ss(clamp(rl / 0.12, 0, 1)) * (1 - ss(clamp((rl - 0.84) / 0.16, 0, 1)));
+    solveTwoBone(B.lup, B.lfore, B.lhand, at.clone().addScaledVector(Xl, -0.07).addScaledVector(Yl, -0.03), Sl.addScaledVector(Rt, -0.3).add(new V3(0, -0.6, 0)), w);
+    handFrame(B.lhand, Xl, Yl, new V3().crossVectors(Xl, Yl), w);
+    if (rl > 0.17 && rl < 0.72 && !(rl > 0.37 && rl < 0.46)) {
+      setMesh(meshFor('pistol-mag'), at.addScaledVector(top, 0.033), dir, top, l);
+    }
+  }
+  /* what the fingers are closed around (entities/grip.js) */
+  function holds(p, d, c) {
+    let id = p.weapon,
+      busy = HWX.climb && HWX.climb.active(p);
+    c.holdR = busy ? null : id === 'fists' ? (p.punchClock >= 0 ? 'fist' : null) : d.kind === 'gun' ? 'grip' : d.kind !== 'throw' ? 'fist' : p.hwA.grenade.clip > 0 && !(p.hwTh && p.hwTh.out) ? 'ball' : null;
+    c.holdL = busy ? null : d.kind === 'gun' ? (d.two || p.hwRl > 0 ? 'under' : c.aimW > 0.4 ? 'wrap' : null) : (id === 'bat' && p.hwSw) || (id === 'fists' && p.punchClock >= 0) ? 'fist' : null;
+  }
   function hideAll() {
     for (let k in meshes) {
       meshes[k].visible = false;
@@ -2074,6 +2147,9 @@ const HWW = (() => {
     p.hwGun = false;
     if (!B || !B.rup || st !== 'foot' || !d || c.ragdoll) {
       hideAll();
+      if (c) {
+        c.holdR = c.holdL = null;
+      }
       if (arcLine) {
         arcLine.visible = false;
       }
@@ -2082,9 +2158,13 @@ const HWW = (() => {
       return;
     }
     hideAll();
+    holds(p, d, c);
     p.hwKick = damp(p.hwKick, 0, 16, dt);
     let { F, Rt } = frameOf(p),
       chest = B.spine2.getWorldPosition(new V3());
+    if (id === 'pistol') {
+      pistolReload(p, c, B, F, Rt, chest);
+    }
     if (d.kind === 'gun' && d.two) {
       let w = c.aimW,
         gr = GRIP[id],
@@ -2109,6 +2189,7 @@ const HWW = (() => {
         rotWorld(B.spine2, Rp, pitchA * 0.18 * w);
         rotWorld(B.head, Rp, -pitchA * 0.2 * w);
       }
+      rotWorld(B.head, F, 0.13 * w); /* the cheek at the stock */
       Sr = B.rup.getWorldPosition(new V3());
       Pk = Sr.clone()
         .addScaledVector(Fp, 0.07)
@@ -2130,16 +2211,14 @@ const HWW = (() => {
           .add(new V3(0, -0.2, 0)),
         OA = Pk.clone().addScaledVector(s, -gr.butt[0]).addScaledVector(u, -gr.butt[1]),
         O = lerpV(OC, OA, w).addScaledVector(s, -p.hwKick * 0.035);
-      if (p.hwRl > 0 && !d.shell) {
-        let k = Math.sin(Math.PI * clamp(1 - p.hwRl / p.hwRlT, 0, 1));
-        s = s
-          .clone()
-          .applyAxisAngle(l, -0.35 * k)
-          .applyAxisAngle(UP, 0.25 * k)
-          .normalize();
-        u = ortho(UP, s);
+      let rl = p.hwRl > 0 && !d.shell ? clamp(1 - p.hwRl / p.hwRlT, 0, 1) : -1;
+      if (rl >= 0) {
+        /* a new magazine: the gun comes closer, its nose up, the left side turned to the hand that does the work */
+        let k = ss(clamp(rl / 0.14, 0, 1)) * (1 - ss(clamp((rl - 0.82) / 0.18, 0, 1)));
+        s = s.clone().applyAxisAngle(l, 0.3 * k).applyAxisAngle(UP, 0.18 * k).normalize();
+        u = ortho(UP, s).applyAxisAngle(s, 0.3 * k);
         l = new V3().crossVectors(s, u).normalize();
-        O.add(new V3(0, 0.04 * k, 0));
+        O.add(new V3(0, -0.05 * k * w, 0)).addScaledVector(F, -0.03 * k * w);
       }
       let gA = u.clone().multiplyScalar(Math.cos(0.26)).addScaledVector(s, Math.sin(0.26)),
         Yr = l.clone().negate(),
@@ -2179,6 +2258,15 @@ const HWW = (() => {
         Xl = ortho(l.clone().multiplyScalar(0.75).addScaledVector(s, 0.65), Yl),
         Zl = new V3().crossVectors(Xl, Yl),
         Wl = FG.clone().addScaledVector(Xl, -0.07).addScaledVector(Yl, -0.03);
+      let mg = null;
+      if (rl >= 0) {
+        let P1 = O.clone().addScaledVector(s, MAGS[id][0]).addScaledVector(u, MAGS[id][1] + 0.017);
+        FG = fetchMag(rl, FG, P1, u, B, F, Rt);
+        Wl = FG.clone().addScaledVector(Xl, -0.07).addScaledVector(Yl, -0.03);
+        if (rl > 0.17 && rl < 0.72) {
+          mg = O.clone().add(FG).sub(P1);
+        }
+      }
       if (d.shell && p.hwRl > 0) {
         let k = Math.sin(Math.PI * clamp(1 - p.hwRl / p.hwRlT, 0, 1));
         Wl = O.clone()
@@ -2202,6 +2290,15 @@ const HWW = (() => {
       handFrame(B.lhand, Xl, Yl, Zl);
       let m = meshFor(id);
       setMesh(m, O, s, u, l);
+      {
+        let G2 = geoFor(mg ? id + '-bare' : id);
+        if (m.geometry !== G2) {
+          m.geometry = G2;
+        }
+        if (mg && !(rl > 0.37 && rl < 0.46)) {
+          setMesh(meshFor(id + '-mag'), mg, s, u, l);
+        }
+      }
       p.hwGun = true;
       if (meshes.pump && id === 'shotgun') {
         let PO = O.clone()
@@ -2351,6 +2448,15 @@ const HWW = (() => {
       let th = p.hwTh,
         m = meshFor('grenade'),
         Sr = B.rup.getWorldPosition(new V3());
+      if (p.aiming && c.aimW > 0.02 && !(th && th.t < 0.3)) {
+        /* ready to throw: the arm drawn back, the other hand shows the way */
+        let w = ss(clamp(c.aimW, 0, 1)),
+          Sl = B.lup.getWorldPosition(new V3());
+        rotWorld(B.spine1, UP, -0.3 * w);
+        solveTwoBone(B.rup, B.rfore, B.rhand, local(chest, F, Rt, [0.34, 0.2, -0.2]), Sr.clone().addScaledVector(Rt, 0.5).add(new V3(0, -0.25, 0)).addScaledVector(F, -0.15), w);
+        solveTwoBone(B.lup, B.lfore, B.lhand, local(chest, F, Rt, [-0.2, 0.02, 0.56]), Sl.clone().addScaledVector(Rt, -0.4).add(new V3(0, -0.4, 0)), w);
+        Sr = B.rup.getWorldPosition(new V3());
+      }
       if (th) {
         th.t += dt / 0.8;
         let t = th.t,
@@ -3252,6 +3358,7 @@ const HWW = (() => {
     ORDER,
     give,
     model: (id) => [geoFor(id), material()], // for soldiers
+    hideAll,
     equip,
     S,
     meshFor,

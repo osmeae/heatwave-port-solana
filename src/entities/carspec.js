@@ -14,6 +14,8 @@ const TRUCK = { ...NORMAL, grip: 1.07, brake: 0.86, tail: 1.2, roll: 3.4, dive: 
 
 const DRIFT = { rwd: { deep: 42, fade: 2, hang: 0.8, swing: 1.6, whip: 0, wide: 0, burn: 1.1 }, awd: { deep: 28, fade: 6, hang: 0.75, swing: 1.6, whip: 0, wide: 0.16, burn: 1.05 }, fwd: { deep: 12, fade: 20, hang: 0, swing: 2.1, whip: 26, wide: 0, burn: 0 } };
 
+const HEAVY = { deep: 16, fade: 12, hang: 0.25 }; // lorries and buses had the pull of a saloon car (0-100 in 6.6 s) and slid like one
+
 const CARS = {
   sedan: { zero100: 6.8, top: 176 },
   taxi: { grip: 1.36, brake: 1.09, roll: 3.2, zero100: 7.4, top: 168 },
@@ -26,9 +28,14 @@ const CARS = {
   concept: { ...SPORT, grip: 1.95, brake: 1.36, tail: 1.18, roll: 1.6, dive: 1.3, zero100: 2.7, top: 270 },
   pickup: { ...TRUCK, grip: 1.09, brake: 0.85, tail: 1.15, zero100: 8.2, top: 158, circle: 7 },
   jeep: { ...TRUCK, grip: 1.22, brake: 0.98, roll: 3.2, zero100: 8, top: 148, circle: 6.6 },
-  mtruck: { ...TRUCK, grip: 0.95, brake: 0.74, roll: 3, hz: 1.4, zero100: 24, top: 104, circle: 9.4 },
+  mtruck: { ...TRUCK, ...HEAVY, grip: 0.95, brake: 0.74, roll: 3, hz: 1.4, zero100: 24, top: 104, circle: 9.4 },
   tank: { ...TRUCK, grip: 1.05, brake: 0.95, roll: 1.2, dive: 1.6, squat: 1.6, hz: 1.35, damp: 0.7, zero100: 40, top: 64, circle: 9 },
   van: { ...TRUCK, grip: 1.04, brake: 0.83, roll: 3.5, zero100: 12, top: 142, circle: 6.9 },
+  estate: { grip: 1.36, brake: 1.1, zero100: 7.6, top: 172 },
+  cuv: { grip: 1.32, brake: 1.08, roll: 3.2, zero100: 8.2, top: 162, circle: 5.7 },
+  classic: { grip: 1.17, brake: 0.92, tail: 1.1, roll: 4.4, dive: 3, squat: 2, hz: 1.25, damp: 0.36, slipF: 9, slipR: 7.8, zero100: 8.8, top: 158, circle: 6.4 }, // long, soft and heavy
+  truck: { ...TRUCK, ...HEAVY, grip: 0.93, brake: 0.76, roll: 3.2, hz: 1.4, zero100: 19, top: 112, circle: 8.4 },
+  bus: { ...TRUCK, ...HEAVY, grip: 0.86, brake: 0.72, roll: 2.6, hz: 1.3, damp: 0.55, zero100: 25, top: 104, circle: 10.4 },
 };
 
 export const GEARS = [3.4, 2.2, 1.6, 1.25, 1, 0.82]; // the same steps as the engine sound (game/audio.js)

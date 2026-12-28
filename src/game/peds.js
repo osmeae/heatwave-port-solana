@@ -118,7 +118,7 @@ export class Ped {
       sys.civBrain(this, dt);
     }
     this.y = damp(this.y, sys.groundAt(this), 14, dt);
-    this.pos.y = this.y + (this.hopT > 0 ? Math.sin(Math.min(1, this.hopT / 0.62) * Math.PI) * 0.95 : 0);
+    this.pos.y = this.y + (this.hopT > 0 ? Math.sin(Math.min(1, this.hopT / (this.hopL || 0.62)) * Math.PI) * 0.95 : 0);
     let hit = sys.g.vehicleHitting(this.pos, 0.25, null);
     if (hit) {
       let sp = hit.rel.length(),
@@ -232,7 +232,7 @@ export class Ped {
 }
 
 export class Peds {
-  constructor(game) { this.g = game; this.list = []; this.r = rng(321); this.spawning = 0; this.free = []; this.blocksIJ = new Map(); }
+  constructor(game) { this.g = game; this.list = []; this.soon = []; this.r = rng(321); this.spawning = 0; this.free = []; this.blocksIJ = new Map(); }
 
   async init(status) {
     let g = this.g,
@@ -305,18 +305,35 @@ export class Peds {
     return p.gyV;
   }
 
-  async spawnPed(names, setup) {
+  // Of several models the one that nobody near this place has: friends who walk side by side as twins spoil the whole street.
+  // `soon`: people who are still being made
+  unlike(names, at) {
+    const N = names.length; let k = Math.floor(this.r() * N); if (N < 2 || !at) return names[k];
+    let best = names[k], far = -1;
+    for (let i = 0; i < N && far < 900; i++, k = (k + 1) % N) {
+      const n = names[k]; let d = 900;
+      for (const q of this.list) if (q.alive && q.c.T.name === n) d = Math.min(d, (q.pos.x - at.x) ** 2 + (q.pos.z - at.z) ** 2);
+      for (const q of this.soon) if (q.n === n) d = Math.min(d, (q.x - at.x) ** 2 + (q.z - at.z) ** 2);
+      if (d > far) { far = d; best = n; }
+    }
+    return best;
+  }
+
+  // setup(p) puts the person in place and may dress him; `p.known`: he must look as in his picture (the driver of a car that was just pulled out of it)
+  async spawnPed(names, setup, at) {
     this.spawning++;
+    const name = this.unlike(names, at), w = { n: name, x: at ? at.x : 1e6, z: at ? at.z : 1e6 };
+    this.soon.push(w);
     try {
-      const name = names[Math.floor(this.r() * names.length)];
       const c = await this.g.lib.spawn(name);
       const p = new Ped(this, c, 'civ');
       setup(p);
+      if (!c.outfit && !p.known) c.dress();
       p.setPose();
       this.g.engine.scene.add(c.root);
       this.list.push(p);
       return p;
-    } finally { this.spawning--; }
+    } finally { this.spawning--; this.soon.splice(this.soon.indexOf(w), 1); }
   }
 
   pickNames(d) { return d === 'beach' ? BEACH.filter((n) => this.civM.includes(n) || this.civF.includes(n)) : this.r() < 0.55 ? this.civM : this.civF; }
@@ -718,6 +735,7 @@ export class Peds {
       p.pos.y = 0;
       p.y = 0;
       p.heading = Math.atan2(pos.x - from.x, pos.z - from.z);
+      p.known = !!N;
     }).then(p => {
       if (p) {
         this.assignNearestRing(p);
