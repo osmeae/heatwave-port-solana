@@ -1252,7 +1252,7 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
       v.handbrake = false;
       if (!wt.told) {
         wt.told = 1;
-        G.hud.subtitle(`The car is filling with water — get out! (<b>${G.touch && G.touch.enabled ? 'CAR' : 'F'}</b>)`, 4);
+        G.hud.subtitle(`The car is filling with water. Get out! (<b>${G.touch && G.touch.enabled ? 'CAR' : 'F'}</b>)`, 4);
       }
       if (inp.hit('f') || inp.hit('e') || inp.hit('enter') || (wt.fill > 0.55 && Math.abs(v.speed || 0) < 5)) {
         p.exitCar();

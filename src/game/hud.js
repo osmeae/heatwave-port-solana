@@ -1,5 +1,6 @@
 // The heads-up display: map, health, money, weapon, speed, goals, messages. It writes to the page only when a value really changed.
-// For other modules:  notify(text)  subtitle(html, s)  help(html, s)  prompt(id, html, s)  big(title, sub, good)  timer(s)  area(name)  feed(html, icon)
+// For other modules:  notify(text)  subtitle(html, s)  help(html, s)  prompt(id, html, s)  big(title, sub, good, s)  timer(s)  area(name)  feed(html, icon)
+// Every message ends by itself (game/later.js counts seconds of play); wipe() takes all of them away at once: death, arrest, another place, another game.
 // Places other modules may use: .hud-tr (top right: police), .hud-br (bottom right: vehicle display), .hud-prompts (tappable signs in the lower middle),
 // pauseEl with .hud-tabs / .hud-panel (pause menu). Maps are in map.js, title and pause menu in screens.js, the look in hud-style.js.
 import { clamp } from '../core/utils.js';
@@ -9,6 +10,7 @@ import { svg } from './icons.js';
 import { situation, translate } from './prompts.js';
 import { Maps, BigMap } from './map.js';
 import { Screens } from './screens.js';
+import { Later } from './later.js';
 
 // phones: what stands in the column beside the map, and in the one under the buttons (from top to bottom; the order is set in hud-style.js)
 const BESIDE = ['.hud-br', '.hwc-sc', '.hws-hud', '.hwc-pop', '.hwc-meter'], UNDER = ['.hud-radio', '#hwcs'];
@@ -19,7 +21,7 @@ const SIGN = [[/police|cop|officer|arrest|bail|fine\b|record/i, 'shield'], [/hos
 const signOf = (t) => (SIGN.find(([r]) => r.test(t)) || [0, 'alert'])[1];
 
 export class HUD {
-  constructor(game) { this.g = game; this.mapOpen = false; this.timers = {}; this.hurtA = 0; this.xhHit = 0; this.v = {}; this.goal = null; this.cursor = false; this.fq = []; this.cashT = 8; this.wpnT = 0; this.hpT = 0; }
+  constructor(game) { this.g = game; this.mapOpen = false; this.later = new Later(); this.tired = new Map(); this.hurtA = 0; this.xhHit = 0; this.v = {}; this.goal = null; this.cursor = false; this.fq = []; this.cashT = 8; this.wpnT = 0; this.hpT = 0; }
   // run fn only when the value is new
   set(k, x, fn) { if (this.v[k] !== x) { this.v[k] = x; fn(x); } }
 
@@ -100,31 +102,37 @@ export class HUD {
   hideTitle() { this.screens.endTitle(); }
 
   // ---------------- messages ----------------
-  timed(el, key, dur) { el.classList.remove('gone'); el.style.opacity = 1; clearTimeout(this.timers[key]); this.timers[key] = setTimeout(() => { el.style.opacity = 0; this.timers[key] = setTimeout(() => el.classList.add('gone'), 700); }, dur * 1000); } // gone: takes no room in the columns of a phone
+  timed(el, key, dur) { el.classList.remove('gone'); el.style.opacity = 1; this.later.set(key, dur, () => this.untime(el, key)); }
+  untime(el, key) { el.style.opacity = 0; this.later.set(key, 0.7, () => el.classList.add('gone')); } // gone: takes no room in the columns of a phone
   // a short instruction, top left. Long texts come as several cards, one after the other
   help(html, dur = 6) {
     const use = /^<b>E<\/b>\s*(.+)$/.exec(html); if (use && dur < 1.5) return this.prompt('use', `<b>E</b> ${use[1]}`, dur + 0.15);
     if (/to (?:drive|fly) the/.test(html) && dur < 5) return; // getting in has its own sign (features/hints.js)
-    const plain = html.replace(/<[^>]+>/g, '').length, parts = plain <= 130 ? [html] : html.split(/<br>|\s·\s|(?<=\.)\s+/).filter((x) => x.trim()); clearTimeout(this.timers.help);
-    const next = () => { const t = parts.shift(); if (!t) return this.hideHelp(); this.helpRaw = t; this.card(translate(t)); this.timers.help = setTimeout(next, parts.length || plain > 130 ? 3400 : dur * 1000); }; next();
+    const plain = html.replace(/<[^>]+>/g, '').length, parts = plain <= 130 ? [html] : html.split(/<br>|\s·\s|(?<=\.)\s+/).filter((x) => x.trim());
+    const next = () => { const t = parts.shift(); if (!t) return this.hideHelp(); this.helpRaw = t; this.card(translate(t)); this.later.set('help', parts.length || plain > 130 ? 3.4 : dur, next); }; next();
   }
-  card(html, done = false) { const e = this.el.help; e.innerHTML = html; e.style.opacity = 1; e.classList.add('in'); e.classList.toggle('done', done); this.v.help = true; }
-  hideHelp() { const e = this.el.help; clearTimeout(this.timers.help); this.helpRaw = null; this.v.help = false; e.style.opacity = 0; clearTimeout(this.timers.helpX); this.timers.helpX = setTimeout(() => { if (!this.v.help) e.classList.remove('in'); }, 320); }
+  // the card itself; `by`: who put it there (features/hints.js takes only its own ones away). It never stays longer than 20 s
+  card(html, by = 'help') { const e = this.el.help; e.innerHTML = html; e.style.opacity = 1; e.classList.add('in'); e.classList.remove('done'); this.v.help = true; this.cardOf = by; this.later.stop('helpX'); this.later.set('help', 20, () => this.hideHelp()); }
+  hideHelp() { const e = this.el.help; this.later.stop('help'); this.helpRaw = null; this.v.help = false; this.cardOf = ''; e.style.opacity = 0; this.later.set('helpX', 0.32, () => { if (!this.v.help) e.classList.remove('in'); }); }
   // what a key would do right here; call it again and again while it is true (on a phone the sign itself is the button: no key on it)
   prompt(id, html, sec = 0.5, key = 'e') { const P = this.pr; if (P.on && this.prId !== id && (RANK[this.prId] || 2) > (RANK[id] || 2)) return; this.prT = sec; this.prId = id; this.prK = key; if (P.html !== html) { P.html = html; P.innerHTML = translate(this.g.input.device === 'touch' ? html.replace(/^<b>[A-Z]<\/b>\s*/, '') : html); } if (!P.on) { P.on = true; P.style.display = 'flex'; } }
   notify(text, ic) { this.feed(rich(text), ic || signOf(String(text))); }
-  // news above the map: at most three at a time, the rest wait; the same news twice counts up
+  // news above the map: at most three at a time, the rest wait (not for long: old news is no news). The same news again counts up and stays a little longer, 12 s at most;
+  // whoever goes on repeating it after that is not heard for a while
   feed(html, ic = 'alert', sec = 4.8) {
-    for (const d of this.el.feed.children) if (d.h === html && !d.gone) { d.n = (d.n || 1) + 1; let e = d.querySelector('em'); if (!e) d.lastChild.appendChild((e = document.createElement('em'))); e.textContent = '×' + d.n; clearTimeout(d.t); d.t = setTimeout(() => this.drop(d), sec * 1000); return; }
-    if (this.fq.some((x) => x.html === html)) return; this.fq.push({ html, ic, sec }); if (this.fq.length > 6) this.fq.shift(); if (!this.timers.pump) this.pump();
+    for (const d of this.el.feed.children) if (d.h === html && !d.gone) { d.n = (d.n || 1) + 1; let e = d.querySelector('em'); if (!e) d.lastChild.appendChild((e = document.createElement('em'))); e.textContent = '×' + d.n; d.t = Math.min(sec, 12 - d.age); return; }
+    if (this.tired.has(html) || this.fq.some((x) => x.html === html)) return; this.fq.push({ html, ic, sec, age: 0 }); if (this.fq.length > 6) this.fq.shift(); this.pump();
   }
   pump() {
-    this.timers.pump = 0; const box = this.el.feed, room = (document.body.classList.contains('touch') ? 2 : 3) - box.children.length; if (!this.fq.length) return; if (room <= 0) { this.timers.pump = setTimeout(() => this.pump(), 500); return; }
-    const x = this.fq.shift(), d = document.createElement('div'); d.h = x.html; d.innerHTML = svg(x.ic) + `<span>${x.html}</span>`; box.appendChild(d); setTimeout(() => d.classList.add('in'), 30);
-    d.t = setTimeout(() => this.drop(d), x.sec * 1000); if (this.fq.length) this.timers.pump = setTimeout(() => this.pump(), 420);
+    const box = this.el.feed; if (this.pumpT > 0 || !this.fq.length || box.children.length >= (document.body.classList.contains('touch') ? 2 : 3)) return; this.pumpT = 0.42;
+    const x = this.fq.shift(), d = document.createElement('div'); d.h = x.html; d.t = x.sec; d.age = 0; d.innerHTML = svg(x.ic) + `<span>${x.html}</span>`; box.appendChild(d);
   }
-  drop(d) { d.gone = true; d.classList.remove('in'); setTimeout(() => d.remove(), 320); }
-  subtitle(html, dur = 5) { this.el.sub.innerHTML = translate(html); this.timed(this.el.sub, 'sub', dur); }
+  drop(d) { d.gone = true; d.t = 0.32; d.classList.remove('in'); if (d.age > 11.5) this.tired.set(d.h, 15); }
+  news(dt) {
+    this.pumpT = (this.pumpT || 0) - dt; const L = this.el.feed.children; for (let i = L.length - 1; i >= 0; i--) { const d = L[i]; d.age += dt; if (!d.gone && d.age > 0.03 && !d.lit) { d.lit = true; d.classList.add('in'); } if ((d.t -= dt) <= 0) { if (d.gone) d.remove(); else this.drop(d); } }
+    if (this.fq.length) { for (const x of this.fq) x.age += dt; while (this.fq.length && this.fq[0].age > 10) this.fq.shift(); this.pump(); } if (this.tired.size) for (const [h, t] of this.tired) if (t <= dt) this.tired.delete(h); else this.tired.set(h, t - dt);
+  }
+  subtitle(html, dur = 5) { if (!html) { if (this.later.has('sub')) this.untime(this.el.sub, 'sub'); return; } this.el.sub.innerHTML = translate(html); this.timed(this.el.sub, 'sub', dur); }
   area(name) { this.el.area.textContent = name; this.timed(this.el.area, 'area', 4); }
   vehicleName(name) { this.el.veh.textContent = name; this.timed(this.el.veh, 'veh', 4); }
   radio(name, genre) { const r = this.el.radio; r.children[1].textContent = name; r.children[2].textContent = genre || ''; this.timed(r, 'radio', 3); }
@@ -137,9 +145,15 @@ export class HUD {
   carDamage() {}
   wantedUp() {}
   hitMarker(ped) { if (ped) this.xhHit = 0.18; }
-  big(text, sub = '', pass = false) {
-    const b = this.el.big, over = this.g.deathT !== undefined && this.g.deathT < 1; clearTimeout(this.timers.big); if (!text) { b.style.opacity = 0; return; }
-    b.className = 'hud-big ' + (over ? 'end' : pass && /^(Mission|Replay|Side job)/.test(sub) ? 'start' : pass ? 'pass' : 'fail'); b.children[0].textContent = text; b.children[1].textContent = sub; b.style.opacity = 1; if (pass) this.timers.big = setTimeout(() => (b.style.opacity = 0), 3800);
+  // the title in the middle. It goes after a few seconds whatever it says; only LIGHTS OUT and ARRESTED stay, until he is back on his feet
+  big(text, sub = '', pass = false, sec = pass ? 3.8 : 4.2) {
+    const b = this.el.big, over = this.g.deathT !== undefined && this.g.deathT < 1; this.later.stop('big'); this.bigOver = !!text && over; document.body.classList.toggle('titled', !!text); if (!text) { b.style.opacity = 0; return; }
+    b.className = 'hud-big ' + (over ? 'end' : pass && /^(Mission|Replay|Side job)/.test(sub) ? 'start' : pass ? 'pass' : 'fail'); b.children[0].textContent = text; b.children[1].textContent = sub; b.style.opacity = 1; if (!over) this.later.set('big', sec, () => this.big(null));
+  }
+  // everything that was said about the place, the job or the life that is over now. all: the news as well (another game)
+  wipe(all) {
+    const L = this.later; if (HWX.lists) HWX.lists.shut(); this.big(null); this.hideHelp(); for (const [k, e] of [['sub', this.el.sub], ['radio', this.el.radio], ['area', this.el.area], ['veh', this.el.veh]]) if (L.has(k)) this.untime(e, k); this.pr.on = false; this.pr.style.display = 'none'; if (HWX.flightHud) HWX.flightHud.clearTip();
+    if (all) { this.timer(null); this.goal = null; this.fq.length = 0; this.tired.clear(); this.el.feed.textContent = ''; if (this.g.police.ui) this.g.police.ui.wipe(); }
   }
   timer(sec) {
     const e = this.el.timer; if (sec == null) { this.tmP = undefined; this.set('tm', '', () => { e.style.display = 'none'; }); return; }
@@ -155,10 +169,16 @@ export class HUD {
     return M.obj || '';
   }
 
+  // put somewhere else (cheat, stairs, taxi): the words about the old place go. What was said in the same moment belongs to the new one
+  moved(q) {
+    const o = this.wasAt || (this.wasAt = q.clone()), far = Math.hypot(q.x - o.x, q.z - o.z) > 120; o.copy(q); if (!far) return; if (HWX.lists) HWX.lists.shut(); const L = this.later; if (L.age('sub') > 0.4) this.subtitle(''); if (this.v.help && L.age('help') > 0.4) this.hideHelp(); this.pr.on = false; this.pr.style.display = 'none';
+  }
+
   // ---------------- every frame ----------------
   update(dt) {
     const g = this.g, p = g.player, el = this.el, play = g.state === 'play'; this.set('root', play, (v) => { this.root.style.display = this.prompts.style.display = v ? '' : 'none'; });
     this.screens.tick(dt); if (!play) return; if (this.mapOpen) this.big2.tick(dt); if (g.paused || this.mapOpen) return;
+    this.later.tick(dt); this.news(dt); if (this.bigOver && g.deathT === undefined) this.big(null); this.moved(p.renderPos);
     // health comes back slowly up to 60 when nothing has hit you for a while
     this.regT = (this.regT || 0) + dt; if (g.deathT === undefined && p.state !== 'dead' && p.state !== 'busted' && this.regT > 6 && p.health > 0 && p.health < 60) p.health = Math.min(60, p.health + dt * 2.5);
     this.mmT = (this.mmT || 0) + dt; if (this.mmT > 1 / 31) { this.maps.track(this.mmT); this.mmT = 0; this.maps.mini(el.mm, this.mmQ, this.dpr); }
@@ -178,7 +198,7 @@ export class HUD {
     this.set('obj', this.objective(), (t) => { el.obj.classList.toggle('on', !!t); if (t) { el.objT.innerHTML = t; el.obj.classList.remove('new'); void el.obj.offsetWidth; el.obj.classList.add('new'); } });
     // the weapon: always with a gun in hand, for a moment after a change otherwise. features/arsenal.js fills in name and rounds
     if (p.weapon !== this.lastWeapon) { this.lastWeapon = p.weapon; this.wpnT = 3; } this.wpnT -= dt; const foot = p.state === 'foot', gun = HWX.weapon ? HWX.weapon.kind !== 'melee' : p.weapon === 'pistol';
-    this.set('wpn', foot && (gun || (this.wpnT > 0 && p.weapon !== 'fists')), (v) => { clearTimeout(this.timers.wpn); el.wpn.classList.toggle('off', !v); if (v) el.wpn.style.display = ''; else this.timers.wpn = setTimeout(() => { el.wpn.style.display = 'none'; }, 420); });
+    this.set('wpn', foot && (gun || (this.wpnT > 0 && p.weapon !== 'fists')), (v) => { this.later.stop('wpn'); el.wpn.classList.toggle('off', !v); if (v) el.wpn.style.display = ''; else this.later.set('wpn', 0.42, () => { el.wpn.style.display = 'none'; }); });
     // car display, ten times a second
     const v = p.state === 'car' ? p.vehicle : null; this.set('car', !!v, (on) => { el.speed.style.display = on ? 'block' : 'none'; el.rev.style.display = on ? 'flex' : 'none'; if (!on) { el.dmg.style.display = 'none'; this.v.dmgOn = false; } });
     if (v && (this.spT = (this.spT || 0) - dt) <= 0) {

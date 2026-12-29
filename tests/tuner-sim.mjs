@@ -4,6 +4,7 @@
 // how many pictures come late, and "flips": the same step up and down again within 20 seconds, which the eye would see as flicker.
 import { Tuner } from '../src/core/tuner.js';
 import { guessCard } from '../src/core/quality.js';
+const helps = (card, phone) => !phone && !/Apple (M|A)\d/i.test(card || ''); // as in src/core/prepass.js
 
 const rnd = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const MAC = { w: 1536, h: 864, dpr: 2 };
@@ -23,10 +24,10 @@ export const MACHINES = [
   { name: 'fast card, slow processor (1440p)', w: 2560, h: 1300, dpr: 1, hz: 60, card: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3070)', g: 3, c: 0.5, cores: 4, timer: true, px: 1, geo: 1 },
 ];
 
-export function play(m, { seconds = 720, log = false, saved = null, events = [] } = {}) {
-  const r = rnd(m.name.length * 7919 + 5), env = { w: m.w, h: m.h, dpr: m.dpr, lean: !!m.lean, phone: m.phone || false }, guess = guessCard(m.card, m.cores, 8); if (guess.low) env.lean = true;
-  const T = new Tuner({ env, guess, saved }), hist = []; let P = 1000 / m.hz, saver = 1, t = 0, cpuEnd = 0, gpuFree = 0, place = 0.9, want = 0.9, nextPlace = 45, late = 0, shown = 0, last = -1, seen = 0; const queue = [], answers = [], fl = [];
-  const costG = (k) => { const e = T.env, A = (e.w * e.h) / 1e6, M = A * k.pr * k.pr, O = A * k.out * k.out, n = e.lean ? 1.3 : [2.5, 1.75, 1.6][k.shadowRate]; return m.geo * (0.9 + 0.3 * k.drawDist + 0.3 / k.detail + 0.012 * (k.peds + k.traffic)) + m.px * M * (e.lean ? 1.7 : 2.7) + n * (0.15 + 0.25 * (k.shadow / 2048) ** 2) * m.geo + (k.ao ? M * (0.5 + 0.02 * k.ao) : 0) + M * (k.bloom ? 0.1 * k.bloom : 0) + O * (m.out || 1) * (k.pr < k.out * 0.985 ? 0.2 : 0.08) + 0.3; };
+export function play(m, { seconds = 720, log = false, saved = null, events = [], mode = 'auto', full = false } = {}) {
+  const r = rnd(m.name.length * 7919 + 5), env = { w: m.w, h: m.h, dpr: m.dpr, lean: !!m.lean, phone: m.phone || false, once: helps(m.card, m.phone), full }, guess = guessCard(m.card, m.cores, 8); if (guess.low && mode === 'auto') env.lean = true; if (mode !== 'auto') env.lean = m.phone === true;
+  const T = new Tuner({ env, guess, saved, mode }), hist = []; let P = 1000 / m.hz, saver = 1, t = 0, cpuEnd = 0, gpuFree = 0, place = 0.9, want = 0.9, nextPlace = 45, late = 0, shown = 0, last = -1, seen = 0; const queue = [], answers = [], fl = [];
+  const costG = (k) => { const e = T.env, A = (e.w * e.h) / 1e6, M = A * k.pr * k.pr, O = A * k.out * k.out, n = e.lean ? 1.3 : [2.5, 1.75, 1.6][k.shadowRate]; return m.geo * (0.9 + 0.3 * k.drawDist + 0.3 / k.detail + 0.012 * (k.peds + k.traffic)) + m.px * M * (e.lean ? 1.7 : e.once ? 1.95 : 2.6) + (e.once && !e.lean ? 0.35 * m.geo : 0) + n * (0.15 + 0.25 * (k.shadow / 2048) ** 2) * m.geo + (k.ao ? M * (0.5 + 0.02 * k.ao) : 0) + M * (k.bloom ? 0.1 * k.bloom : 0) + O * (m.out || 1) * (k.pr < k.out * 0.985 ? 0.2 : 0.08) + 0.3; };
   const costC = (k) => 3.4 + 0.03 * k.peds + 0.025 * k.traffic + 0.7 * k.drawDist + 0.3 / k.detail + (T.env.lean ? 0.3 : [2.5, 1.75, 1.6][k.shadowRate] * 0.35 + (k.ao ? 0.7 : 0) + 0.6);
   const state = () => `${T.gi}/${T.ci}/${T.div}`; let now = state(); hist.push([0, now]);
   while (t < seconds * 1000) {
@@ -40,7 +41,7 @@ export function play(m, { seconds = 720, log = false, saved = null, events = [] 
   // settled: from here on it stays within two steps of where it is a while later
   const num = (s) => s.split('/').map(Number), mid = num((hist.filter((h) => h[0] < 45).pop() || hist[0])[1]); let settle = 0; for (const [s, h] of hist) { if (s > 45) break; const q = num(h); if (Math.abs(q[0] - mid[0]) > 2 || Math.abs(q[1] - mid[1]) > 2 || q[2] !== mid[2]) settle = -1; else if (settle < 0) settle = s; }
   let flips = 0; for (let i = 2; i < hist.length; i++) if (hist[i][0] > 45 && hist[i][1] === hist[i - 2][1] && hist[i][0] - hist[i - 1][0] < 20) flips++; const after = hist.filter((h) => h[0] > 45).length, w = T.say(), lo = Math.min(...fl), hi = Math.max(...fl);
-  return { T, name: m.name, text: `${w.name}${T.env.lean ? ' (light)' : ''} ${w.percent}%, ${w.fps} fps`, settle: settle.toFixed(1) + ' s', range: `${Math.round((lo / m.dpr) * 100)}-${Math.round((hi / m.dpr) * 100)}%`, perMin: (after / ((seconds - 45) / 60)).toFixed(1), flips, late: ((late / Math.max(1, shown)) * 100).toFixed(1) + '%', changes: T.changes };
+  return { beats: hist.filter((h, i) => i && h[0] > 45 && h[1].split('/')[2] !== hist[i - 1][1].split('/')[2]).length / ((seconds - 45) / 60), avg: fl.reduce((a, b) => a + b, 0) / Math.max(1, fl.length), fpsAvg: shown / (seconds - 40), T, name: m.name, text: `${w.name}${T.env.lean ? ' (light)' : ''} ${w.percent}%, ${w.fps} fps`, settle: settle.toFixed(1) + ' s', range: `${Math.round((lo / m.dpr) * 100)}-${Math.round((hi / m.dpr) * 100)}%`, perMin: (after / ((seconds - 45) / 60)).toFixed(1), flips, late: ((late / Math.max(1, shown)) * 100).toFixed(1) + '%', changes: T.changes };
 }
 
 if (process.argv[1].endsWith('tuner-sim.mjs')) {

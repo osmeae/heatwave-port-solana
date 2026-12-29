@@ -39,8 +39,8 @@ async () => {
   const stat = () => `v ${R(kmh(), 0)} km/h  h ${R(p.pos.y, 0)} m  vs ${R(p.vel.y)}  pitch ${R(deg(att().pitch), 0)}  bank ${R(deg(att().bank), 0)}`;
   // hold a bank and a climb rate like a careful pilot
   const holdBank = (deg0, vs = 0) => (c, dt) => {
-    const a = c.attitude(), eb = (deg0 * Math.PI) / 180 - a.bank, er = eb * 2.2 - (c.w.z || 0) * 0.35;
-    c.ctl.ail = Math.max(-1, Math.min(1, er)); c._i = Math.max(-0.6, Math.min(0.6, (c._i || 0) + (vs - c.vel.y) * dt * 0.05)); c.ctl.el = Math.max(-1, Math.min(1, (vs - c.vel.y) * 0.09 + c._i));
+    c.ctl.ail = Math.max(-1, Math.min(1, (deg0 * Math.PI) / 180 / c.S.turn.bank)); // (the stick says how far to bank)
+    c._i = Math.max(-0.6, Math.min(0.6, (c._i || 0) + (vs - c.vel.y) * dt * 0.05)); c.ctl.el = Math.max(-1, Math.min(1, (vs - c.vel.y) * 0.09 + c._i));
   };
 
   if (want('takeoff')) {
@@ -69,8 +69,8 @@ async () => {
   }
   if (want('roll')) {
     for (const v of [40, 55, 75]) {
-      await air({ y: 400, v, thr: 0.8 }); await run(1.5); let acc = 0, pb = att().bank, y0 = p.pos.y, mn = 1e9, tt = 0, wm = 0; AP = null; key('d', true);
-      await run(12, (t) => { const b = att().bank; let d = b - pb; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; acc += d; pb = b; mn = Math.min(mn, p.pos.y); wm = Math.max(wm, Math.abs(p.w.z)); tt = t; return Math.abs(acc) < 2 * Math.PI && !p.dead; });
+      await air({ y: 400, v, thr: 0.8 }); await run(1.5); let acc = 0, pb = att().bank, y0 = p.pos.y, mn = 1e9, tt = 0, wm = 0; AP = null; await run(4); key('d', true); await run(0.07); key('d', false); await run(0.07); key('d', true);
+      await run(12, (t) => { const b = att().bank; let d = b - pb; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; acc += d; pb = b; mn = Math.min(mn, p.pos.y); wm = Math.max(wm, Math.abs(p.w.z)); tt = t; return Math.abs(acc) < 2 * Math.PI - 0.5 && !p.dead; });
       key('d', false); log('ROLL 360 at', R(v * 3.6, 0), 'km/h:', `${R(tt, 1)} s, peak ${R(deg(wm), 0)} deg/s, height ${R(p.pos.y - y0, 0)} m, turned ${R(deg(acc), 0)} deg`);
     }
   }

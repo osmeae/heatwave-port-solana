@@ -2708,12 +2708,12 @@ function hwMis(M) {
     M.hwAct = null;
     clean();
     g.hud.timer(null);
+    g.hud.subtitle(''); // an order of a job that is over
     if (ok) {
       g.hud.big(msg, sub || ``, true);
     } else if (msg) { // (without a word when another game is loaded)
       const t = String(msg).replace(/[.!]+$/, ''), why = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
       g.hud.big('MISSION FAILED', /^job (over|failed)$/i.test(t) && sub ? sub : why + '.' + (sub ? ' ' + sub : ``), false);
-      g.hud.timers.big = setTimeout(() => g.hud.big(null), 4200);
       if (g.deathT === undefined) {
         g.audio.play('wasted', { vol: 0.35 });
       }

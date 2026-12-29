@@ -30,7 +30,7 @@ Drive through an art deco beach town, steal a police car, race a grand prix, fly
 | On foot | WASD walk, Shift run, Space jump, Space again in the air climbs over a wall, E or F get in, use, buy, left click hit or shoot, right click aim, R reload, Q next weapon |
 | Car, boat | W/S gas and brake, A/D steer, Space handbrake, H horn or siren, R radio, V camera, F get out |
 | Tank | WASD drive, mouse turns the gun, left click fires, right click looks through the sight |
-| Plane | hold W to take off, mouse steers, A/D roll, Q/E rudder, F get out |
+| Plane | hold W to take off, mouse steers, hold A/D for a hard turn (tap twice: a roll), S before a runway: help with landing, Q/E rudder, F get out |
 | Helicopter | Space up, Shift down, W/S forward and back, mouse or A/D turn |
 | Fighter jet, army helicopter | left click gun, Space (jet, in the air) or X (helicopter) missile |
 | Always | M map, J jobs, N phone, K cheats, L full screen, Esc menu |

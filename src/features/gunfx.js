@@ -5,6 +5,7 @@
 //   HWX.gunfx.streak(a, b, w, hue, alpha)                          a line of fire for this one picture, bright at b
 //   HWX.gunfx.hit(pos, n, kind, k)                                 one shell arrives; kind: sand, grass, stone, metal, water
 //   HWX.gunfx.burst(pos, n, kind, k)                               a rocket or a tank shell arrives (on top of the explosion itself)
+//   HWX.gunfx.fireball(pos, vel, k)                                an aircraft blows up in the air
 import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
 import { GROUPS } from '../world/physics.js';
@@ -57,6 +58,13 @@ F.burst = (p, nn, kind = 'stone', k = 1) => {
   for (let i = 0; i < 12; i++) { const a = rnd() * 6.28, r = 2 + 3 * rnd(); fx.smoke.emit(p, _v.set(Math.cos(a) * r, 7 + 8 * rnd(), Math.sin(a) * r), 1.3 + rnd() * 0.8, 0.7 * k, 1.9 * k, [D[0] * 0.75, D[1] * 0.75, D[2] * 0.75, 0.9], [D[0], D[1], D[2], 0], 0.7, 9); } // earth thrown up …
   for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.28 + rnd() * 0.3, r = 9 + 5 * rnd(); fx.smoke.emit(_a.set(p.x, p.y + 0.35, p.z), _v.set(Math.cos(a) * r, 0.7 + rnd(), Math.sin(a) * r), 1.6 + rnd() * 0.9, 0.9 * k, 3.2 * k, [D[0], D[1], D[2], 0.5], [D[0], D[1], D[2], 0], 2.3, -0.05); } // … and dust that runs along the ground
   for (let i = 0; i < 16; i++) fx.add.emit(p, _v.set((rnd() - 0.5) * 24, 6 + 13 * rnd(), (rnd() - 0.5) * 24), 0.9 + rnd() * 0.9, 0.17 * k, -0.1, [9, 4.8, 1.4, 1], [2.5, 0.6, 0.1, 0], 0.3, 9.8); F.mark(p, nn, (3.4 + rnd()) * k);
+};
+// an aircraft blows up in the air: a ball of fire, burning pieces with it and a black cloud that hangs there. Drawn bigger the farther away it is
+F.fireball = (p, vel, k = 1) => {
+  const fx = HWX.g.fx, d = Math.hypot(p.x - cx, p.y - cy, p.z - cz), z = k * (1 + Math.min(2.4, d / 320)); fx.add.emit(p, _b.set(0, 0, 0), 0.16, 7 * z, 3, [9, 6, 3, 1], [4, 1.6, 0.4, 0], 0);
+  for (let i = 0; i < 14; i++) fx.add.emit(_a.set(p.x + (rnd() - 0.5) * 5, p.y + (rnd() - 0.5) * 4, p.z + (rnd() - 0.5) * 5), _v.copy(vel).multiplyScalar(0.35).add(_u.set((rnd() - 0.5) * 16, (rnd() - 0.3) * 12, (rnd() - 0.5) * 16)), 0.5 + rnd() * 0.6, (2.6 + 2.4 * rnd()) * z, 2.6 * z, [7, 2.9, 0.62, 0.9], [2.2, 0.4, 0.05, 0], 1.6, -1);
+  for (let i = 0; i < 12; i++) fx.smoke.emit(_a.set(p.x + (rnd() - 0.5) * 5, p.y + (rnd() - 0.5) * 4, p.z + (rnd() - 0.5) * 5), _v.copy(vel).multiplyScalar(0.12).add(_u.set((rnd() - 0.5) * 6, 1 + 3 * rnd(), (rnd() - 0.5) * 6)), 4.5 + rnd() * 3, 2.6 * z, 6 * z, [0.07, 0.065, 0.06, 0.95], [0.22, 0.21, 0.2, 0], 0.6, -0.3);
+  for (let i = 0; i < 16; i++) fx.add.emit(p, _v.copy(vel).multiplyScalar(0.5).add(_u.set((rnd() - 0.5) * 44, (rnd() - 0.25) * 34, (rnd() - 0.5) * 44)), 1.2 + rnd(), 0.35 * z, -0.1, [9, 4.8, 1.4, 1], [2.5, 0.6, 0.1, 0], 0.3, 9.8);
 };
 // which way does the surface look that a blast happened on? straight up when it is in the air
 F.floor = (p, out) => { const h = HWX.g.physics.ray(p.x, p.y + 0.8, p.z, 0, -1, 0, 3.2, GROUPS.STATIC); if (!h) return null; out.set(h.nx, h.ny, h.nz); return h; };

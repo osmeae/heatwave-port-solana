@@ -1,4 +1,4 @@
-import { surfaceWest } from '../world/isle.js';
+import { surfaceWest, roadY } from '../world/isle.js';
 import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
 import { hwLean } from '../core/vendor-hooks.js';
@@ -243,11 +243,10 @@ function hwChase(P) {
     d.classList.remove('on');
     void d.offsetWidth;
     d.classList.add('on');
-    clearTimeout(d.hwT);
-    d.hwT = setTimeout(() => {
+    g.hud.later.set('pop' + h.pops.indexOf(d), 2.2, () => {
       d.classList.remove('on');
       d.hwN = 0;
-    }, 2200);
+    });
   }
   function meter(txt) {
     let h = hud();
@@ -1035,6 +1034,24 @@ function hwChase(P) {
     [0, 1],
     [-1, 0],
   ];
+  const taken = [null, null, null, null],
+    BP = { x: 0, z: 0 };
+  // place i of the box round his car. On the driver's side there stays room to open the door (pullout.js)
+  function boxAt(i, cp, f, rt, T, gap, w) {
+    const s = BOXS[i],
+      side = s[1] < 0 ? 1.9 : w >= 4 ? 0.8 : 1.4;
+    BP.x = cp.x + f.x * s[0] * (T.L / 2 + gap) + rt.x * s[1] * (T.W + side);
+    BP.z = cp.z + f.z * s[0] * (T.L / 2 + gap) + rt.z * s[1] * (T.W + side);
+  }
+  // does the straight way from o to q lead through the car at cp?
+  function throughHim(o, q, cp, f, rt, T) {
+    for (let k = 1; k < 8; k++) {
+      const x = o.x + ((q.x - o.x) * k) / 8 - cp.x,
+        z = o.z + ((q.z - o.z) * k) / 8 - cp.z;
+      if (Math.abs(x * f.x + z * f.z) < T.L / 2 + 1.4 && Math.abs(x * rt.x + z * rt.z) < T.W / 2 + 1.1) return true;
+    }
+    return false;
+  }
   let pitCD = 0,
     boxT = 0;
   function steerTo(u, v, tx, tz, tsp, e) {
@@ -1083,6 +1100,9 @@ function hwChase(P) {
       if (d < 10) {
         continue;
       }
+      if (!n.lane && alongRoad(u, v, o, n, dx, dz)) {
+        continue;
+      }
       let r = roadAt(o.x, o.z, 2),
         k = n.lane ? 0 : r && r.half > 7 ? 4 : 2.7, // points that already lie in their lane
         tx = n.x + (-dz / d) * k,
@@ -1095,6 +1115,44 @@ function hwChase(P) {
         m = Math.atan2(lx, lz);
       v.steer = cl(m * 2.2 + (u.avoid || 0) * 0.7, -1, 1);
     }
+  }
+  // Along the street and not straight at the next junction: after a corner that point is a hundred metres away, and on the way there they cut across the pavement into lamps and
+  // palms. Aims at a place a little ahead in the right-hand lane of the road that leads to junction n. Where traffic has made room for the siren (giveway.js) the free lane is in
+  // the middle, so there it drives between the others. false: not on a road, somebody else has to steer
+  function alongRoad(u, v, o, n, dx, dz) {
+    const z = Math.abs(dz) > Math.abs(dx),
+      r = z ? n.xr : n.zr;
+    if (!r || r.pos === undefined) return false;
+    const to = Math.sign(z ? dz : dx) || 1,
+      right = z ? -to : to,
+      lat = (z ? o.x : o.z) - r.pos,
+      wide = r.type === 'avenue',
+      left = Math.abs(z ? dz : dx);
+    if (Math.abs(lat) > 16) return false;
+    let side = right;
+    if (wide && lat * right < -1 && left > 26) side = -right; // on the wrong side of the median: over it stand palms, so change sides at the next junction
+    if (C.t > (u.midT || 0)) {
+      u.midT = C.t + 0.3;
+      u.mid = 0;
+      if (v.siren)
+        for (const c of g.traffic.cars) {
+          const p = c.v.group.position,
+            a = ((z ? p.z : p.x) - (z ? o.z : o.x)) * to,
+            q = (z ? p.x : p.z) - r.pos;
+          if (a > 4 && a < 48 && Math.abs(q) < r.half && (!wide || q * side > 0)) {
+            u.mid = 1;
+            break;
+          }
+        }
+    }
+    const k = side * (wide ? (u.mid ? 5 : 4) : u.mid ? 0.5 : 2.7),
+      far = Math.min(left + 4, (8 + Math.abs(v.speed) * 0.7) * (Math.abs(lat - k) > 4 ? 0.7 : 1)),
+      l = v.yaw(),
+      ax = z ? k - lat : to * far,
+      az = z ? to * far : k - lat,
+      m = Math.atan2(ax * Math.cos(l) - az * Math.sin(l), ax * Math.sin(l) + az * Math.cos(l));
+    v.steer = cl(m * 2.2 + (u.avoid || 0) * 0.7, -1, 1);
+    return true;
   }
   function tactics(e) {
     let car = pcar(),
@@ -1194,15 +1252,26 @@ function hwChase(P) {
     if (el.length) {
       el.sort((a, b) => a.d - b.d);
       boxT += e;
-      el.slice(0, 4).forEach((u, i) => {
-        let s = BOXS[i],
-          v = u.v,
-          gap = w >= 4 ? 2.6 : 3.3, // tactical units close the box tighter
-          side = w >= 4 ? 0.8 : 1.4,
-          tx = cp.x + f.x * s[0] * (T.L / 2 + gap) + rt.x * s[1] * (T.W + side),
-          tz = cp.z + f.z * s[0] * (T.L / 2 + gap) + rt.z * s[1] * (T.W + side),
+      taken.fill(null);
+      const gap = w >= 4 ? 2.6 : 3.3; // tactical units close the box tighter
+      el.slice(0, 4).forEach(u => {
+        let v = u.v,
           op = v.group.position,
+          best = 0,
+          bc = 1e9;
+        // the place it reaches without driving through him. (The first one always wanted to stand in front of him: whoever came from behind pushed his standing car down the street at 25 km/h)
+        for (let i = 0; i < 4; i++) {
+          if (taken[i]) continue;
+          boxAt(i, cp, f, rt, T, gap, w);
+          let q = Math.hypot(BP.x - op.x, BP.z - op.z) + (u.box === i + 1 ? -3 : 0) + [0, 2.5, 1, 0.5][i] + (throughHim(op, BP, cp, f, rt, T) ? 60 : 0);
+          if (q < bc) { bc = q; best = i; }
+        }
+        taken[best] = u;
+        boxAt(best, cp, f, rt, T, gap, w);
+        let tx = BP.x,
+          tz = BP.z,
           dd = Math.hypot(tx - op.x, tz - op.z);
+        if (bc > 50 && vs < 1.5) { tx = op.x; tz = op.z; dd = 0; } // no way round him: stay where you are and get out
         if (dd < 2.4) {
           v.throttle = 0;
           v.brake = 1;
@@ -1211,7 +1280,7 @@ function hwChase(P) {
         } else {
           steerTo(u, v, tx, tz, Math.min(13, Math.sqrt(7 * Math.max(0, dd - 1.2))), e);
         }
-        u.box = 1;
+        u.box = best + 1;
       });
       if (boxT > 1 && el.length >= 2 && !C.boxSaid) {
         C.boxSaid = 1;
@@ -1413,7 +1482,7 @@ function hwChase(P) {
         return;
       }
       let [x, zz] = P2(lat, lo2),
-        v = g.vehicles.spawn('police', x, 0.05, zz, ry + yo, {});
+        v = g.vehicles.spawn('police', x, (x < -744 ? roadY(x, zz) : 0) + 0.05, zz, ry + yo, {});
       v.police = true;
       v.siren = true;
       v.isPolice = true;
@@ -1804,8 +1873,23 @@ function hwChase(P) {
         lostSaid: 0,
         snd: null,
         left: 0,
+        sky: 1, // for the missiles: this one flies (features/ordnance.js)
+        n: 2,
+      };
+      HL.group = HL.m.G;
+      HL.fall = heliFall;
+      const others = HWX.shot;
+      HWX.shot = (p, o, pt, what) => {
+        if (others) {
+          others(p, o, pt, what);
+        }
+        heliShot(p, o, pt);
       };
     }
+    wreckOff();
+    HL.health = 700;
+    HL.dead = false;
+    HL.hwDown = 0;
     // it flies to the player only when somebody sees him, else to the last place they know; and it does not turn up in the middle of the picture
     let c = P.seen ? p : P.lastKnown,
       a = rnd() * PI * 2;
@@ -1831,6 +1915,129 @@ function hwChase(P) {
     s.add(HL.m.G, HL.m.beam, HL.m.pool);
     C.st.heli++;
   }
+  // shot down: it burns, spins and falls, and blows up where it lands. The next one takes its time, and the third is the last one of this chase
+  const wreck = { on: 0, t: 0, v: new V3(), spin: 0, down: 0, mats: null, old: new Map(), dark: null };
+  function heliFall(by) {
+    if (!HL || !HL.on || HL.dead) {
+      return;
+    }
+    let m = HL.m,
+      at = HL.pos.clone(),
+      mine = by === g.player;
+    HL.dead = true;
+    HL.health = 0;
+    HL.on = HL.spot = 0;
+    m.beam.removeFromParent();
+    m.pool.removeFromParent();
+    m.disc.visible = m.rot.visible = false;
+    if (!wreck.dark) {
+      wreck.dark = new THREE.MeshStandardMaterial({ color: 0x15120f, roughness: 0.95, metalness: 0.1 });
+      if (g.world.setupMaterial) {
+        g.world.setupMaterial(wreck.dark); // the same shader as the paint of the machine itself
+      }
+    }
+    m.G.traverse(o => {
+      if (o.isMesh && o !== m.disc) {
+        wreck.old.set(o, o.material);
+        o.material = wreck.dark;
+      }
+    });
+    wreck.on = 1;
+    wreck.t = wreck.down = 0;
+    wreck.v.copy(HL.vel);
+    wreck.spin = (rnd() < 0.5 ? -1 : 1) * (2.6 + rnd() * 1.6);
+    heliSnd();
+    g.onExplosion(at, 1.3, null);
+    C.hlDown = (C.hlDown || 0) + 1;
+    C.st.heliDown = (C.st.heliDown || 0) + 1;
+    C.hlT = -(41 + rnd() * 15); // plus the nine seconds every one of them needs: 50 to 65 s
+    if (mine) {
+      P.crime('downheli', at, HL);
+      g.hud.notify('Police helicopter shot down.');
+    }
+    radio(`SKYLARK ${HL.n} is down! ${C.hlDown < 3 ? 'The next helicopter needs a minute.' : 'No more helicopters, stay on the ground!'}`, 1, 2);
+    HL.n++;
+  }
+  // bullets from the ground: it has no body in the physics world, so the line of each shot is compared with where it flies
+  function heliShot(p, o, pt) {
+    if (!HL.on || HL.dead || p !== g.player) {
+      return;
+    }
+    let d = T1.copy(pt).sub(o),
+      l = d.length() || 1,
+      t = cl(T2.copy(HL.pos).sub(o).dot(d.divideScalar(l)), 0, l);
+    if (T2.copy(o).addScaledVector(d, t).distanceToSquared(HL.pos) > 5.3) {
+      return;
+    }
+    HL.health -= ({ sniper: 160, rifle: 45, shotgun: 20, pistol: 34 }[p.weapon] || 28);
+    g.fx.sparks(T2.clone(), 6);
+    sfx('bullet_metal', HL.pos, 0.8);
+    g.hud.hitMarker(true);
+    P.crime('assaultcop', HL.pos, HL);
+    if (HL.health <= 0) {
+      heliFall(p);
+    }
+  }
+  function wreckTick(dt) {
+    if (!wreck.on) {
+      return;
+    }
+    let G = HL.m.G,
+      p = G.position,
+      fx = g.fx;
+    wreck.t += dt;
+    if (!wreck.down) {
+      wreck.v.y -= 9.81 * dt;
+      wreck.v.x *= 1 - 0.25 * dt;
+      wreck.v.z *= 1 - 0.25 * dt;
+      p.addScaledVector(wreck.v, dt);
+      G.rotateY(wreck.spin * dt);
+      G.rotateX(0.35 * dt);
+      let y = g.physics.groundY(p.x, p.z, p.y + 3),
+        W = HWX.water,
+        sea = W && W.isWater && W.isWater(p.x, p.z) && y < W.seaY + 0.2;
+      if (sea) {
+        y = W.seaY;
+      }
+      if (p.y < y + 1.1) {
+        p.y = y + 0.9;
+        wreck.down = wreck.t;
+        wreck.sea = sea;
+        if (sea) {
+          HWX.gunfx.burst(p.clone(), UP, 'water', 1.6);
+          g.audio.play('splash', { pos: p, vol: 1 });
+        } else {
+          g.onExplosion(p.clone(), 1.2, null);
+        }
+      }
+    } else if (wreck.sea) {
+      p.y -= 0.8 * dt;
+    }
+    if (!wreck.sea) {
+      for (let k = Math.random(); k < dt * 30; k++) {
+        fx.smoke.emit(p, T3.set((rnd() - 0.5) * 1.5, 2, (rnd() - 0.5) * 1.5), 3.2, 1.2, 4.2, [0.07, 0.065, 0.06, 0.85], [0.25, 0.24, 0.23, 0], 0.6, -0.5);
+      }
+      for (let k = Math.random(); k < dt * 34; k++) {
+        fx.add.emit(p, T3.set((rnd() - 0.5) * 2, 2.2, (rnd() - 0.5) * 2), 0.5, 1.5, -0.3, [7, 3.4, 0.9, 1], [2, 0.4, 0.05, 0], 1.4, -1);
+      }
+    }
+    if (wreck.down && wreck.t - wreck.down > (wreck.sea ? 6 : 22)) {
+      wreckOff();
+    }
+  }
+  function wreckOff() {
+    if (!wreck.on) {
+      return;
+    }
+    let m = HL.m;
+    wreck.on = 0;
+    for (let [o, k] of wreck.old) {
+      o.material = k;
+    }
+    wreck.old.clear();
+    m.disc.visible = m.rot.visible = true;
+    m.G.removeFromParent();
+  }
   function heliOff() {
     if (!HL || !HL.on) {
       return;
@@ -1854,7 +2061,8 @@ function hwChase(P) {
     if (need && HL && HL.on && HL.left && HL.fuel > 0) {
       HL.left = 0;
     }
-    if (need && !(HL && HL.on)) {
+    wreckTick(dt);
+    if (need && !(HL && HL.on) && (C.hlDown || 0) < 3) {
       C.hlT = (C.hlT || 0) + dt;
       if (C.hlT > 9) {
         heliOn();
@@ -1863,6 +2071,9 @@ function hwChase(P) {
     } else if (!need) {
       C.hlT = w ? Math.min(C.hlT || 0, 0) : 0;
       C.refuel = w ? C.refuel : 0;
+    }
+    if (!w) {
+      C.hlDown = 0;
     }
     if (!HL || !HL.on) {
       return;
@@ -1877,7 +2088,7 @@ function hwChase(P) {
       HL.left = 1;
       C.hlT = -95;
       C.refuel = 1;
-      radio('SKYLARK 2: low on fuel, returning to base. Ground units, stay on the suspect.', 0, 2);
+      radio(`SKYLARK ${HL.n}: low on fuel, returning to base. Ground units, stay on the suspect.`, 0, 2);
     }
     let p = g.player.renderPos,
       pl = g.player,
@@ -1897,7 +2108,7 @@ function hwChase(P) {
       tgt.set(P.lastKnown.x + sd.x * ah + Math.cos(HL.ph) * R, 0, P.lastKnown.z + sd.z * ah + Math.sin(HL.ph * 1.3) * R);
     }
     HL.th += dt * 0.3;
-    let orb = HL.left ? 0 : air ? 48 : 26,
+    let orb = HL.left ? 0 : air ? 95 : 26, // beside an aircraft it keeps its distance
       dx = tgt.x + Math.cos(HL.th) * orb - HL.pos.x,
       dz = tgt.z + Math.sin(HL.th) * orb - HL.pos.z;
     if ((HL.altT -= dt) <= 0) {
@@ -1976,7 +2187,7 @@ function hwChase(P) {
           !HL.left &&
           (afloat
             ? dh < 300 * day // a wake on open water is seen from far away
-            : dh < 130 && (d2 < Rp + 1.5 || ((P.seen || was || air) && dh < (air ? 125 : 70)) || (P.speed() > 3.2 && dh < 78 * day)));
+            : dh < (air ? 190 : 130) && (d2 < Rp + 1.5 || ((P.seen || was || air) && dh < (air ? 185 : 70)) || (P.speed() > 3.2 && dh < 78 * day)));
       if (near) {
         let ty = p.y + 1.2,
           ex = p.x - lamp.x,
@@ -1988,15 +2199,15 @@ function hwChase(P) {
         HL.spot = 0;
       }
       if (HL.spot && !was && !P.seen && P.search.recog > 0.6) {
-        radio(`SKYLARK 2: eyes on the suspect, ${where()}!`, 1, 2);
+        radio(`SKYLARK ${HL.n}: eyes on the suspect, ${where()}!`, 1, 2);
       }
       if (!HL.arr && Math.hypot(HL.pos.x - p.x, HL.pos.z - p.z) < 120) {
         HL.arr = 1;
-        radio('SKYLARK 2 overhead.', 0, 2);
+        radio(`SKYLARK ${HL.n} overhead.`, 0, 2);
       }
     }
     /* a marksman on board at five stars, or when you are out of everybody else's reach */
-    HL.aimT = HL.spot && P.seen && P.lethal() && (w >= 5 || air || st === 'craft' || st === 'swim') ? (HL.aimT || 0) + dt : 0;
+    HL.aimT = HL.spot && P.seen && P.lethal() && !P.pull.hold && (w >= 5 || air || st === 'craft' || st === 'swim') ? (HL.aimT || 0) + dt : 0;
     if (HL.aimT > 2.2 && (HL.shT = (HL.shT || 0) - dt) <= 0) {
       HL.shT = w >= 5 ? 0.9 + rnd() * 0.7 : 1.9 + rnd() * 1.3;
       let sh = HL.gun || (HL.gun = { role: 'cop', renderPos: HL.pos, pos: HL.pos }),

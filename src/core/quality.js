@@ -31,7 +31,7 @@ export function knobsOf(q) { const k = { out: 2 }; for (const n of NAMES) k[KEYS
 
 // steps of every knob from best to cheapest, and how much each of them hurts: 1 = seen only side by side, 3 = seen when one knows it, 6 = seen by everyone
 const LEVELS = {
-  ao: [[24, 0], [16, 0.3], [8, 1.3], [0, 6]], shadow: [[4096, 0], [2048, 1.4], [1536, 3.2], [1024, 6]], shadowRate: [[0, 0], [1, 0.7], [2, 2]], reach: [[1, 0], [0.8, 1], [0.6, 3]], bloom: [[2, 0], [1, 0.5]], mirror: [[256, 0], [128, 0.3], [0, 3.2]],
+  ao: [[24, 0], [16, 0.3], [8, 1.3], [0, 6]], shadow: [[4096, 0], [2048, 1], [1536, 3.2], [1024, 6]], shadowRate: [[0, 0], [1, 0.7], [2, 2]], reach: [[1, 0], [0.8, 1], [0.6, 3]], bloom: [[2, 0], [1, 0.5]], mirror: [[256, 0], [128, 0.3], [0, 3.2]],
   blades: [[1, 0], [0.55, 1], [0, 4]], drawDist: [[1, 0], [0.9, 0.6], [0.82, 1.3], [0.75, 2.2], [0.68, 3.4], [0.62, 4.8]], detail: [[1, 0], [1.15, 0.2], [1.35, 0.8], [1.7, 2], [2.1, 4]], peds: [[60, 0], [48, 0.5], [36, 1.8], [28, 3.4], [20, 6]], traffic: [[46, 0], [38, 0.4], [30, 1.4], [24, 2.8], [18, 5]],
 };
 const LEAN = { ...LEVELS, shadow: [[2048, 0], [1024, 0.8], [768, 2.8]], reach: [[1, 0], [0.75, 2]], ao: [], bloom: [], mirror: [], blades: [], drawDist: [[0.8, 0], [0.7, 0.6], [0.6, 1.4], [0.5, 2.6], [0.42, 4.4]], detail: [[1, 0], [1.15, 0.3], [1.3, 0.8], [1.7, 2], [2.2, 3.8]], peds: [[36, 0], [28, 0.9], [22, 1.8], [18, 2.8], [14, 4.2], [10, 6]], traffic: [[30, 0], [22, 1.2], [17, 2.4], [13, 3.8], [9, 5.8]] };
@@ -39,12 +39,16 @@ const PR_STEP = 0.945, OUT_STEP = 0.82, MOST = 1 / 0.55; // each step of the pic
 const table = (env) => (env.lean ? LEAN : LEVELS), rising = (n) => n === 'shadowRate' || n === 'detail';
 const lossAt = (L, v, up) => { for (let i = 0; i < L.length; i++) { const [a, l] = L[i]; if (up ? v <= a : v >= a) { if (!i || v === a) return l; const [b, m] = L[i - 1]; return m + ((l - m) * (v - b)) / (a - b); } } return L.length ? L[L.length - 1][1] : 0; };
 
-// env: { w, h, dpr, lean, phone }: window in CSS pixels, pixels per CSS pixel of the screen; lean: the light shaders of Low
+// env: { w, h, dpr, lean, phone, once, full }: window in CSS pixels, pixels per CSS pixel of the screen; lean: the light shaders of Low; once: every point is painted
+// only once (core/prepass.js); full: the player wants every pixel of the screen, whatever it costs
 // The smallest canvas: 1.25 on fine screens, 1 on ordinary ones, less only on huge ones (a 4K monitor without scaling)
 export const outMin = (env) => Math.min(env.dpr, env.dpr >= 1.5 ? 1.25 : Math.min(1, Math.max(0.6, Math.sqrt(2.1e6 / (env.w * env.h)))));
-// nobody sees more than ~1.7 pixels per CSS pixel; below that the loss grows with the size of a pixel
+// The size of the picture that still looks sharp once core/upscale.js has made it bigger: two thirds of a fine screen in both directions, four fifths of an ordinary one.
+// Below it everybody says "blurry", and an Ultra that looks blurry has no point.
+export const sharpOf = (env) => Math.max(Math.min(env.dpr, 2) / 1.5, Math.min(env.dpr, 1.1) * 0.8);
+// nobody sees more than ~1.7 pixels per CSS pixel; below that the loss grows with the size of a pixel. A canvas smaller than the screen is stretched by the browser, softly: worse than a smaller picture
 export function loss(k, env, pictureOnly) {
-  const T = table(env); let l = 5 * Math.max(0, (Math.min(env.dpr, 1.7) / k.pr) ** 2 - 1) + 1.4 * Math.max(0, (Math.min(env.dpr, 2) / k.out) ** 2 - 1); if (pictureOnly) return l;
+  const T = table(env); let l = 5 * Math.max(0, (Math.min(env.dpr, 1.7) / k.pr) ** 2 - 1) + 4 * Math.max(0, (Math.min(env.dpr, 2) / k.out) ** 2 - 1); if (pictureOnly) return l;
   for (const n in T) if (T[n].length) l += lossAt(T[n], k[n], rising(n)); return l;
 }
 export const effectsLoss = (k, env) => loss(k, env) - loss(k, env, true);
@@ -53,7 +57,7 @@ export const effectsLoss = (k, env) => loss(k, env) - loss(k, env, true);
 // the speed of the real machine is measured while playing.
 export function gpuCost(k, env) {
   const A = (env.w * env.h) / 1e6, M = A * k.pr * k.pr, O = A * k.out * k.out, L = env.lean, passes = PASSES(k, env);
-  let ms = 0.35 + 0.35 * k.drawDist + 0.3 / k.detail + (L ? 1.5 : 2.3) * M + passes * (0.08 + 0.14 * k.reach + 0.28 * (k.shadow / 2048) ** 2) + 0.012 * (k.peds + k.traffic) + 0.25 * k.blades;
+  let ms = 0.35 + 0.35 * k.drawDist + 0.3 / k.detail + (L ? 1.5 : env.once ? 1.6 : 2.2) * M + (env.once ? 0.35 : 0) + passes * (0.08 + 0.14 * k.reach + 0.28 * (k.shadow / 2048) ** 2) + 0.012 * (k.peds + k.traffic) + 0.25 * k.blades;
   if (k.ao) ms += M * (0.35 + 0.25 * (0.55 + 0.075 * k.ao)); if (k.bloom) ms += M * (k.bloom > 1 ? 0.16 : 0.07); if (k.mirror) ms += k.mirror > 128 ? 0.25 : 0.12;
   return ms + M * (L ? 0.2 : 0.45) + O * (k.pr < k.out * 0.985 ? (L ? 0.15 : 0.2) : 0.07);
 }
@@ -63,26 +67,33 @@ export function cpuCost(k, env) {
 }
 
 // ---- the ladder: from `top` to the cheapest set, one small step at a time; always the step that saves most for the least harm
-const GPU = ['pr', 'out', 'ao', 'shadow', 'shadowRate', 'reach', 'bloom', 'mirror', 'blades', 'drawDist', 'detail'], CPU = ['shadowRate', 'reach', 'drawDist', 'detail', 'peds', 'traffic', 'ao', 'mirror', 'blades'];
-function lower(k, n, env) {
-  if (n === 'pr') { const v = k.pr * PR_STEP; return v * MOST < k.out * 0.999 ? null : { ...k, pr: v }; }
-  if (n === 'out') { const lo = outMin(env), v = Math.max(lo, k.out * OUT_STEP, k.pr); return k.out <= Math.max(lo, k.pr) * 1.02 ? null : { ...k, out: v }; }
-  const up = rising(n); for (const [v] of table(env)[n] || []) if (up ? v > k[n] + 1e-6 : v < k[n] - 1e-6) return { ...k, [n]: v }; return null;
+const GPU = ['pr', 'out', 'ao', 'shadow', 'shadowRate', 'reach', 'bloom', 'mirror', 'blades', 'drawDist', 'detail', 'peds', 'traffic'], CPU = ['shadowRate', 'reach', 'drawDist', 'detail', 'peds', 'traffic', 'ao', 'mirror', 'blades'];
+function lower(k, n, env, st) {
+  if (n === 'pr') { let v = k.pr * PR_STEP; if (v < st.pr) v = k.pr > st.pr * 1.01 ? st.pr : 0; return !v || v * MOST < k.out * 0.999 ? null : { ...k, pr: v }; }
+  if (n === 'out') { const lo = outMin(env), v = Math.max(lo, k.out * OUT_STEP, k.pr); return st.first || k.out <= Math.max(lo, k.pr) * 1.02 ? null : { ...k, out: v }; }
+  const up = rising(n); for (const [v, l] of table(env)[n] || []) if (up ? v > k[n] + 1e-6 : v < k[n] - 1e-6) return l > st.most ? null : { ...k, [n]: v }; return null;
 }
-export function ladder(top, env, kind, free) {
-  const cost = kind === 'cpu' ? cpuCost : gpuCost, names = (kind === 'cpu' ? CPU : GPU).filter((n) => !free || free.includes(n)); let k = { ...top, out: Math.min(top.out || 2, env.dpr) }; k.pr = Math.min(top.pr, k.out); const L = [k];
-  for (let i = 0; i < 90; i++) {
-    let best = null, r = 1e9; const c = cost(k, env), l = loss(k, env);
-    for (const n of names) { const q = lower(k, n, env); if (!q) continue; const save = c - cost(q, env); if (save <= c * 0.003) continue; const v = (loss(q, env) - l + 0.01) / save; if (v < r) { r = v; best = q; } }
-    if (!best) break; k = best; L.push(k);
+// The ladder has three parts, and the tuner knows where they end (L.sharp, L.soft): first what nobody misses, with a sharp picture · then a slightly softer picture · then whatever helps.
+// The last part comes only after the slower rhythm (core/tuner.js). chosen: a quality the player picked by hand keeps its look and its sharpness longer than "Auto" does.
+export function ladder(top, env, kind, chosen) {
+  const cost = kind === 'cpu' ? cpuCost : gpuCost, names = (kind === 'cpu' ? CPU : GPU).filter((n) => !env.full || (n !== 'pr' && n !== 'out')); let k = { ...top, out: Math.min(top.out || 2, env.dpr) }; k.pr = env.full ? k.out : Math.min(top.pr, k.out); const L = [k], S = sharpOf(env);
+  const parts = [{ first: 1, most: chosen ? 1.05 : 1.45, pr: S }, chosen ? { most: 1.45, pr: S * 0.87 } : { most: 9, pr: S * 0.72 }, { most: 9, pr: 0 }];
+  for (const st of parts) {
+    for (let i = 0; i < 90; i++) {
+      let best = null, r = 1e9; const c = cost(k, env), l = loss(k, env);
+      for (const n of names) { const q = lower(k, n, env, st); if (!q) continue; const save = c - cost(q, env); if (save <= c * 0.003) continue; const v = (loss(q, env) - l + 0.01) / save; if (v < r) { r = v; best = q; } }
+      if (!best) break; k = best; L.push(k);
+    }
+    if (st.first) L.sharp = L.length - 1; else if (L.soft === undefined) L.soft = L.length - 1;
   }
   return L;
 }
 // two ladders (graphics card, processor) are climbed on their own; every knob takes the cheaper of the two wishes
 export function merge(a, b) { const k = {}; for (const n in a) k[n] = rising(n) ? Math.max(a[n], b[n]) : Math.min(a[n], b[n]); return k; }
 
-// which of the four names fits a set of knobs best (for the settings screen)
-export function nameOf(k, env) { if (env.lean) return 'low'; const l = effectsLoss(k, env), at = (n) => effectsLoss(knobsOf(env.phone ? preset(n, env.phone) : QUALITY[n]), env); return l < (at('ultra') + at('high')) / 2 ? 'ultra' : l < (at('high') + at('medium')) / 2 ? 'high' : l < at('medium') * 2 ? 'medium' : 'low'; }
+// which of the four names fits a set of knobs best (for the settings screen). What nobody misses hardly counts for the name
+const nameLoss = (k, env) => { const T = table(env); let l = 0; for (const n in T) if (T[n].length) { const x = lossAt(T[n], k[n], rising(n)); l += x <= 1.45 ? x * 0.35 : x; } return l; };
+export function nameOf(k, env) { if (env.lean) return 'low'; const l = nameLoss(k, env), at = (n) => nameLoss(knobsOf(env.phone ? preset(n, env.phone) : QUALITY[n]), env); return l < (at('ultra') + at('high')) / 2 ? 'ultra' : l < (at('high') + at('medium')) / 2 ? 'high' : l < at('medium') * 2 ? 'medium' : 'low'; }
 
 // ---- what the name of a graphics card promises: how many yardstick-ms it does per real ms. Only the first guess, measuring decides.
 const CARDS = [

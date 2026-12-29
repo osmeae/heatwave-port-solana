@@ -103,19 +103,20 @@ export class WantedUI {
     const flat = p.state === 'car' && p.vehicle && p.vehicle.flats ? (p.vehicle.flats & (p.vehicle.flats - 1) ? 'FLAT TYRES' : 'FLAT TYRE') : '';
     this.set('flat', flat, (v) => { this.stS.textContent = v; });
     this.set('stv', !!(t || flat), (v) => this.st.classList.toggle('show', v));
-    this.overlays(dt); this.hint();
+    if (this.fd.firstChild) this.reports(dt); this.overlays(dt); this.hint();
   }
   raised() { if (!this.ready) return; const c = this.stars.classList; c.remove('up'); void this.stars.offsetWidth; c.add('up'); clearTimeout(this.upT); this.upT = setTimeout(() => c.remove('up'), 1400); }
 
   // "Car theft – reported by a witness"
   feed(what, how) {
     if (!this.ready) return;
-    const k = what + how, last = this.fd.lastChild, now = performance.now();
-    if (last && last.key === k && now - last.t0 < 2500) return;
-    const d = document.createElement('div'); d.key = k; d.t0 = now; d.textContent = what; const s = document.createElement('span'); s.textContent = ' – ' + how; d.appendChild(s); this.fd.appendChild(d);
+    const k = what + how; for (const c of this.fd.children) if (c.key === k && !c.gone) { c.age = Math.min(c.age, 2.5); return; } // the same report again stays a little longer instead of standing there twice
+    const d = document.createElement('div'); d.key = k; d.age = 0; d.textContent = what; const s = document.createElement('span'); s.textContent = ' – ' + how; d.appendChild(s); this.fd.appendChild(d);
     while (this.fd.children.length > 3) this.fd.firstChild.remove();
-    setTimeout(() => { d.style.opacity = 0; d.style.transform = 'translateX(18px)'; }, 5200); setTimeout(() => d.remove(), 5800);
   }
+  reports(dt) { const L = this.fd.children; for (let i = L.length - 1; i >= 0; i--) { const d = L[i]; d.age += dt; if (d.age > 5.8) d.remove(); else if (d.age > 5.2 && !d.gone) { d.gone = true; d.style.opacity = 0; d.style.transform = 'translateX(18px)'; } } }
+  // nothing is left of the game before
+  wipe() { if (!this.ready) return; this.fd.textContent = ''; for (const el of this.ic) { if (el.w) el.w.icon = null; el.w = null; el.gone = 0; el.style.display = 'none'; } for (const el of this.bk) { el.cop = null; el.t = 0; el.on = false; el.style.display = 'none'; } }
 
   // ---------------- things that float over people ----------------
   place(el, x, y, z, edge) {

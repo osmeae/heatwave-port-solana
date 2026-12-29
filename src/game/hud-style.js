@@ -82,6 +82,9 @@ ${GLYPH_CSS}
 .hud-big.start{flex-direction:column-reverse}.hud-big.start small{margin:0 0 .3em;color:var(--gold)}
 .hud-big.end{top:0;bottom:0;justify-content:center;background:linear-gradient(180deg,rgba(16,11,25,0) 30%,rgba(16,11,25,.62) 44%,rgba(16,11,25,.62) 58%,rgba(16,11,25,0) 72%)}
 .hud-big.end div{font-size:clamp(2.6em,7vw,6.2em);letter-spacing:.08em;color:#ff8f7f}
+/* while a title stands there, warnings (stall, engine on fire) move below it */
+body.titled #hwflw{top:calc(19% + 9.6em)}body.titled .hwc-fire{top:calc(19% + 11.5rem)}body.titled .hwc-sc{opacity:0!important}
+body.touch.titled #hwflw{top:auto}body.touch.titled #hwflw b{top:19%}body.touch.titled .hwc-fire{top:19%}
 /* hurt */
 .hud-hurt{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 52%,rgba(150,10,10,.72));opacity:0;transition:opacity .2s;will-change:opacity}
 .hud-hurt.low{animation:hurtlow 1.5s ease-in-out infinite}

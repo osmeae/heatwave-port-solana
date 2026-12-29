@@ -1098,6 +1098,7 @@ import { padLine } from '../game/prompts.js';
       p.ixS = sp;
       p.ixH = sp.hy ?? 0;
       p.ixI = 1;
+      p.away = !!pl.site && IX.zone !== pl.site && p.pos.distanceTo(G.engine.camera.position) > 25;
       p.ixWait = 0;
       p.want = 0.95 + rnd() * 0.3;
       p.ixPl = pl;
@@ -1125,7 +1126,8 @@ import { padLine } from '../game/prompts.js';
           inn = pl.site ? IX.zone === pl.site : d < 45,
           ph = isPh();
         const r = (inn ? (d < 4 ? 1 : d < 10 ? 2 : d < 18 ? 3 : 4) : d < 25 ? 5 : 10) + (ph ? 1 : 0);
-        if (!inn && d > 25) {
+        this.away = !inn && d > 25; // not drawn (peds.js reads it every frame: they flickered behind the shop windows)
+        if (this.away) {
           this.c.root.visible = false;
         }
         if (++n < r || (r > 1 && S.budget <= 0 && n < r * 3)) {
@@ -1193,7 +1195,7 @@ import { padLine } from '../game/prompts.js';
   function pay(n) {
     const p = G.player;
     if (p.money < n) {
-      G.hud.notify(`Not enough cash — this costs ${money(n)}.`);
+      G.hud.notify(`Not enough cash: this costs ${money(n)}.`);
       try {
         G.audio.play('menu', {
           vol: 0.4,
@@ -1225,7 +1227,7 @@ import { padLine } from '../game/prompts.js';
         if (pay(price)) {
           heal(hp);
           ding();
-          G.hud.notify(`${label} — +${hp} health`);
+          G.hud.notify(`${label}: +${hp} health`);
           S.uses.eat = (S.uses.eat || 0) + 1;
         }
       },
@@ -1503,7 +1505,7 @@ import { padLine } from '../game/prompts.js';
           G.player.money += 15;
         }
         S.uses.arcade = (S.uses.arcade || 0) + 1;
-        G.hud.notify(`SOLAR RAIDERS — score ${s.toLocaleString('en-US')}${hi ? '. New high score! +$15' : ''}`);
+        G.hud.notify(`SOLAR RAIDERS: ${s.toLocaleString('en-US')} points${hi ? '. New high score! +$15' : ''}`);
       },
     });
   }
@@ -1567,7 +1569,7 @@ import { padLine } from '../game/prompts.js';
             }
             S.uses.respray = (S.uses.respray || 0) + 1;
           },
-          end: () => G.hud.notify(`Fresh ${l.toLowerCase()} paint${wanted ? ' — the police lost track of you' : ''}.`),
+          end: () => G.hud.notify(`Fresh ${l.toLowerCase()} paint.${wanted ? ' The police lost track of you.' : ''}`),
         });
       },
     }));
@@ -1583,8 +1585,7 @@ import { padLine } from '../game/prompts.js';
     aptSpawn();
     G.persist();
     ding();
-    G.hud.big('APARTMENT 1A', 'Your safehouse — sleep to save, change clothes, respawn here', true);
-    setTimeout(() => G.hud.big(null), 4500);
+    G.hud.big('APARTMENT 1A', 'Your safehouse: sleep to save, change clothes, respawn here', true, 5);
   }
   function aptSpawn() {
     const pl = S.places.find(p => p.key === 'apt');

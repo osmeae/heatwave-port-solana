@@ -15,7 +15,7 @@ export const saveParts = parts;
 export function setSaveHandler(fn) { onRequest = fn; }
 
 // Settings that belong to the screen and graphics chip stay on the device; all others (sound, mouse, …) travel with the player.
-export const DEVICE_SETTINGS = new Set(['quality', 'fov', 'showFps']);
+export const DEVICE_SETTINGS = new Set(['quality', 'sharp', 'fov', 'showFps']);
 export const isDeviceSetting = (k) => DEVICE_SETTINGS.has(k) || /^(gfx|screen|hud|touch|fps|res(olution)?($|[A-Z]))/.test(k);
 
 export const VERSION = 3;

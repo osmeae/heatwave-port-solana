@@ -505,6 +505,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       }
     }
   }
+  const HARD = 1.06; // steepest bank in a turn, radians
   var HwHeli = class {
     constructor(g, sp) {
       let m = hwMatsGet(g),
@@ -703,6 +704,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
     }
     // full repair and put back on its pad
     reset() {
+      this.hwDown = 0;
       let s = this.home,
         y = s.y;
       if (this.pilot) {
@@ -858,7 +860,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       let eff = this.rotorBroken ? 0 : smooth(0.55, 1, this.rpm),
         c = this.ctl,
         gnd = agl < 0.3,
-        upY = Math.max(0.35, hwUP.y),
+        upY = Math.max(0.31, hwUP.y),
         th = 0;
       // collective: hold or change climb rate
       if (eff > 0) {
@@ -880,7 +882,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
           th = M * GR * 0.8;
         }
       }
-      th = clamp(th, 0, 2.1 * M * GR) * eff;
+      th = clamp(th, 0, 3.2 * M * GR) * eff;
       if (agl < 5 && eff > 0) {
         th += M * GR * 0.1 * (1 - agl / 5) * eff * (v.y < 0 ? 1 : 0.4);
       }
@@ -905,7 +907,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       hwF.y -= 1.1 * v.y * Math.abs(v.y);
       if (eff > 0.3 && !gnd) {
         // side-slip turns into forward speed, so banked turns carve instead of skidding
-        let k = M * 0.55 * eff,
+        let k = M * (0.55 + 0.75 * Math.min(1, Math.abs(c.yaw)) * Math.min(1, hs / 25)) * eff, // a hard turn takes the speed along into the new direction
           kf = fwd > 2 ? Math.abs(lat) * k * 0.8 : 0;
         hwF.x += -cp * lat * k + sp * kf;
         hwF.z += sp * lat * k + cp * kf;
@@ -980,9 +982,10 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
         w = b.angvel();
       if (pil && on && eff > 0.3 && !(gnd && c.col <= 0.05)) {
         // turning at speed banks by just the angle that keeps it from skidding; hands off it levels, brakes and hovers
-        let yr = c.yaw * 1.45 * (1 - 0.55 * Math.min(1, hs / 50)),
-          tD = c.pitch ? c.pitch * 0.45 : clamp(-fwd * 0.05, -0.4, 0.4),
-          pD = clamp(-Math.atan((Math.max(0, fwd) * yr) / 9.81) * 0.95 - c.roll * 0.42 + (c.roll ? 0 : clamp(lat * 0.045, -0.3, 0.3)), -0.85, 0.85),
+        // (S at speed is the brake: the nose goes up much further than for flying backwards)
+        let yr = c.yaw * 1.5 * (1 - 0.34 * Math.min(1, hs / 50)),
+          tD = c.pitch ? c.pitch * (c.pitch * fwd < 0 ? 0.45 + 0.27 * Math.min(1, Math.abs(fwd) / 14) : 0.45) : clamp(-fwd * 0.055, -0.52, 0.52),
+          pD = clamp(-Math.atan((Math.max(0, fwd) * yr) / 9.81) * 0.95 - c.roll * 0.42 + (c.roll ? 0 : clamp(lat * 0.045, -0.3, 0.3)), -HARD, HARD),
           wx = 3.4 * (tD - th0),
           wz = 3.4 * (pD - ph0);
         this.load = clamp((1 / upY - 1) * 1.6 + Math.max(0, -v.y - 2) * 0.09 + Math.max(0, c.col) * 0.4 + Math.abs(tD) * 0.3, 0, 1.2);
@@ -1630,7 +1633,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       }
     } else if (h.keyT || h.freeT || (rest > 1.2 && (hs > 2 || rest > 3))) {
       if (h.keyT || h.freeT > 1) {
-        cc.yaw = angDamp(cc.yaw, yaw, 4, dt);
+        cc.yaw = angDamp(cc.yaw, yaw + h.ctl.yaw * (h.keyT ? 0.3 : 0), 5, dt); // looks a little into the turn, not behind it
       }
       let ty = hs > 6 ? yaw + angWrap(Math.atan2(v.x, v.z) - yaw) * 0.35 : yaw;
       cc.yaw = angDamp(cc.yaw, ty, hs > 20 ? 2.6 : 1.8, dt);
@@ -2139,6 +2142,12 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
     if (h.dead) {
       h.reset();
     }
+    hwS.hover(h, x, y, z, yaw, v);
+    hwBoard(p, h);
+    h.boardT = 1; // he sits already
+  };
+  // hangs in the air at this place, level and with the rotor at speed
+  hwS.hover = (h, x, y, z, yaw, v) => {
     h.needSnap = 0;
     h.rpm = 1;
     hwQ.setFromAxisAngle(hwA.set(0, 1, 0), yaw);
@@ -2156,8 +2165,6 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
     h.vInit = false;
     h.agl = 30;
     h.yawA = yaw;
-    hwBoard(p, h);
-    h.boardT = 1; // he sits already
   };
   // the pilot leaves it at once, unhurt; one that was flying goes home (cheats that take him somewhere else)
   hwS.out = p => {

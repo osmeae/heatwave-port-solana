@@ -8,6 +8,7 @@ import { damp, angDamp, clamp } from '../core/utils.js';
 import { crowdSets } from '../core/crowdmesh.js';
 import { LOOKS } from '../entities/looks-data.js';
 import { makeLook, lookColors } from '../entities/peoplelook.js';
+import { makeSwap } from './crowd-swap.js';
 
 /*HWX:life*/
 (() => {
@@ -15,6 +16,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
   const C = (HWX.crowd = {
     on: 0,
     ag: [],
+    close: [], // the cheap ones within 40 m, in the picture
     vr: [],
     st: {
       promo: 0,
@@ -24,6 +26,12 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       err: 0,
     },
     count: null,
+    cd: new THREE.Vector3(0, 0, 1), // where the camera looks
+    cone: 0.5,
+    zoom: 1,
+    T: 0,
+    vx: 0,
+    vz: 0,
   });
   C.tc = new Map();
   for (const n in LOOKS) if (LOOKS[n].f && !/^Police/.test(n)) C.tc.set(n, Float32Array.from(LOOKS[n].f)); // average colours of every model
@@ -136,11 +144,11 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       case 'prom':
         return n ? 0.5 : m ? 0.85 : e ? 1.4 : 1.25;
       case 'fair':
-        return h < 9 || h >= 24 ? 0.05 : h < 12 ? 0.6 : h < 18 ? 1.1 : 1.6;
+        return h < 9 || h >= 24 ? 0.05 : h < 12 ? 1.6 : h < 18 ? 3.2 : 4.2; // (a funfair with seven visitors looked closed)
       case 'track':
-        return h < 8 || h >= 23 ? 0.05 : 0.9;
+        return h < 8 || h >= 23 ? 0.05 : 2;
       case 'air':
-        return n ? 0.35 : 1;
+        return n ? 0.35 : 1.5;
       case 'marina':
         return n ? 0.2 : h < 9 ? 0.5 : 1;
     }
@@ -150,24 +158,27 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     return h < 4.5 ? 0.55 : h < 6.5 ? 0.7 : h < 22 ? 1 : 0.8;
   }
   function cfg(g) {
-    const q = g.engine.q;
-    if (C.q === q) {
+    const q = g.engine.q,
+      dd = Math.round(q.drawDist * 20);
+    // (the tuner turns these three while playing; before, only a new quality in the menu was noticed)
+    if (C.q === q && C.qp === q.peds && C.qd === dd && C.qc === q.cascades) {
       return;
     }
     C.q = q;
+    C.qp = q.peds;
+    C.qd = dd;
+    C.qc = q.cascades;
     const ph = !!q.hwPh;
     C.ph = ph;
-    C.nCap = ph ? 18 : Math.round(q.peds * 1.25);
-    C.fCap = ph ? 140 : q.peds >= 60 ? 900 : q.peds >= 48 ? 700 : q.peds >= 36 ? 480 : 260;
+    C.nCap = ph ? 18 : Math.round(q.peds * 1.25); // most full persons at a time
+    C.fCap = ph ? 140 : q.peds >= 60 ? 900 : q.peds >= 48 ? 700 : q.peds >= 36 ? 480 : 260; // most cheap ones
     C.lodD = ph ? 1e9 : 105;
     C.rFar = ph ? 150 : q.drawDist >= 1 ? 250 : q.drawDist >= 0.9 ? 230 : q.drawDist >= 0.75 ? 200 : 170;
-    C.dIn = ph ? 46 : 58;
+    // from here on people are full persons, as long as there is room. (A full one costs a draw call and a pose; farther away nobody can tell them apart: 50 pixels high on a fine screen)
+    C.dIn = ph ? 32 : q.peds >= 60 ? 52 : q.peds >= 48 ? 46 : q.peds >= 36 ? 40 : 34;
     C.rSp = ph ? 60 : 78;
-    C.rmD = ph ? 86 : 106;
+    C.rmD = C.dIn + 14; // and here they are cheap again
     C.shD = ph ? 14 : q.cascades >= 4 ? 45 : q.cascades >= 3 ? 34 : 24;
-    if (C.ag.length) {
-      C.fN = Math.min(C.fCap, C.ag.length);
-    }
   }
   /* ---------- sites: where people can be ---------- */
   function corner(b, o, ci) {
@@ -654,7 +665,6 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
         id: i,
       });
     }
-    C.fN = Math.min(C.fCap, N);
     C.on = 1;
     C.initMs = performance.now() - t0;
   }
@@ -701,7 +711,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
           a.tn = nm;
           a.lk = makeLook(nm, rnd);
           paint(a);
-          a.sc = 0.97 + rnd() * 0.05;
+          a.sc = 1;
           const j = C.vr.findIndex(v => v.B.name === nm);
           if (j >= 0) {
             a.vi = j;
@@ -710,6 +720,18 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       }
     } catch (x) {}
   }
+  // the clothes and the build of a certain person
+  function wearAs(a, name, lk) {
+    a.col = a.col || new Float32Array(18);
+    a.tn = a.lk = null;
+    a.sc = 1;
+    if (!name || !C.tc.get(name)) {
+      return look(a, 0);
+    }
+    a.tn = name;
+    a.lk = lk || makeLook(name, rnd);
+    paint(a);
+  }
   // a friend is somebody else and not a twin
   function other(f, a, beach) {
     for (let i = 0; i < 4 && f.tn && f.tn === a.tn; i++) {
@@ -717,7 +739,8 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       look(f, beach);
     }
   }
-  function setAgent(a, sp, vi) {
+  // who: { tn, lk } = this very person, else somebody new
+  function setAgent(a, sp, vi, who) {
     a.on = 1;
     a.k = sp.k;
     a.x = sp.x;
@@ -739,7 +762,8 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     a.gen = (a.gen || 0) + 1;
     a.vi = vi === undefined ? Math.floor(rnd() * C.vr.length) : vi;
     a.lead = null;
-    a.fol = 0;
+    a.led = a.chat = a.crGo = a.cw = 0;
+    a.hot = a.no = a.jump = 0;
     a.st = 0;
     a.fl = 0;
     a.cr = null;
@@ -762,48 +786,55 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     } else {
       a.h = Math.atan2((a.sd > 0 ? a.bx : a.ax) - a.x, (a.sd > 0 ? a.bz : a.az) - a.z);
     }
-    look(a, sp.beach);
+    if (who) {
+      wearAs(a, who.tn, who.lk);
+    } else {
+      look(a, sp.beach);
+    }
   }
-  function inView(x, z, cp, cd, m) {
-    const dx = x - cp.x,
-      dz = z - cp.z,
-      l = Math.hypot(dx, dz) || 1;
-    return (dx * cd.x + dz * cd.z) / l > m;
+  // can the player see somebody who stands there? (Lamp posts and palms do not count: people appeared behind them out of nothing)
+  function sees(x, y, z) {
+    const g = HWX.g,
+      p = g.engine.camera.position,
+      dx = x - p.x,
+      dy = y + 1 - p.y,
+      dz = z - p.z,
+      l = Math.hypot(dx, dy, dz) || 1;
+    return (dx * C.cd.x + dy * C.cd.y + dz * C.cd.z) / l > C.cone && !(HWX.view && HWX.view.hidden(x, y + 0.95, z, 1.25));
   }
+  // an empty place in the list, or somebody whom nobody sees, the farthest one first. (Never one who is about to become a full person: he vanished then)
   function freeAgent() {
     let best = null,
-      bd = -1;
-    for (let i = 0; i < C.fN; i++) {
+      bd = 60;
+    for (let i = 0; i < C.ag.length; i++) {
       const a = C.ag[i];
-      if (!a.on || a.pend) {
+      if (!a.on) {
         return a;
       }
-      if (a.lead || a.fol) {
+      if (a.pend || a.lead || a.led || !a.out) {
         continue;
       }
       const d = a.dd || 0;
-      if (a.out && d > bd) {
+      if (d > bd) {
         bd = d;
         best = a;
       }
     }
     return best;
   }
-  function place(g, a, S, boot) {
-    const pp = g.player.renderPos,
-      cp = g.engine.camera.position,
-      cd = C.cd;
+  function place(g, a, S, boot, dmin = C.dIn + 6) {
+    const pp = g.player.renderPos;
     for (let k = 0; k < 14; k++) {
       const s = pickSite(S),
-        sp = spotOn(s, pp.x, pp.z, C.dIn + 6, C.rFar);
+        sp = spotOn(s, pp.x, pp.z, dmin, C.rFar);
       if (!sp) {
         continue;
       }
       const d = Math.hypot(sp.x - pp.x, sp.z - pp.z);
-      if (d < C.dIn + 6 || d > C.rFar || (k < 10 && rnd() > 95 / d)) {
+      if (d < dmin || d > C.rFar || (k < 10 && rnd() > 95 / d)) {
         continue;
       }
-      if (!boot && inView(sp.x, sp.z, cp, cd, 0.5) && d < C.rFar * 0.82 && g.traffic.hwSeen(sp.x, sp.z, 1.2)) {
+      if (!boot && d < C.rFar * 0.82 && sees(sp.x, sp.y, sp.z)) {
         continue;
       }
       setAgent(a, sp);
@@ -820,11 +851,11 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
           other(f, a, sp.beach);
           f.lead = a;
           f.lg = a.gen;
-          f.side = (j ? -1 : 1) * (0.62 + rnd() * 0.12) * (a.k === 1 && sp.lx > MAP.beachX0 - 6 && !sp.beach ? -1 : 1);
+          f.side = (j ? -1 : 1) * sideOf(a);
           f.back = j ? 0.25 : 0.1;
           f.vw = a.vw;
           f.mode = 0;
-          a.fol = (a.fol || 0) + 1;
+          a.led = 1;
           {
             const fx = Math.sin(a.h),
               fz = Math.cos(a.h);
@@ -837,6 +868,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       } else if (r < 0.42 && !a.mode) {
         a.st = 20 + rnd() * 60;
         a.mode = rnd() < 0.3 ? 3 : 2;
+        a.chat = 1;
         a.h = rnd() * 6.28;
         const n = 1 + (rnd() < 0.45 ? 1 : 0) + (rnd() < 0.2 ? 1 : 0),
           c0 = a.h;
@@ -847,12 +879,13 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
           }
           setAgent(f, sp);
           other(f, a, sp.beach);
-          const an = c0 + ((j + 1) * 6.28) / (n + 1);
+          const an = c0 + Math.PI + ((j + 1) * 6.28) / (n + 1); // round a point in front of the first one (without the half turn, two friends stood inside each other)
           f.x = a.x + Math.sin(c0) * 0.55 + Math.sin(an) * 0.55;
           f.z = a.z + Math.cos(c0) * 0.55 + Math.cos(an) * 0.55;
           f.h = Math.atan2(a.x + Math.sin(c0) * 0.55 - f.x, a.z + Math.cos(c0) * 0.55 - f.z);
           f.st = a.st * (0.8 + rnd() * 0.3);
           f.mode = rnd() < 0.2 ? 3 : 2;
+          f.chat = 1;
           f.m0 = 0;
           f.y = sp.beach ? beachHeight(f.x, f.z) : sp.y;
         }
@@ -863,6 +896,13 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     return false;
   }
   function stepA(g, a, dt) {
+    if (a.jump > 0) {
+      // out of the way of a car
+      a.jump -= dt;
+      a.x += a.jx * dt;
+      a.z += a.jz * dt;
+      return;
+    }
     if (a.lead) {
       const L = a.lead;
       if (!L.on || L.pend || L.gen !== a.lg) {
@@ -889,7 +929,16 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
         }
         a.y = L.y;
         a.mode = L.mode;
-        a.ph = L.ph + 0.13 * a.side;
+        a.ph = (L.ph + 0.13 * a.side + 1) % 1;
+        // the same way as the leader: whoever is left alone knows where to go on
+        a.b = L.b;
+        a.o = L.o;
+        a.ci = L.ci;
+        a.dir = L.dir;
+        a.sd = L.sd;
+        a.ldir = L.ldir;
+        a.cr = L.cr;
+        a.crGo = L.crGo;
         return;
       }
     }
@@ -918,7 +967,6 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
           a.wt = 0.5;
           if (g.peds.crossingClear(X) || (a.cw = (a.cw || 0) + 0.5) > 40) {
             a.crGo = 1;
-            a.y = 0.03;
           }
         }
         return;
@@ -926,6 +974,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       tx = X.tx;
       tz = X.tz;
       const d = Math.hypot(tx - a.x, tz - a.z);
+      a.y = damp(a.y, g.peds.kerbY(a.x, a.z, a.b, X), 14, dt); // down the kerb and up again
       if (d < 0.35) {
         a.b = X.toB;
         a.dir = rnd() < 0.5 ? 1 : -1;
@@ -943,7 +992,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       if (Math.hypot(tx - a.x, tz - a.z) < 0.35) {
         const ci = a.ci,
           r = rnd();
-        if (!a.mode && !a.fol && r < 0.2) {
+        if (!a.mode && !a.led && r < 0.2) {
           const X = g.peds.planCrossing(
             {
               ring: {
@@ -977,7 +1026,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       if ((a.ldir > 0 && a.z > MAP.z1 - 20) || (a.ldir < 0 && a.z < MAP.z0 + 20)) {
         a.ldir = -a.ldir;
       }
-      if (!a.mode && !a.fol && rnd() < dt * 0.012) {
+      if (!a.mode && !a.led && rnd() < dt * 0.012) {
         a.st = 5 + rnd() * 14;
         a.mode = a.beach && rnd() < 0.5 ? 2 : rnd() < 0.3 ? 3 : 2;
       }
@@ -986,7 +1035,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       tz = a.sd > 0 ? a.bz : a.az;
       if (Math.hypot(tx - a.x, tz - a.z) < 0.5) {
         a.sd = -a.sd;
-        if (!a.fol && rnd() < 0.35) {
+        if (!a.led && rnd() < 0.35) {
           a.st = 4 + rnd() * 12;
           a.mode = rnd() < 0.4 ? 3 : 2;
         }
@@ -1002,43 +1051,46 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     a.x += Math.sin(a.h) * s;
     a.z += Math.cos(a.h) * s;
   }
+  // a cheap person runs away from x, z
+  function scare(a, x, z, t) {
+    a.st = 0;
+    a.fl = t;
+    a.fx = x;
+    a.fz = z;
+    a.mode = 1;
+    a.vw = 3.6 + rnd() * 0.9;
+    a.lead = null;
+    a.chat = 0;
+    if (a.k === 0) {
+      const c = corner(a.b, a.o, a.ci);
+      if ((c[0] - a.x) * (a.x - x) + (c[1] - a.z) * (a.z - z) < 0) {
+        a.ci = (a.ci - a.dir + 4) % 4;
+        a.dir = -a.dir;
+      }
+    } else if (a.k === 1) {
+      a.ldir = Math.sign(a.z - z) || 1;
+    } else {
+      a.sd = Math.sign((a.bx - a.ax) * (a.x - x) + (a.bz - a.az) * (a.z - z)) || 1;
+    }
+    if (a.cr && !a.crGo) {
+      a.cr = null;
+    }
+  }
   function panicFar(p, R) {
     if (!C.on) {
       return;
     }
-    for (let i = 0; i < C.fN; i++) {
-      const a = C.ag[i];
-      if (!a.on || Math.hypot(a.x - p.x, a.z - p.z) > R) {
-        continue;
-      }
-      a.st = 0;
-      a.fl = 8 + rnd() * 8;
-      a.mode = 1;
-      a.vw = 3.6 + rnd() * 0.9;
-      a.lead = null;
-      if (a.k === 0) {
-        const t = corner(a.b, a.o, a.ci);
-        if ((t[0] - a.x) * (a.x - p.x) + (t[1] - a.z) * (a.z - p.z) < 0) {
-          a.ci = (a.ci - a.dir + 4) % 4;
-          a.dir = -a.dir;
-        }
-      } else if (a.k === 1) {
-        a.ldir = Math.sign(a.z - p.z) || 1;
-      } else {
-        a.sd = Math.sign((a.bx - a.ax) * (a.x - p.x) + (a.bz - a.az) * (a.z - p.z)) || 1;
-      }
-      if (a.cr && !a.crGo) {
-        a.cr = null;
+    for (const a of C.ag) {
+      if (a.on && Math.hypot(a.x - p.x, a.z - p.z) <= R) {
+        scare(a, p.x, p.z, 8 + rnd() * 8);
       }
     }
   }
   function tickFar(g, dt) {
-    const cam = g.engine.camera,
-      cp = cam.position,
-      cd = C.cd || (C.cd = new THREE.Vector3());
-    cam.getWorldDirection(cd);
+    const cp = g.engine.camera.position,
+      cd = C.cd;
     const pp = g.player.renderPos;
-    C.T = (C.T || 0) + dt;
+    C.T += dt;
     if (!C.S || C.T - C.sT > 2 || Math.hypot(pp.x - C.sx, pp.z - C.sz) > 25) {
       C.S = sites(g, pp.x, pp.z, C.rFar);
       C.sT = C.T;
@@ -1053,60 +1105,69 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     const jump = C.lx === undefined || Math.hypot(pp.x - C.lx, pp.z - C.lz) > 120;
     C.lx = pp.x;
     C.lz = pp.z;
-    const want = Math.min(C.fN, Math.round((S.tw * C.fN) / 4800));
+    const want = Math.min(C.fCap, Math.round((S.tw * C.fCap) / 4800));
     if (jump) {
-      for (let i = 0; i < C.ag.length; i++) {
-        const a = C.ag[i];
+      for (const a of C.ag) {
         a.on = 0;
         a.lead = null;
-        a.fol = 0;
+        a.led = 0;
       }
+      let near = 0;
+      for (const p of g.peds.list) {
+        if (p.alive && Math.hypot(p.pos.x - pp.x, p.pos.z - pp.z) < C.dIn) near++;
+      }
+      const dmin = near > 6 ? C.dIn + 6 : 9; // after a jump across the map the place may still be empty
       for (let i = 0; i < want; i++) {
         const a = C.ag[i];
         if (!a.on) {
-          place(g, a, S, 1);
+          place(g, a, S, 1, dmin);
         }
       }
       C.st.jumps = (C.st.jumps || 0) + 1;
     }
     let nOn = 0,
       re = 0;
-    const fov = 0.5;
-    for (let i = 0; i < C.ag.length; i++) {
-      const a = C.ag[i];
+    for (const a of C.ag) a.led = 0;
+    for (const a of C.ag) {
       if (!a.on) {
         continue;
       }
-      if (i >= C.fN) {
-        a.on = 0;
-        continue;
+      if (a.lead) {
+        if (a.lead.on && a.lead.gen === a.lg) {
+          a.lead.led = 1;
+        } else {
+          a.lead = null;
+        }
       }
-      nOn++;
-      if (a.lead && (!a.lead.on || a.lead.gen !== a.lg)) {
-        a.lead = null;
+    }
+    for (const a of C.ag) {
+      if (!a.on) {
+        continue;
       }
       const dx = a.x - pp.x,
         dz = a.z - pp.z,
         d = Math.hypot(dx, dz);
       a.dd = d;
+      if (d > C.dIn) {
+        nOn++; // those who are near stand there in addition
+      }
       const cx = a.x - cp.x,
         cy = a.y + 1 - cp.y,
         cz = a.z - cp.z,
         cl = Math.hypot(cx, cy, cz) || 1,
-        vis = (cx * cd.x + cy * cd.y + cz * cd.z) / cl > fov || cl < 6;
+        vis = (cx * cd.x + cy * cd.y + cz * cd.z) / cl > C.cone || cl < 6;
       a.out = !vis;
       a.cl = cl;
-      if (d > C.rFar + 25 || d < C.dIn - 18 || (!vis && d < C.dIn - 4)) {
-        if (!a.lead && re < 3 && nOn <= want + 2) {
-          re++;
-          a.fol = 0;
-          if (!place(g, a, S, 0)) {
-            a.on = 0;
-          }
-        } else if (!a.lead) {
-          a.on = 0;
-          a.fol = 0;
+      // Only whom nobody sees may go: people who are out of reach, and those behind the camera when there are too many.
+      // (Before, everybody was taken away 40 m in front of the player, and only some of them came back as full persons)
+      if (!a.pend && !a.lead && (d > C.rFar + 25 || (!vis && d > 70 && nOn > want + 2))) {
+        if (a.led && vis) {
+          continue;
         }
+        if (nOn > want || re >= 3 || !(re++, place(g, a, S, 0))) {
+          a.on = 0;
+        }
+        a.led = 0;
         continue;
       }
       if (!vis) {
@@ -1122,7 +1183,7 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       }
     }
     /* top up */
-    for (let i = 0, k = 0; i < C.fN && nOn < want && k < 4; i++) {
+    for (let i = 0, k = 0; i < C.ag.length && nOn < want && k < 4; i++) {
       const a = C.ag[i];
       if (a.on) {
         continue;
@@ -1141,20 +1202,23 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     }
     const px = HWX.view ? HWX.view.pixel * HWX.view.lodBias : 0.001; // metres per pixel at 1 m
     let nv = 0;
-    for (let i = 0; i < C.fN; i++) {
-      const a = C.ag[i];
-      if (!a.on || a.pend || a.out || a.dd < C.dIn - 16 || (HWX.view && HWX.view.hidden(a.x, a.y + 0.95, a.z, 1.1))) {
+    C.close.length = 0;
+    for (const a of C.ag) {
+      if (!a.on || a.out || (HWX.view && HWX.view.hidden(a.x, a.y + 0.95, a.z, 1.1))) {
         continue;
       }
       const v0 = V[a.vi] || V[0],
         S3 = v0.sets,
         ppx = a.cl * px, // metres per pixel where this person stands
-        vv = S3[ppx > 0.11 && S3[2] ? 2 : (ppx > 0.045 || a.dd > C.lodD) && S3[1] ? 1 : 0],
-        B = vv.B;
-      if (vv.n >= vv.cap) {
+        vv = room(S3[ppx > 0.11 && S3[2] ? 2 : (ppx > 0.045 || a.dd > C.lodD) && S3[1] ? 1 : 0], v0);
+      if (!vv) {
         continue;
       }
+      const B = vv.B;
       nv++;
+      if (a.cl < 40) {
+        C.close.push(a); // a dark spot under the feet (entities/footshade.js)
+      }
       const s = a.sc,
         ch = Math.cos(a.h) * s,
         sh = Math.sin(a.h) * s;
@@ -1178,6 +1242,20 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     }
     C.st.far = nOn;
     C.st.drawn = nv;
+  }
+  // the list that this person is drawn with; when it is full, one of a finer or coarser body, then one of another person
+  function room(vv, v0) {
+    if (vv.n < vv.cap) {
+      return vv;
+    }
+    for (const v of [v0, ...C.vr]) {
+      for (const s of v.sets) {
+        if (s.n < s.cap) {
+          return s;
+        }
+      }
+    }
+    return null;
   }
   /* ---------- near people (full characters) ---------- */
   function nearSites(K, pp) {
@@ -1220,6 +1298,8 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       m = Math.min(X - b.x0, b.x1 - X, Z - b.z0, b.z1 - Z);
     return m === Z - b.z0 ? 0 : m === b.x1 - X ? -Math.PI / 2 : m === b.z1 - Z ? Math.PI : Math.PI / 2;
   }
+  // the same for a cheap leader
+  const sideOf = a => sideFor({ ring: a.k === 0 ? a : null, line: a.k === 1 ? { x: a.lx, beach: a.beach } : null, pos: a, heading: a.h });
   function sideFor(L) {
     if (!L.ring) {
       return 0.66 * (L.line && L.line.x > MAP.beachX0 - 6 && !L.line.beach ? -1 : 1) * (Math.cos(L.heading) >= 0 ? 1 : -1);
@@ -1249,13 +1329,14 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
           beach: !!sp.beach,
         };
       } else {
-        e.hw = {
+        e.hw = e.seg = {
           k: 'seg',
           ax: sp.ax,
           az: sp.az,
           bx: sp.bx,
           bz: sp.bz,
           sd: sp.sd,
+          y: sp.y,
         };
       }
       e.want = opt.want || (sp.beach ? 1.1 + K.r() * 0.3 : 1.25 + K.r() * 0.35);
@@ -1368,206 +1449,88 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     });
     return 1;
   }
-  function promote(K, pp) {
-    if (!C.on) {
-      return 0;
-    }
-    for (let i = 0; i < C.fN; i++) {
-      const a = C.ag[i];
-      if (!a.on || a.pend || a.lead || a.out || a.k !== 0 || a.cr || a.st > 0 || a.fl > 0 || a.mode) {
-        continue;
-      }
-      const d = a.dd;
-      if (!(d > C.dIn - 6 && d < C.dIn + 3)) {
-        continue;
-      }
-      const names = C.vr[a.vi].f ? K.civF : K.civM,
-        fol = [];
-      for (let j = 0; j < C.fN; j++) {
-        const f = C.ag[j];
-        if (f.on && f.lead === a) {
-          fol.push(f);
-        }
-      }
-      a.pend = 1;
-      for (const f of fol) {
-        f.pend = 1;
-      }
-      const done = () => {
-        a.on = 0;
-        a.pend = 0;
-        a.fol = 0;
-        for (const f of fol) {
-          f.on = 0;
-          f.pend = 0;
-          f.lead = null;
-        }
-      };
-      spawnSpec(
-        K,
-        {
-          k: 0,
-          x: a.x,
-          z: a.z,
-          y: 0.15,
-          b: a.b,
-          o: a.o,
-          ci: a.ci,
-          dir: a.dir,
-          d: a.dist,
-        },
-        {
-          names: a.tn ? [a.tn] : names,
-          look: a.lk,
-          h: a.h,
-          want: a.vw,
-        },
-      )
-        .then(L => {
-          if (L && fol.length) {
-            fol.forEach((f, j) => {
-              const s = sideFor(L) * (j ? -1 : 1),
-                bk = j ? 0.3 : 0.12;
-              spawnSpec(
-                K,
-                {
-                  k: 0,
-                  x: f.x,
-                  z: f.z,
-                  y: 0.15,
-                  b: a.b,
-                  o: a.o,
-                  ci: a.ci,
-                  dir: a.dir,
-                  d: a.dist,
-                },
-                {
-                  names: f.tn ? [f.tn] : C.vr[f.vi].f ? K.civF : K.civM,
-                  look: f.lk,
-                  h: L.heading,
-                  want: L.want,
-                  init: e => {
-                    e.hw = {
-                      k: 'f',
-                      L,
-                      s,
-                      bk,
-                      j,
-                      rt: 0,
-                    };
-                  },
-                },
-              );
-            });
-          }
-          done();
-        })
-        .catch(done);
-      C.st.promo++;
-      return 1 + fol.length;
-    }
-    return 0;
-  }
-  function demote(K, e, d) {
-    if (!C.on || e.hw || e.state !== 'walk' || !e.ring || e.onRoad) {
-      return;
-    }
-    const g = K.g,
-      cp = g.engine.camera.position,
-      cd = C.cd;
-    if (!cd || d > C.rFar - 10 || !inView(e.pos.x, e.pos.z, cp, cd, 0.5)) {
-      return;
-    }
-    const a = freeAgent();
-    if (!a) {
-      return;
-    }
-    const f = e.c.g === 'f';
-    let vi = C.vr.findIndex(v => v.f === f);
-    if (vi < 0) {
-      vi = 0;
-    }
-    setAgent(
-      a,
-      {
-        k: 0,
-        x: e.pos.x,
-        z: e.pos.z,
-        y: 0.15,
-        b: e.ring.b,
-        o: e.ring.o,
-        ci: e.ring.ci,
-        dir: e.ring.dir,
-        d: e.ring.b.district,
-      },
-      vi,
-    );
-    a.h = e.heading;
-    a.vw = a.v0 = Math.min(1.7, e.want || 1.3);
-    a.v = e.speed;
-    a.mode = a.m0 = 0;
-    a.dd = d;
-    {
-      const nm = e.c && e.c.T && e.c.T.name;
-      if (nm && C.tc.get(nm)) {
-        a.tn = nm;
-        a.lk = e.c.outfit;
-        paint(a);
-        a.sc = 1;
-        const j = C.vr.findIndex(v => v.B.name === nm);
-        if (j >= 0) {
-          a.vi = j;
-        }
-      }
-    }
-    C.st.demo++;
-  }
+  // new full persons where nobody looks, when there are too few people around the player: the cheap ones who come closer count as well (crowd-swap.js raises them)
   function pop(K, pp, init) {
     const g = K.g;
     cfg(g);
-    let n = 0;
-    for (const p of K.list) {
-      if (p.role === 'civ' && p.alive) {
-        n++;
-      }
-    }
     const S = nearSites(K, pp);
     if (!S) {
       return;
     }
     C.st.twN = S.tw | 0;
     const cap = Math.round(C.nCap * clamp(S.tw / 1000, 0.12, 1));
-    if (n + K.spawning >= cap) {
-      return;
+    let n = K.spawning;
+    for (const p of K.list) {
+      if (p.role === 'civ' && p.alive) {
+        n++;
+      }
     }
-    if (pp.y > 60 && !init) {
+    const full = n;
+    if (!init) {
+      for (const a of C.ag) {
+        if (a.on && !a.pend && a.dd < C.rSp) {
+          n++;
+        }
+      }
+    }
+    if (n >= cap || (pp.y > 60 && !init)) {
       return;
     }
     const drv = !!C.drv;
     let bud = init ? cap - n : drv ? 1 : 2;
-    if (!init) {
-      bud -= promote(K, pp);
-    }
-    const cam = g.engine.camera,
-      cd = cam.getWorldDirection(TV2);
+    g.engine.camera.getWorldDirection(C.cd);
     for (let k = 0; k < 30 && bud > 0; k++) {
       const sp = nearSpot(K, pp, init);
       if (!sp) {
         return;
       }
-      const dx = sp.x - pp.x,
-        dz = sp.z - pp.z,
-        l = Math.hypot(dx, dz);
+      const l = Math.hypot(sp.x - pp.x, sp.z - pp.z);
       if (init ? l < 5 || l > C.rSp : drv ? l < 45 || l > C.rSp + 20 : l < 22 || l > C.rSp) {
         continue;
       }
-      if (!init && (dx * cd.x + dz * cd.z) / l > 0.2 && g.traffic.hwSeen(sp.x, sp.z, 1.2)) {
+      if (!init && (sees(sp.x, sp.y, sp.z) || sees(sp.x + 1.2, sp.y, sp.z + 1.2) || sees(sp.x - 1.2, sp.y, sp.z - 1.2))) {
+        continue;
+      }
+      if (l > C.dIn && C.on) {
+        // far enough for a cheap one (at the start tickFar brings them)
+        const a = init ? null : freeAgent();
+        if (a) {
+          setAgent(a, sp);
+          bud--;
+        }
+        continue;
+      }
+      if (full >= C.nCap) {
         continue;
       }
       bud -= spawnGroup(K, sp, init);
     }
   }
   function brain(K, e, dt) {
+    if (e.seg && !e.ring && !e.line && (!e.hw || e.hw === e.seg)) {
+      // people of a way (terminal, funfair, pier) stay on it: running for the nearest block of the town took them through walls and over the water
+      const G = e.seg;
+      if (e.state === 'flee') {
+        e.hw = null;
+        G.st = 0;
+        if ((e.fleeT -= dt) <= 0) {
+          e.state = 'walk';
+          return true;
+        }
+        const f = e.fleeFrom,
+          sd = Math.sign((G.bx - G.ax) * (e.pos.x - f.x) + (G.bz - G.az) * (e.pos.z - f.z)) || 1;
+        if (e.steer(dt, sd > 0 ? G.bx : G.ax, sd > 0 ? G.bz : G.az, 4.8, 10) < 0.6) {
+          e.speed = 0;
+        }
+        segClamp(e, G);
+        K.dodge(e, dt);
+        return true;
+      }
+      if (!e.hw && (e.state === 'walk' || e.state === 'idle')) {
+        e.hw = G;
+        G.st = e.state === 'idle' && e.idleT > 0 ? e.idleT : 0;
+      }
+    }
     const h = e.hw;
     if (!h) {
       if (e.state === 'walk' && e.ring && !e.onRoad && COMM[e.ring.b.district] && K.r() < dt / 38) {
@@ -1805,7 +1768,10 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     oCrash = kp.onCrash,
     oUpd = kp.update,
     oSpawn = kp.spawnPed,
-    oPanic = kp.panic;
+    oPanic = kp.panic,
+    oBlast = kp.explosion,
+    oRing = kp.assignNearestRing;
+  const swap = (C.swap = makeSwap({ C, setAgent, freeAgent, scare }));
   kp.populate = function (e, t = false) {
     try {
       if (this.g && this.g.city) {
@@ -1851,6 +1817,41 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       C.st.err++;
     }
   };
+  kp.explosion = function (pos, R) {
+    oBlast.call(this, pos, R);
+    if (C.on) {
+      swap.blast(this, pos, R);
+    }
+  };
+  // back to the pavement after a fall or a fright; where there is no block near, to the nearest way for walkers
+  kp.assignNearestRing = function (p) {
+    const G = p.seg || nearestWay(p.pos);
+    if (!G) {
+      return oRing.call(this, p);
+    }
+    p.ring = p.line = null;
+    p.seg = p.seg || { ...G };
+    p.hw = p.state === 'flee' ? null : p.seg;
+  };
+  function nearestWay(q) {
+    const g = HWX.g;
+    if (q.x > MAP.x0 - 12) {
+      return null; // in the town
+    }
+    let best = null,
+      bd = 140;
+    for (const w of (HWX.west && HWX.west.walks) || []) {
+      const ux = w[2] - w[0],
+        uz = w[3] - w[1],
+        t = clamp(((q.x - w[0]) * ux + (q.z - w[1]) * uz) / (ux * ux + uz * uz || 1), 0, 1),
+        d = Math.hypot(q.x - w[0] - ux * t, q.z - w[1] - uz * t);
+      if (d < bd) {
+        bd = d;
+        best = w;
+      }
+    }
+    return best && g ? { k: 'seg', ax: best[0], az: best[1], bx: best[2], bz: best[3], sd: 1, y: best[4] } : null;
+  }
   kp.onCrash = function (e) {
     oCrash.call(this, e);
     try {
@@ -1903,13 +1904,19 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
           continue;
         }
         const d = Math.hypot(p.pos.x - pp.x, p.pos.z - pp.z);
-        if (d > C.rmD + (C.drv ? 35 : 0)) {
-          demote(this, p, d);
+        if (d <= (C.on ? C.rmD : 106) || p.keep > C.T || (d * C.zoom <= C.rmD && !swap.away(p))) {
+          continue;
+        }
+        if (C.on && d < C.rFar + 20 && (d < C.rSp || !swap.away(p))) {
+          swap.lower(this, p); // still in the picture: he goes on as a cheap one, and so do the friends who walk with him
+          i = Math.min(i, this.list.length);
+        } else {
           this.removePed(p);
         }
       }
     } catch (x) {
       C.st.err++;
+      C.st.uerr = String((x && x.stack) || x).slice(0, 300);
     }
     return oUpd.call(this, e);
   };
@@ -1917,6 +1924,12 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
     try {
       cfg(g);
       yield* initFar(g);
+      const W = g.weapons,
+        ray = W.rayPeds;
+      W.rayPeds = function (o, d, far, not) {
+        const hit = ray.call(this, o, d, far, not);
+        return C.on ? swap.ray(this, g.peds, o, d, far, hit) : hit;
+      };
     } catch (x) {
       C.st.err++;
       C.st.ierr = String((x && x.stack) || x).slice(0, 300);
@@ -1929,16 +1942,27 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
       {
         const pp = g.player.renderPos;
         if (C.plx !== undefined && dt > 0) {
-          const v = Math.min(80, Math.hypot(pp.x - C.plx, pp.z - C.plz) / dt);
-          C.ps = damp(C.ps || 0, v > 60 ? 0 : v, 2, dt);
+          const mx = pp.x - C.plx,
+            mz = pp.z - C.plz,
+            far = Math.hypot(mx, mz) > 25; // put somewhere else
+          C.vx = damp(C.vx, far ? 0 : mx / dt, 4, dt);
+          C.vz = damp(C.vz, far ? 0 : mz / dt, 4, dt);
+          C.ps = Math.min(90, Math.hypot(C.vx, C.vz));
           C.drv = C.ps > 8;
         }
         C.plx = pp.x;
         C.plz = pp.z;
       }
-      g.engine.camera.getWorldDirection(C.cd || (C.cd = new THREE.Vector3()));
+      {
+        const c = g.engine.camera,
+          t = Math.tan((c.fov * Math.PI) / 360) / (c.zoom || 1);
+        c.getWorldDirection(C.cd);
+        C.zoom = Math.min(1, t / 0.5); // through a gun sight everybody is nearer (crowd-swap.js)
+        C.cone = Math.cos(Math.min(1.4, Math.atan(t * Math.hypot(1, c.aspect)) + 0.16)); // everything in the picture lies in this cone, on wide screens and in a gun sight too
+      }
       if (g.peds) for (const p of g.peds.list) p.c.shadowTo = C.shD;
       if (C.on && dt > 0) {
+        swap.tick(g, Math.min(dt, 0.1)); // first: whoever changes from full to cheap must be in the picture that tickFar writes
         tickFar(g, Math.min(dt, 0.1));
       }
     } catch (x) {
@@ -1967,9 +1991,8 @@ import { makeLook, lookColors } from '../entities/peoplelook.js';
         n += vv.n;
       }
     }
-    for (let i = 0; i < C.fN; i++) {
-      const a = C.ag[i];
-      if (a.on && !a.out && !a.pend && a.dd >= C.dIn - 16 && proj(a.x, a.y + 1, a.z)) {
+    for (const a of C.ag) {
+      if (a.on && !a.out && proj(a.x, a.y + 1, a.z)) {
         v++;
       }
     }

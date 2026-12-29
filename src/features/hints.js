@@ -63,7 +63,7 @@ function watch(dt) {
 }
 
 function show(l) { const t = g.input.device === 'touch' ? l[5] : l[4]; cur = { l, t: 0, dev: g.input.device }; paint(typeof t === 'function' ? t() : t); }
-function paint(t) { g.hud.helpRaw = null; g.hud.card(say(t)); }
+function paint(t) { g.hud.helpRaw = null; g.hud.card(say(t), 'hint'); }
 
 // ---------------- the sign next to something you can get into ----------------
 const findNear = (p) => rideAt(p);
@@ -86,9 +86,10 @@ HWX.tick.push((G, dt) => {
   const goal = H.goalAt; if (goal) { if (G.missions.active || G.missions.hwAct || D.t > 480) { H.goalAt = hud.goal = null; learn('goal'); } else if (!hud.goal && (S.run >= 9 || D.t > 16 || p.state !== 'foot')) hud.goal = goal; }
 
   if ((clock -= dt) > 0) return; const step = 0.1; clock = step; if (!hints) { if (cur) { cur = null; hud.hideHelp(); } return; }
+  if (cur && hud.cardOf !== 'hint') { cur = null; gap = 5; return; } // another message took the place: it may stay, and the hint comes back later
   if (cur) {
     cur.t += step; const [id, where, , done, , , max] = cur.l;
-    if (done()) { learn(id); cur = null; gap = 1.1; hud.el.help.classList.add('done'); hud.timers.help = setTimeout(() => hud.hideHelp(), 650); return; }
+    if (done()) { learn(id); cur = null; gap = 1.1; hud.el.help.classList.add('done'); hud.later.set('help', 0.65, () => hud.hideHelp()); return; }
     if (!where.includes(situation(G)) || G.deathT !== undefined || cur.t > max) { S[id] = Math.min(8, (S[id] || 0) + (cur.t > max ? 3 : 0)); if (S[id] >= 6) learn(id); else write(); cur = null; gap = 4; hud.hideHelp(); } return;
   }
   if ((gap -= step) > 0 || G.deathT !== undefined || p.state === 'enter' || hud.v.help || hud.cursor || HWX.arsenal.S.wheel) return; const sit = situation(G);

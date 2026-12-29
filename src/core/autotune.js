@@ -2,6 +2,7 @@
 // knobs it wants. Nothing here compiles a shader; small changes are made at once, what the eye could catch glides or waits for a hidden moment.
 import { hwLean, hwPh, hwRich } from './vendor-hooks.js';
 import { guessCard } from './quality.js';
+import { helps } from './prepass.js';
 import { Tuner } from './tuner.js';
 import { HWX } from './hooks.js';
 
@@ -26,7 +27,7 @@ export class AutoTune {
 
   // Before the engine exists: which kind of picture to load? Only Low has other shaders and smaller textures, everything else is decided while playing.
   first(card, cores, memory) { this.card = String(card || '').slice(0, 90); this.guess = guessCard(card, cores, memory); this.saved = read()[this.card] || null; const low = this.saved && this.saved.v === 1 ? this.saved.low : this.guess.low; return low ? 'low' : 'high'; }
-  env() { return { w: Math.max(200, innerWidth), h: Math.max(200, innerHeight), dpr: window.devicePixelRatio || 1, lean: !!this.g.engine.q.lean, phone: hwRich() ? 2 : hwPh() }; }
+  env() { return { w: Math.max(200, innerWidth), h: Math.max(200, innerHeight), dpr: window.devicePixelRatio || 1, lean: !!this.g.engine.q.lean, phone: hwRich() ? 2 : hwPh(), once: helps(this.card || this.g.gpu, hwPh()), full: this.g.settings.sharp === 'full' }; }
   get auto() { const q = this.g.settings.quality; return !q || q === 'auto'; }
 
   // mode: 'auto' or a quality the player (or a test) has chosen
@@ -44,7 +45,7 @@ export class AutoTune {
     const g = this.g, T = this.tuner; if (!T) return; const ms = performance.now() - this.c0; if (this.clock.ext) this.clock.read((v, id) => T.gpuTime(v, id)); T.busy = !!(window.__stream && !window.__stream.finished);
     if ((g.paused || g.hud.mapOpen) && g.state === 'play') { T.reset(false); return this.glide(1); } if (T.frame(t, ms)) this.apply(); this.glide(ms / 1000 + 0.012); if (T.now - (this.savedAt || 0) > 20) { this.savedAt = T.now; this.keep(); }
   }
-  resized() { const T = this.tuner; if (!T) return; const e = this.env(), o = T.env; if (e.w === o.w && e.h === o.h && Math.abs(e.dpr - o.dpr) < 0.01 && e.lean === o.lean) return; T.setEnv(e); this.apply(true); }
+  resized() { const T = this.tuner; if (!T) return; const e = this.env(), o = T.env; if (e.w === o.w && e.h === o.h && Math.abs(e.dpr - o.dpr) < 0.01 && e.lean === o.lean && e.full === o.full) return; T.setEnv(e); this.apply(true); }
 
   // ---------- turning the knobs ----------
   apply(now) {

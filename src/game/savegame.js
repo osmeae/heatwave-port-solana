@@ -314,13 +314,14 @@ export class SaveGame {
     const g = this.g, p = g.player, X = HWX.mis, I = HWX.interiors && HWX.interiors.x, c = p.craft, T = (f) => { try { f(); } catch (e) { console.warn('[game] clearing', e); } };
     T(() => { if (I) { if (I.menu && I.closeMenu) I.closeMenu(); if (I.act) { const s = g.state; g.state = 'title'; for (const f of HWX.tick) if (I.act) f(g, 0.001); g.state = s; } } });
     T(() => { if (X && X.act && X.endAct) X.endAct(false, null); }); T(() => { if (g.missions.active) g.missions.cleanup(true); g.missions.again = g.missions.next = null; /* they belong to the game before */ });
-    T(() => g.police.clear()); T(() => { g.hud.timer(null); g.hud.big(null); if (g.hud.mapOpen) g.hud.toggleMap(false); });
+    T(() => g.police.clear()); T(() => { if (g.hud.mapOpen) g.hud.toggleMap(false); });
     if (g.deathT !== undefined) { g.deathT = undefined; g.engine.grade.uniforms.get('saturation').value = 1.12; } g.slowmo = 1;
     T(() => { if (c) { if (c.isBoat) HWX.boat.exit(p); else if (c.isPlane) c.ejectPilot(false, null); else c.reset(); } }); T(() => { if (HWX.swim && HWX.swim.on) HWX.swim.exit(p); });
     T(() => { const v = p.vehicle; if (v) { v.driver = null; v.throttle = v.steer = 0; v.parked = true; p.vehicle = null; p.c.stopGesture(0); } }); T(() => { const v = this.car; if (v && !v.stowed) g.vehicles.remove(v); }); p.c.drive = null; p.craft = null;
     T(() => { if (HWX.chute && HWX.chute.S.on) HWX.chute.end(p); }); p._hwL = null; // else the parachute flies on from the new place, at the old speed
     T(() => p.respawn(p.renderPos.clone(), p.heading));
     T(() => { for (const a of HWX.planes || []) a.reset(); }); T(() => { for (const h of (HWX.heli && HWX.heli.list) || []) h.reset(); }); T(() => { const B = HWX.boat; if (B && B.home) for (const b of B.boats) B.home(b); });
+    T(() => g.hud.wipe(true)); // last: what was said while everything ended belongs to the old game too
   }
   switchTo(doc, keep = true, simple = false) {
     this.saveNow('switch'); if (keep && this.doc) this.reserve(this.doc);

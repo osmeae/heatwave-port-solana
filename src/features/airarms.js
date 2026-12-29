@@ -8,35 +8,37 @@ import { clamp, angWrap } from '../core/utils.js';
 import { BUTTON } from '../core/gamepad.js';
 import { HWX } from '../core/hooks.js';
 import { GUN, ROCKETS } from './heli-shape.js';
+import { beep } from './flight-audio.js';
 
-const V = () => new THREE.Vector3(), _d = V(), _a = V(), _b = V(), _p = V(), _q = V(), _n = V(), _e = V(), _f = V(), _Q = new THREE.Quaternion(), RANGE = 1700;
+const V = () => new THREE.Vector3(), _d = V(), _a = V(), _b = V(), _p = V(), _q = V(), _n = V(), _e = V(), _f = V(), _Q = new THREE.Quaternion(), RANGE = 1700, REACH = 1150;
 const KIND = { jet: { rate: 1 / 18, damage: 85, spread: 0.006, full: 4, reload: 13 }, heli: { rate: 1 / 15, damage: 55, spread: 0.0045, full: 8, reload: 6 } };
 const kind = (c) => (c && !c.dead ? (c.isPlane && c.S.army ? 'jet' : c.liv === 'army' ? 'heli' : null) : null), root = (c) => (c.isPlane ? c.look.root : c.group), speedOf = (c, o) => (c.isPlane ? o.copy(c.vel) : o.copy(c.body.linvel()));
-const A = (HWX.airarms = { of: kind, lock: null, lockT: 0, gunT: 0, el: null, on: false, n: 0, fire: false, rocket: false, from: V(), dir: V(), point: V(), ready: false, vel: V(), hitT: 0 });
+const A = (HWX.airarms = { of: kind, lock: null, lockT: 0, gunT: 0, el: null, on: false, n: 0, fire: false, rocket: false, from: V(), dir: V(), point: V(), ready: false, vel: V(), hitT: 0, at: V(), lawT: 0, blind: 0, toneT: 0 });
 const fx = () => HWX.gunfx;
 
 // ---------- one bullet of an aircraft gun: a ray with everything it can hit. Returns the thing that was hit ----------
 A.shoot = (by, from, pos, dir, o = {}) => {
   const g = HWX.g, me = g.player, max = o.range || 1100, skip = from && (from.body || null), dmg = o.damage || 60; let far = max, what = null, ground = 'stone'; _n.set(0, 1, 0);
-  const h = g.physics.ray(pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, max, GROUPS.STATIC | GROUPS.CAR | GROUPS.PROP, undefined, skip); if (h) { far = h.toi; what = g.vehicles.byCollider.get(h.collider.handle) || 'world'; _n.set(h.nx, h.ny, h.nz); }
+  const h = g.physics.ray(pos.x, pos.y, pos.z, dir.x, dir.y, dir.z, max, GROUPS.STATIC | GROUPS.CAR | GROUPS.PROP, undefined, skip); if (h) { far = h.toi; what = g.vehicles.byCollider.get(h.collider.handle) || HWX.ordnance.planeOf(h) || 'world'; _n.set(h.nx, h.ny, h.nz); }
   const W = HWX.water, sea = dir.y < -0.004 && W && W.isWater ? (pos.y - W.seaY) / -dir.y : 1e9; if (sea > 0 && sea < far && W.isWater(pos.x + dir.x * sea, pos.z + dir.z * sea)) { far = sea; what = 'world'; ground = 'water'; _n.set(0, 1, 0); }
   const r = g.weapons.rayPeds(pos, dir, Math.min(far, 700), by); if (r) { far = r.t; what = r.ped; }
   for (const [w, p, R] of HWX.ordnance.targets()) { if (w === from) continue; _q.copy(p).sub(pos); const t = clamp(_q.dot(dir), 0, far); if (_q.addScaledVector(dir, -t).lengthSq() < R * R * (o.easy || 1.4)) { far = t; what = w; } }
   if (by !== me && me.state !== 'car' && me.state !== 'craft') { _q.copy(me.renderPos); _q.y += 1; _q.sub(pos); const t = clamp(_q.dot(dir), 0, far); if (_q.addScaledVector(dir, -t).lengthSq() < 0.7) { far = t; what = me; } }
-  const at = pos.clone().addScaledVector(dir, far), solid = what && what !== 'world' && !(what.brain || what.isPed || what === me); if (what === 'world' && ground !== 'water') ground = fx().kindAt(at, h && h.user); if (solid) { ground = 'metal'; if (!h || _n.dot(dir) > 0) _n.copy(dir).negate(); } const nn = _n.clone();
+  const at = pos.clone().addScaledVector(dir, far); if (by === me) A.at.copy(at); const solid = what && what !== 'world' && !(what.brain || what.isPed || what === me); if (what === 'world' && ground !== 'water') ground = fx().kindAt(at, h && h.user); if (solid) { ground = 'metal'; if (!h || _n.dot(dir) > 0) _n.copy(dir).negate(); } const nn = _n.clone();
   fx().bolt(pos, dir, far, { hue: by === me ? 0 : 2, hit: !what ? null : () => { if (what === me || what.brain || what.isPed) { if (what !== me) g.fx.blood(at, dir); return; } fx().hit(at, nn, ground, o.k || 1); if (Math.random() < 0.5) g.audio.play(solid ? 'bullet_metal' : ground === 'water' ? 'splash' : 'ricochet', { pos: at, vol: 0.8 }); } });
   if (!what) return null;
   // shells of this size also hurt who stands beside the hit
   if (by === me && what !== me) for (const p of [...g.peds.list]) { if (p === what || !p.alive) continue; const d = p.pos.distanceTo(at); if (d < 2.6) p.damage(dmg * 1.3 * (1 - d / 2.6), by, dir, null); }
-  if (what === 'world') return what;
-  if (what.isPlane) { if (what !== me.craft || by !== me) what.hurt(dmg * 0.16, 0.25); } else if (what.vehicleKind || what.T) { if (what.wheels) { if (what.kinematic) what.makeDynamic(); if (by === me) what.lastShooter = me; what.health -= dmg * (what.T.armour ? 0.12 : 1); } } else if (what === me) me.damage(dmg * 0.22, by, null, 'gun'); else if (what.brain || what.isPed || what.pos) { if (what.damage) what.damage(dmg * 2, by, dir, at); else if (typeof what.health === 'number') what.health -= dmg; } else if (typeof what.health === 'number') what.health -= dmg * 0.5;
+  if (by === me && HWX.airspace) HWX.airspace.struck(what === 'world' ? null : what, at, false); if (what === 'world') return what;
+  if (what.isPlane) { if (what !== me.craft || by !== me) { if (by === me) what.lastShooter = me; what.hurt(dmg * 0.16, 0.25); } } else if (what.vehicleKind || what.T) { if (what.wheels) { if (what.kinematic) what.makeDynamic(); if (by === me) what.lastShooter = me; what.health -= dmg * (what.T.armour ? 0.12 : 1); } } else if (what === me) me.damage(dmg * 0.22, by, null, 'gun'); else if (what.brain || what.isPed || what.pos) { if (what.damage) what.damage(dmg * 2, by, dir, at); else if (typeof what.health === 'number') what.health -= dmg; } else if (typeof what.health === 'number') { what.health -= dmg * 0.5; if (by === me) what.lastShooter = me; if (what.health <= 0 && by === me) HWX.ordnance.kill(what, me); }
   return what;
 };
 // the best thing to lock on to: near the middle of the view, not hidden, moving things and the police first
 function find(g, c, eye, dir) {
   let best = null, bs = 1e9; const try1 = (o, p, w) => { _a.copy(p).sub(eye); const l = _a.length(); if (l < 60 || l > RANGE) return; const k = _a.dot(dir) / l; if (k < 0.965) return; const s = Math.acos(Math.min(1, k)) * (1 + l / 1500) * w; if (s < bs) { bs = s; best = { o, p, l }; } };
-  for (const v of g.vehicles.list) if (!v.dead && !v.stowed && !v.parked) try1(v, v.group.position, v.police || v.T.army ? 0.6 : 1.5); for (const [o, p] of HWX.ordnance.targets()) if (o !== c) try1(o, p, 0.4);
-  if (!best) return null; _a.copy(best.p); _a.y += 1; _a.sub(eye); const l = _a.length(); _a.divideScalar(l); return g.physics.ray(eye.x, eye.y, eye.z, _a.x, _a.y, _a.z, l - 5, GROUPS.STATIC, undefined, c.body) ? null : best;
+  // (what flies and hunts him comes first, then the police and the army; what he already has keeps its place, so that the mark does not jump to and fro)
+  const w = (o, k) => (o === A.lock ? k * 0.45 : k); for (const v of g.vehicles.list) if (!v.dead && !v.stowed && !v.parked) try1(v, v.group.position, w(v, v.police || v.T.army ? 0.6 : 1.5)); for (const [o, p] of HWX.ordnance.targets()) if (o !== c) try1(o, p, w(o, o.bot || o.sky ? 0.25 : o.isPlane && o.mode === 'park' ? 1.2 : 0.5));
+  if (!best) return null; _a.copy(best.p); _a.y += 1; _a.sub(eye); const l = _a.length(); _a.divideScalar(l); const h = g.physics.ray(eye.x, eye.y, eye.z, _a.x, _a.y, _a.z, l - 5, GROUPS.STATIC, undefined, c.body); return h && HWX.ordnance.planeOf(h) !== best.o ? null : best; // (the body of the plane itself is no wall in front of it)
 }
 const where = (o) => (o.group && o.group.position) || o.pos, gone = (o) => !o || o.dead || o.stowed || (o.on === 0 && 'spot' in o);
 
@@ -63,7 +65,7 @@ function weapons(g, c, k, dt) {
   while (A.fire && A.gunT <= 0 && shots < 3) {
     shots++; A.gunT += K.rate; A.n++; _b.set((Math.random() - 0.5) * 2 * K.spread, (Math.random() - 0.5) * 2 * K.spread, (Math.random() - 0.5) * 2 * K.spread).add(A.dir).normalize(); const w = A.shoot(pl, c, A.from.clone(), _b.clone(), { damage: K.damage, easy: k === 'jet' ? 2 : 1.4 });
     if (w && w !== 'world') { const down = w.dead || w.alive === false || w.health <= (w.wheels ? 100 : 0); if (down ? !w.hwDown : A.hitT < 0.1) g.audio.play(down ? 'kill' : 'hit', { vol: down ? 0.7 : 0.6 }); A.kill = down; if (down) w.hwDown = 1; A.hitT = down ? 0.4 : 0.2; }
-    if (A.n % 14 === 1) { g.police.crime('gunfire', A.from); g.peds.panic(A.from, pl, 90); }
+    A.lawT -= K.rate; if (A.n % 14 === 1 || (w && A.lawT <= 0)) { A.lawT = 0.6; const at = w ? A.at : A.from; g.police.crime('gunfire', at); g.peds.panic(at, pl, 90); } // it happens where the shells arrive, not up here
     // hot gas that the rotor blows away, and an empty case that falls out (at the speed of a jet both would only be dots in the sky)
     if (k !== 'heli') continue; if (A.n % 2) g.fx.smoke.emit(_a.copy(A.from).addScaledVector(A.dir, 0.4), _d.copy(A.dir).multiplyScalar(5).addScaledVector(A.vel, 0.7).add(_e.set((Math.random() - 0.5) * 3, -1.6, (Math.random() - 0.5) * 3)), 0.7, 0.35, 1.7, [0.74, 0.73, 0.7, 0.3], [0.8, 0.8, 0.8, 0], 1.6, -0.2); else g.fx.smoke.emit(_a.copy(A.from).addScaledVector(A.dir, -1.4), _d.copy(A.vel).add(_e.set((Math.random() - 0.5) * 2.4, -1.5, (Math.random() - 0.5) * 2.4)), 0.9, 0.09, 0, [1.5, 1.05, 0.35, 1], [1.2, 0.8, 0.25, 0.9], 0.1, 9.8);
   }
@@ -71,17 +73,20 @@ function weapons(g, c, k, dt) {
   if (shots) { F.flash(A.from, A.dir, k === 'jet' ? 1.25 : 1.1, true); g.cam.shake(0.055); if (c.aimed) c.aimed.v = 42; }
   F.carry = null; if (A.rocket) launch(g, c, k);
   // locking
-  if ((A.lockT -= dt) <= 0) { A.lockT = 0.12; const b = k === 'jet' ? find(g, c, A.from.clone(), _d.set(0, 0, 1).transformDirection(root(c).matrixWorld).clone()) : find(g, c, g.cam.cam.position.clone(), g.cam.cam.getWorldDirection(_d).clone()), o = b && b.o; if (o !== A.lock) { A.lock = o || null; A.lockK = 0; } }
-  if (A.lock) { if (gone(A.lock)) A.lock = null; else { const was = A.lockK; A.lockK = Math.min(1, (A.lockK || 0) + dt / 0.7); if (was < 1 && A.lockK >= 1) g.audio.play('menu', { vol: 0.35 }); } }
+  if ((A.lockT -= dt) <= 0) { A.lockT = 0.12; const b = k === 'jet' ? find(g, c, A.from.clone(), _d.set(0, 0, 1).transformDirection(root(c).matrixWorld).clone()) : find(g, c, g.cam.cam.position.clone(), g.cam.cam.getWorldDirection(_d).clone()), o = b && b.o; if (!o && A.lock && !gone(A.lock) && (A.blind += 0.12) < 0.6) { /* a palm or a mast in between for a moment: keep it */ } else { A.blind = 0; if (o !== A.lock) { A.lock = o || null; A.lockK = 0; A.toneT = 0; } } }
+  if (A.lock) { if (gone(A.lock)) A.lock = null; else { const was = A.lockK; const l = where(A.lock).distanceTo(root(c).position); A.far = l > REACH && !A.lock.wheels; A.lockK = A.far ? 0 : Math.min(1, (A.lockK || 0) + dt / (0.7 + clamp(l - 500, 0, 700) * 0.0009)); /* (far away it takes longer; an aircraft beyond REACH is only shown) */ if (was < 1 && A.lockK >= 1) { beep(g.audio, 1250); setTimeout(() => A.lock && beep(g.audio, 1250), 130); } else if (!A.far && was < 1 && (A.toneT -= dt) <= 0) { A.toneT = 0.24; g.audio.play('menu', { vol: 0.5 }); } } }
 }
 function launch(g, c, k) {
   const pl = g.player, r = root(c), nose = _d.set(0, 0, 1).transformDirection(r.matrixWorld).clone(); if (!(c.arms > 0)) { g.audio.play('dry', { pos: r.position }); A.emptyT = 1.2; return; }
   c.arms--; const T = A.lockK >= 1 && A.lock ? A.lock : null, p = c.isPlane ? c.look.stores[c.arms].getWorldPosition(V()) : V().set(...ROCKETS[c.arms]).applyMatrix4(r.matrixWorld), v = A.vel.clone(), goal = A.point.clone(), to = goal.clone().sub(p).normalize(), dir = T ? nose.clone() : nose.clone().lerp(to, to.dot(nose) > 0.9 ? 1 : 0.6).normalize(), s0 = Math.max(0, v.dot(dir));
-  HWX.ordnance.fire({ kind: 'missile', pos: p.clone().addScaledVector(dir, 1.1), dir, speed: 42 + s0, max: Math.max(270, s0 + 190), power: 1.45, by: pl, from: c, life: 8, turn: T ? 2.4 : 3, target: T ? () => (gone(T) ? null : _b.copy(where(T)).setY(where(T).y + 0.7)) : k === 'heli' ? () => goal : null });
+  HWX.ordnance.fire({ kind: 'missile', pos: p.clone().addScaledVector(dir, 1.1), dir, speed: 42 + s0, max: Math.max(270, s0 + 190), power: 1.45, by: pl, from: c, life: 8, turn: T ? 2.4 : 3, who: T, target: T ? () => (gone(T) ? null : _b.copy(where(T)).setY(where(T).y + (T.isPlane ? 0 : 0.7))) : k === 'heli' ? () => goal : null });
   // fire out of the back of the tube, and a cloud that stays behind
   fx().flash(_a.copy(p).addScaledVector(nose, -1.5), _b.copy(nose).negate(), 1.5); for (let i = 0; i < (k === 'heli' ? 12 : 0); i++) g.fx.smoke.emit(_a.copy(p).addScaledVector(nose, -1.4 - i * 0.28), _b.copy(nose).multiplyScalar(-7 * Math.random()).addScaledVector(v, 0.75).add(_e.set((Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4)), 1.1 + Math.random() * 0.6, 0.45, 2.3, [0.88, 0.87, 0.84, 0.6], [0.82, 0.82, 0.82, 0], 1.6, -0.1);
   g.audio.play('rocket', { pos: p, vol: 1, mine: true }); g.cam.shake(0.22); g.police.crime('gunfire', p); g.peds.panic(p, pl, 90);
 }
+
+// the sight tells him that it hit, and whether that was the end of it
+A.tell = (down) => { HWX.g.audio.play(down ? 'kill' : 'hit', { vol: 0.7 }); A.kill = down; A.hitT = down ? 0.5 : 0.2; };
 
 // ---------- input ----------
 // Controller: the shoulder buttons shoot (one thumb steers, the other aims). Rudder or sliding, which they do in other aircraft, moves to the cross.
@@ -117,8 +122,8 @@ function voice(g, on) { const M = g.audio && g.audio.mix; if (!M || !M.loop) ret
 HWX.tick.push((g, dt) => {
   const pl = g.player, c = pl && pl.state === 'craft' ? pl.craft : null, k = kind(c), on = !!k && g.state === 'play' && !g.hud.mapOpen && !c.entering && !(c.boardT < 0.55); if (!A.el) return; if (on !== A.on) { A.on = on; A.el.style.display = on ? 'block' : 'none'; A.em.classList.toggle('on', on); A.said = undefined; }
   if (!on) { if (A.lock || A.fire || A.ready) { A.lock = null; A.fire = A.rocket = A.ready = false; } voice(g, false); return; }
-  try { weapons(g, c, k, dt); } catch (x) { if (!A.bad) { A.bad = 1; console.error('[airarms]', x); } } const shooting = A.fire; A.rocket = A.fire = false; voice(g, shooting && !g.paused); A.emptyT = (A.emptyT || 0) - dt;
+  try { weapons(g, c, k, dt); } catch (x) { if (!A.bad) { A.bad = 1; console.error('[airarms]', x); } } const shooting = A.fire; if (A.fire || A.rocket) c.shot = true; /* (no landing help in the middle of an attack: plane.js) */ A.rocket = A.fire = false; voice(g, shooting && !g.paused); A.emptyT = (A.emptyT || 0) - dt;
   const cam = g.cam.cam, W = innerWidth, H = innerHeight; put(A.eg, A.point, W, H, cam, 28); if (A.wasFree !== A.free) { A.wasFree = A.free; for (const l of A.lines) l.setAttribute('stroke', A.free ? '#9dffb0' : '#ff9a6a'); } A.hitT = Math.max(0, A.hitT - dt); const hq = Math.round(Math.min(1, A.hitT / 0.12) * 10) / 10; if (hq !== A.hq) { A.hq = hq; A.eh.setAttribute('opacity', hq); A.eh.setAttribute('stroke', A.kill ? '#ff4b3a' : '#fff'); }
-  const L = A.lock; if (L) { const p = where(L), full = A.lockK >= 1; _b.copy(p).setY(p.y + 0.8); put(A.et, _b, W, H, cam, 30); const s = 1.7 - 0.7 * (A.lockK || 0); A.ec.setAttribute('transform', `scale(${s.toFixed(2)})`); A.ec.setAttribute('stroke', full ? '#ff5a4d' : '#9dffb0'); put(A.ed, _b, W, H, cam, 0, 28, -8); A.ed.textContent = `${full ? 'LOCK ' : ''}${Math.round(p.distanceTo(root(c).position))} m`; A.ed.style.color = full ? '#ff9a90' : '#d9ffe0'; } else if (A.hadLock) { A.et.style.opacity = 0; A.ed.style.opacity = 0; } A.hadLock = !!L; counter(g, c, k);
+  const L = A.lock; if (L) { const p = where(L), full = A.lockK >= 1; _b.copy(p).setY(p.y + 0.8); put(A.et, _b, W, H, cam, 30); const s = 1.7 - 0.7 * (A.lockK || 0); A.ec.setAttribute('transform', `scale(${s.toFixed(2)})`); A.ec.setAttribute('stroke', full ? '#ff5a4d' : '#9dffb0'); put(A.ed, _b, W, H, cam, 0, 28, -8); const say = `${full ? 'LOCKED · ' : A.far ? 'TOO FAR · ' : 'LOCKING · '}${Math.round(p.distanceTo(root(c).position) / 10) * 10} m`; if (say !== A.edT) A.ed.textContent = A.edT = say; A.ed.style.color = full ? '#ff9a90' : '#d9ffe0'; } else if (A.hadLock) { A.et.style.opacity = 0; A.ed.style.opacity = 0; } A.hadLock = !!L; counter(g, c, k);
 });
 HWX.enter.push((pl, c) => { const k = c && !c.isBoat ? kind(c) : null; if (!k) return; setTimeout(() => { if (pl.craft !== c) return; const t = pl.g.touch && pl.g.touch.enabled, what = k === 'jet' ? 'missile' : 'rocket'; pl.g.hud.subtitle(`${t ? '<b>FIRE</b>' : '<b>left click</b>'} gun · ${t ? `<b>${what.toUpperCase()}</b>` : '<b>X</b>'} ${what}: it follows the target in the red corners`, 7); }, 4200); });

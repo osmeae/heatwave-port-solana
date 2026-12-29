@@ -25,7 +25,7 @@ export class Pipeline {
   // 2: glow worked out from the full picture, 1: from one of half the size (a quarter of the work, hardly a difference)
   glow(level = 2, force) { const B = this.bloom; if (!B || (level === this.bloomLevel && !force)) return; this.bloomLevel = level; const k = level > 1 ? 1 : 0.5, w = Math.max(2, Math.round(this.w * k)), h = Math.max(2, Math.round(this.h * k)); B.luminancePass.setSize(w, h); if (B.mipmapBlurPass.levels !== 5 + level) B.mipmapBlurPass.levels = 5 + level; B.mipmapBlurPass.setSize(w, h); }
   render(dt) {
-    const R = this.renderer, E = this.engine, S = this.inputBuffer; R.setRenderTarget(S); R.clear(true, true, false); R.render(E.scene, E.camera);
+    const R = this.renderer, E = this.engine, S = this.inputBuffer; R.setRenderTarget(S); R.clear(true, true, false); if (E.prepass) E.prepass.render(R, E.camera); R.render(E.scene, E.camera);
     let from = S; if (this.aoOn) { this.fresh(this.shade); this.ao.render(R, S, this.shade); from = this.shade; }
     const last = this.clean ? this.filmed : this.out; this.film.render(R, from, last, dt); if (this.clean) this.clean.render(R, this.filmed, this.out, dt); R.setRenderTarget(this.out); this.screen.render(this.out);
   }

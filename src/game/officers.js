@@ -46,7 +46,8 @@ export class Officers {
     cop.d = flat(cop.pos, me); cop.dy = me.y - cop.pos.y;
     const was = cop.mode, moving = p.state === 'car' || p.state === 'craft', car = u && !u.v.dead && !u.v.stowed && !u.v.driver && flat(u.v.group.position, cop.pos) < 70;
     let m;
-    if (cop.duty && !HWX.army.hot) m = 'beat'; // guards of the army base stay there
+    if (P.pull.cop === cop) m = 'door'; // he opens the car the player sits in
+    else if (cop.duty && !HWX.army.hot) m = 'beat'; // guards of the army base stay there
     else if (!P.wanted) m = cop.beat ? 'beat' : 'leave';
     else if (p.state === 'dead' || p.state === 'busted') m = 'stand';
     else if (P.seen || cop.los) m = car && ((moving && sp > 7 && cop.d > 28) || (cop.d > 80 && !P.nearest(u))) ? 'leave' : P.surrendering ? 'arrest' : P.lethal() ? 'fight' : 'arrest';
@@ -134,6 +135,7 @@ export class Officers {
     let aim = false, face = true;
     switch (cop.mode) {
       case 'arrest': aim = this.arrest(cop, dt, me, still) && gun; break;
+      case 'door': face = false; P.pull.brain(cop, dt); break;
       case 'fight': aim = true; this.fight(cop, dt, me); break;
       case 'search': face = false; this.searchAround(cop, dt); break;
       case 'leave': face = false; this.leave(cop, dt); break;
@@ -146,15 +148,15 @@ export class Officers {
     c.aimW = damp(c.aimW, sees && cop.speed < 3 ? 1 : 0, 8, dt);
     if (sees) (c.aim ||= new THREE.Vector3()).set(me.x, me.y + (p.state === 'car' ? 0.85 : p.state === 'swim' ? 0.9 : 1.15), me.z); else if (c.aimW < 0.05) c.aim = null;
     if (cop.mode === 'fight') this.shoot(cop, dt);
-    this.g.weapons.placeGun(cop, c, c.aim, cop.soldier || (gun && cop.mode !== 'beat' && cop.mode !== 'leave'));
-    if (cop.speed > 0.5 || cop.mode !== 'arrest') this.g.peds.dodge(cop, dt);
+    this.g.weapons.placeGun(cop, c, c.aim, cop.soldier || (gun && cop.mode !== 'beat' && cop.mode !== 'leave' && cop.mode !== 'door'));
+    if (cop.mode !== 'door' && (cop.speed > 0.5 || cop.mode !== 'arrest')) this.g.peds.dodge(cop, dt);
   }
 
   // ---------------- arrest ----------------
   arrest(cop, dt, me, still) {
     const P = this.P, p = this.g.player, inCar = p.state === 'car' && p.vehicle, off = Math.abs(cop.dy) > 2.2, high = off && !(me.y < BELOW && !cop.noWay);
     let x = me.x, z = me.z, reach = 1.5;
-    if (inCar && still) { const D = p.vehicle.doorWorld(cop.rank === 1 ? -1 : 1); x = D.x; z = D.z; reach = 1; } else if (p.state === 'craft') reach = 3.4;
+    if (inCar && still) { const D = P.pull.busy ? P.pull.cover(p.vehicle, _t) : p.vehicle.doorWorld(cop.rank === 1 ? -1 : 1); x = D.x; z = D.z; reach = 1; } else if (p.state === 'craft') reach = 3.4;
     const d = Math.hypot(x - cop.pos.x, z - cop.pos.z);
     if (p.state === 'swim') this.say(cop, 'water', 7); else if (high || (cop.noWay && d < 30)) this.say(cop, 'hold', 7); else if (P.surrendering) this.say(cop, 'give', 6); else if (d < 24) this.say(cop, inCar ? 'car' : p.weapon !== 'fists' ? 'gun' : 'stop');
     if (!off && d < reach + 0.35 && (still || P.surrendering) && (inCar || p.state === 'craft' || P.search.clear(cop.pos, 1.1, me, 1.1))) { cop.speed = damp(cop.speed, 0, 10, dt); P.cuffN++; return cop.rank !== 0; }
@@ -186,6 +188,7 @@ export class Officers {
   shoot(cop, dt) {
     const P = this.P, g = this.g, p = g.player, c = cop.c, W = g.weapons;
     if (!cop.los || !c.aim) return;
+    if (P.pull.hold) { cop.fireT = Math.max(cop.fireT, 0.5); return; } // one of them is at the car: the others aim and wait
     cop.aimT = (cop.aimT || 0) + dt * (cop.speed > 1 ? 0.4 : 1); cop.fireT -= dt;
     if (!cop.token || cop.fireT > 0 || c.aimW < 0.8) return;
     const hand = c.bones.rhand.getWorldPosition(_h), dir = _d.copy(c.aim).sub(hand), l = dir.length() || 1; dir.divideScalar(l);

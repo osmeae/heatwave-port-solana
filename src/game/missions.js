@@ -117,7 +117,7 @@ export class Missions {
   }
 
   intro() {
-    this.g.hud.subtitle('Welcome to <b>Port Solana</b>. Yellow markers are jobs — walk into one. Or just grab a car.', 8);
+    this.g.hud.subtitle('Welcome to <b>Port Solana</b>. Yellow markers are jobs: walk into one. Or just grab a car.', 8);
   }
 
   start(d) {
@@ -353,7 +353,7 @@ export class Missions {
       if (g.police.wanted > 0) {
         if (a.t - (a.warned || -9) > 6) {
           a.warned = a.t;
-          g.hud.subtitle('Lose the cops first — they will follow you into the garage.', 4);
+          g.hud.subtitle('Lose the cops first, or they will follow you into the garage.', 4);
         }
       } else {
         return this.pass(Math.round(d.reward * clamp(a.car.health / 1e3, 0.4, 1)));
@@ -387,18 +387,19 @@ export class Missions {
       this.again = { d: this.active.def, t: 0 }; // the jobs board offers it once more (missions2.js)
       g.hud.big('MISSION FAILED', reason, false);
       if (g.deathT === undefined) g.audio.play('wasted', { vol: 0.35 });
-      g.hud.timers.big = setTimeout(() => g.hud.big(null), 4200);
       g.hud.timer(null);
       this.cleanup(true);
     }
   }
 
   cleanup(failed) {
-    let a = this.active;
+    let a = this.active,
+      g = this.g;
     if (a && a.def.run) {
       a.def.run.clean(this, a, failed);
     }
     this.active = null;
+    if (a) g.hud.subtitle(''); // an order of a job that is over
     this.checkpointMesh(null);
     if (a && a.car) {
       a.car.mission = false;

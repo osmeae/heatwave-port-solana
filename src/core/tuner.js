@@ -30,10 +30,13 @@ export class Tuner {
 
   // ---------- where we are ----------
   build() {
-    const { env, mode } = this, auto = mode === 'auto', best = auto ? topOf(env) : preset(mode, env.phone), top = knobsOf(best), free = auto ? null : ['pr', 'out', 'shadowRate']; // a quality the player chose stays: only the size of the picture and the rhythm of far shadows follow
-    this.G = ladder(top, env, 'gpu', free); this.C = ladder(top, env, 'cpu', free); this.fine = 0; for (let i = 0; i < this.G.length && loss(this.G[i], env) < loss(this.G[0], env) + 1.3; i++) this.fine = i; this.gi = Math.min(this.gi || 0, this.G.length - 1); this.ci = Math.min(this.ci || 0, this.C.length - 1);
+    const { env, mode } = this, auto = mode === 'auto', best = auto ? topOf(env) : preset(mode, env.phone), top = knobsOf(best); // a quality the player chose keeps its look: first go the things nobody misses, then a little of the size of the picture, then the rhythm
+    this.G = ladder(top, env, 'gpu', !auto); this.C = ladder(top, env, 'cpu', !auto); this.fine = 0; for (let i = 0; i < this.G.length && loss(this.G[i], env) < loss(this.G[0], env) + 1.3; i++) this.fine = i; this.gi = Math.min(this.gi || 0, this.G.length - 1); this.ci = Math.min(this.ci || 0, this.C.length - 1);
   }
   rhythm() { let b = 1; while (1000 / (this.period * (b + 1)) >= 54) b++; this.base = b; this.slowest = Math.max(1, Math.floor(36 / this.period)); this.crawl = Math.max(1, Math.floor(52 / this.period)); this.div = Math.min(this.div, this.crawl); }
+  // how far down the ladders a rhythm may go: a blurry picture (the last part of the ladder) is no better than a steady 30, so it comes after it
+  endG(div = this.div) { return div < this.base ? this.fine : div < this.slowest ? this.G.soft : this.G.length - 1; }
+  endC(div = this.div) { return div < this.slowest && div >= this.base ? this.C.soft : this.C.length - 1; }
   get budget() { return this.period * this.div; }
   at(gi, ci) { return merge(this.G[gi], this.C[ci]); }
   get knobs() { return this.at(this.gi, this.ci); }
@@ -43,7 +46,7 @@ export class Tuner {
   place() {
     for (;; this.div++) {
       const B = Math.min(this.budget, 1000 / 28), g = B * (this.sure ? TASTE.againG : TASTE.startG) * this.speed.g, c = (B * (this.sure ? TASTE.againC : TASTE.startC) - 0.8) * this.speed.c; let gi = 0, ci = 0;
-      while (ci < this.C.length - 1 && this.costC(0, ci) > c) ci++; while (gi < this.G.length - 1 && this.costG(gi, ci) > g) gi++; while (ci > 0 && this.costC(gi, ci - 1) <= c) ci--;
+      const eg = this.endG(), ec = this.endC(); while (ci < ec && this.costC(0, ci) > c) ci++; while (gi < eg && this.costG(gi, ci) > g) gi++; while (ci > 0 && this.costC(gi, ci - 1) <= c) ci--;
       this.gi = gi; this.ci = ci; if (this.div >= this.slowest || this.div < this.base || (this.costG() <= g * 1.12 && this.costC() <= c * 1.12)) return;
     }
   }
@@ -110,12 +113,12 @@ export class Tuner {
   }
   // down the ladder until the wanted share of the present cost is reached; false: not even the last step is enough
   down(s, ratio) {
-    const L = s === 'g' ? this.G : this.C, i = s === 'g' ? 'gi' : 'ci', cost = () => (s === 'g' ? this.costG() : this.costC()), c0 = cost(), end = this.div < this.base && s === 'g' ? this.fine : L.length - 1; let k = this[i]; const from = k;
+    const L = s === 'g' ? this.G : this.C, i = s === 'g' ? 'gi' : 'ci', cost = () => (s === 'g' ? this.costG() : this.costC()), c0 = cost(), end = s === 'g' ? this.endG() : this.endC(); let k = this[i]; const from = k;
     while (k < end) { this[i] = ++k; if (cost() <= c0 * ratio) return true; } return k > from && cost() <= c0 * Math.min(1, ratio * 1.1);
   }
   slower(g, c) {
     this.div++; const B = this.budget, cg = this.costG(), cc = this.costC(); this.fast = Math.min(LONGEST, this.lastUp && this.lastUp.side === 'r' && this.now - this.lastUp.at < 90 ? this.fast * 2 : this.fast); this.fastAt = this.now + this.fast; this.lastUp = null;
-    if (g) this.speed.g = cg / g; this.speed.c = cc / Math.max(0.5, c - 0.8); const d = this.div; this.place(); this.div = d; this.luck = 0; return this.changed('slower rhythm');
+    if (g) this.speed.g = cg / g; this.speed.c = cc / Math.max(0.5, c - 0.8); this.place(); /* (it may go slower still) */ this.luck = 0; return this.changed('slower rhythm');
   }
   undo() {
     const w = this.watch; this.watch = null; this.luck = 0; this.gi = w.gi; this.ci = w.ci; if (w.side === 'r') { this.div = w.div; this.fast = Math.min(LONGEST, this.fast * 2); this.fastAt = this.now + this.fast; } else { const s = w.side; this.wait[s] = Math.min(LONGEST, this.wait[s] * 2); this.upAt[s] = this.now + this.wait[s]; this.trouble[s] = this.now; }
@@ -128,7 +131,7 @@ export class Tuner {
     // (blind: no card clock, and the best picture has long been on time: only a try can tell if the trouble is over; first as it is, after a failure with a cheaper picture)
     // the rhythm: back to the normal one as soon as the machine can do it, faster than that only with (nearly) nothing taken away
     if (this.div > 1 && this.now > this.fastAt && this.calm > (this.div > this.base ? 12 : eager ? 1 : 8) && (this.div > this.base || this.gi <= this.fine) && saver === 1) {
-      const B2 = B - this.period, room = g || kg / this.speed.g, blind = !g && this.gi === 0 && this.calm > 15, last = this.div > this.base ? this.G.length - 1 : this.fine; let j = this.gi; if (!blind || this.fast > WAIT) while (j < last && (room * this.costG(j)) / kg > B2 * 0.78) j++; let i = this.ci; const end = this.div > this.base ? this.C.length - 1 : this.ci; while (i < end && ((c - 0.8) * this.costC(j, i)) / kc + 0.8 > B2 * 0.72) i++;
+      const B2 = B - this.period, room = g || kg / this.speed.g, blind = !g && this.gi === 0 && this.calm > 15, last = this.endG(this.div - 1); let j = this.gi; if (!blind || this.fast > WAIT) while (j < last && (room * this.costG(j)) / kg > B2 * 0.78) j++; let i = this.ci; const end = this.div > this.base ? this.endC(this.div - 1) : this.ci; while (i < end && ((c - 0.8) * this.costC(j, i)) / kc + 0.8 > B2 * 0.72) i++;
       const tight = this.div > this.slowest ? 1.15 : 1; if ((blind || (room * this.costG(j, i)) / kg <= B2 * 0.8 * tight) && ((c - 0.8) * this.costC(j, i)) / kc + 0.8 <= B2 * 0.75 * tight) { this.up('r', j, i, this.div - 1); return this.changed('faster rhythm'); }
     }
     if (this.ci > 0 && may('c') && cl < TASTE.roomC * saver && this.calm > (eager ? 0.2 : TASTE.calm)) { let i = this.ci; while (i > 0 && ((c - 0.8) * this.costC(this.gi, i - 1)) / kc + 0.8 < B * TASTE.fillC * saver && this.costC(this.gi, i - 1) < kc * most) i--; if (i < this.ci) { this.up('c', this.gi, i, this.div); return this.changed('processor has room'); } }

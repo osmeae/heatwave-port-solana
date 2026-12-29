@@ -45,6 +45,7 @@ void RE_Direct_Leaf( const in IncidentLight L, const in vec3 P, const in vec3 N,
   r.directDiffuse += L.color * RECIPROCAL_PI * ( m.diffuseColor * f + gThru * ( b * 0.5 + look * 0.9 ) ); float h = clamp( dot( N, normalize( L.direction + V ) ), 0.0, 1.0 ); r.directSpecular += L.color * gShine * f * ( 0.012 * pow( h, 12.0 ) + 0.03 * pow( h, 60.0 ) ); }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Leaf
+#define HW_WRAP
 `;
 
 export async function makeFoliage(assets, world) {

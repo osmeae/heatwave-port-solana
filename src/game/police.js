@@ -3,6 +3,7 @@ import { GROUPS } from '../world/physics.js';
 import { Ped } from './peds.js';
 import { clamp, rng } from '../core/utils.js';
 import { HWX } from '../core/hooks.js';
+import { roadY } from '../world/isle.js';
 import { requestSave } from '../core/save.js';
 import { hwChase } from './chase.js';
 import { Law, STARS_AT } from './crime.js';
@@ -10,6 +11,7 @@ import { Search } from './search.js';
 import { Ways } from './ways.js';
 import { Officers } from './officers.js';
 import { Patrol, seat } from './patrol.js';
+import { Pullout } from './pullout.js';
 import { solveTwoBone } from '../entities/characters.js';
 import { WantedUI } from './wanted-ui.js';
 
@@ -42,7 +44,7 @@ export class Police {
   init() {
     const q = this.g.engine.q, low = this.g.engine.qualityName === 'low' || q.hwPh;
     this.lean = !!q.hwPh; this.swatOk = !low;
-    this.law = new Law(this); this.search = new Search(this); this.officers = new Officers(this); this.ways = new Ways(this); this.patrol = new Patrol(this); this.ui = new WantedUI(this);
+    this.law = new Law(this); this.search = new Search(this); this.officers = new Officers(this); this.ways = new Ways(this); this.patrol = new Patrol(this); this.pull = new Pullout(this); this.ui = new WantedUI(this);
     try {
       hwChase(this);
     } catch (x) {
@@ -79,7 +81,7 @@ export class Police {
       if (pl.state === 'car' && pl.vehicle) { const v = pl.vehicle; v.throttle = 0; v.steer = 0; v.handbrake = false; v.brake = 1; return true; }
       return false;
     });
-    HWX.pPost.push((pl, dt) => this.handsUp(pl, dt));
+    HWX.pPost.push((pl, dt) => { this.handsUp(pl, dt); this.pull.pose(pl); });
     if (this.swatOk) { try { const v = this.g.vehicles.spawn('swat', 0, -60, -900, 0, { paint: '#16191e' }); this.g.vehicles.remove(v); } catch (x) { console.error(x); } } // build the truck now, not in the middle of a chase
     this.ui.mount();
   }
@@ -126,10 +128,10 @@ export class Police {
   }
   // the case is closed: cars nobody is looking at vanish, the others switch off the siren and drive away
   clear() {
-    this.ended = this.wanted ? 'clear' : this.ended; this.wanted = 0; this.seen = false; this.bustT = 0; this.threatT = -99; this.surrender(false); this.law.close(); this.search.reset();
+    this.pull.drop(); this.ended = this.wanted ? 'clear' : this.ended; this.wanted = 0; this.seen = false; this.bustT = 0; this.threatT = -99; this.surrender(false); this.gaveUp = false; this.law.close(); this.search.reset();
     for (const u of [...this.units]) { if (u.v.dead || !this.inView(u.v.group.position)) this.removeUnit(u); else { u.leave = 1; u.exit = null; u.v.siren = false; } }
   }
-  reset() { this.law.close(); this.search.reset(); this.patrol.clear(); this.exits.length = 0; }
+  reset() { this.pull.drop(); this.law.close(); this.search.reset(); this.patrol.clear(); this.exits.length = 0; }
 
   forget(v) { const u = this.units.find((u) => u.v === v); if (u) this.units.splice(this.units.indexOf(u), 1); this.patrol.forget(v); }
   removeUnit(u) {
@@ -164,7 +166,7 @@ export class Police {
       const at = _p.set(c.x, 0, c.z);
       if (T.hwSeen(c.x, c.z, 1.3) || g.vehicles.list.some((v) => !v.stowed && v.group.position.distanceToSquared(at) < 90) || this.units.some((u) => u.v.group.position.distanceToSquared(at) < 1600) || this.turnsBack(c, ref)) continue;
       const army = HWX.army && HWX.army.pick(), truck = !army && R.truck && this.swatOk && this.units.filter((u) => u.swat && !u.v.dead).length < (this.wanted > 4 ? 3 : 2) && Math.random() < 0.6;
-      const v = g.vehicles.spawn(army || (truck ? 'swat' : 'police'), c.x, army ? 0.3 : 0.05, c.z, c.yaw, truck ? { paint: '#16191e' } : {});
+      const v = g.vehicles.spawn(army || (truck ? 'swat' : 'police'), c.x, (c.x < -744 ? roadY(c.x, c.z) : 0) + (army ? 0.3 : 0.05), c.z, c.yaw, truck ? { paint: '#16191e' } : {});
       v.isPolice = true; v.police = true; v.siren = true;
       const u = this.makeUnit(v); u.d0 = Math.hypot(c.x - ref.x, c.z - ref.z); u.swat = truck ? 1 : 0; if (truck) v.health = 1800; if (army) HWX.army.unit(u, army);
       v.body.setLinvel({ x: Math.sin(c.yaw) * 9, y: 0, z: Math.cos(c.yaw) * 9 }, true); // already rolling
@@ -183,7 +185,7 @@ export class Police {
   // an officer standing somewhere (walking the beat, or put there by a script)
   async spawnOfficer(x, z, heading = 0, name) {
     const g = this.g, list = this.lean ? COPS.slice(1) : COPS, c = await g.lib.spawn(name || list[Math.floor(Math.random() * list.length)]);
-    const cop = this.officer(c, null); cop.pos.set(x, g.physics.groundY(x, z, 2.5), z); cop.y = cop.pos.y; cop.heading = heading; cop.setPose();
+    const cop = this.officer(c, null); cop.pos.set(x, g.physics.groundY(x, z, x < -744 ? roadY(x, z) + 2.5 : 2.5), z); cop.y = cop.pos.y; cop.heading = heading; cop.setPose();
     g.engine.scene.add(c.root); g.peds.list.push(cop); this.cops.push(cop); return cop;
   }
   officer(c, u) {
@@ -416,7 +418,7 @@ export class Police {
   tick(dt) {
     this.flash += dt; this.hurtNow *= Math.exp(-dt);
     if (this.exits.length) this.hwExit(dt);
-    this.law.tick(dt); this.search.tick(dt); this.patrol.tick(dt); this.officers.tick(dt);
+    this.law.tick(dt); this.search.tick(dt); this.patrol.tick(dt); this.officers.tick(dt); this.pull.tick(dt);
     if ((this.tidyT -= dt) <= 0) { this.tidyT = 0.25; this.tidy(0.25); this.gunAtOfficer(); }
     if (this.wanted) this.reinforce(dt);
     this.arrest(dt);
@@ -473,8 +475,9 @@ export class Police {
     const p = this.g.player, sp = this.speed(), gas = p.state === 'car' && p.vehicle && Math.abs(p.vehicle.throttle) > 0.3;
     // somebody who is just getting in, or has his foot down, is not standing still: a moment to get away belongs to every stolen car
     this.actT = p.state === 'enter' || (this.wasFoot && p.state !== 'foot') ? 0 : (this.actT ?? 9) + dt; this.wasFoot = p.state === 'foot'; this.gasT = sp > 3 ? 0 : gas ? (this.gasT || 0) + dt : this.gasT || 0;
-    const open = this.wanted > 0 && p.state !== 'dead' && p.state !== 'busted' && (this.surrendering || (this.wanted <= 2 && sp < 0.8 && this.actT > 3.5 && !(gas && this.gasT < 6)));
+    const open = this.wanted > 0 && p.state !== 'dead' && p.state !== 'busted' && (this.surrendering || ((this.wanted <= 2 || this.pull.old) && sp < 0.8 && this.actT > 3.5 && !(gas && this.gasT < 6)));
     if (open && this.surrendering && !this.cuffN) { this.waitT = (this.waitT || 0) + dt; if (this.waitT > 14 && (p.state === 'craft' || p.state === 'swim' || this.waitT > 40)) this.cuffN = 1; } else this.waitT = 0; // nobody can reach you: a boat or the helicopter picks you up
+    if (this.pull.busy && !this.pull.old) { this.cuffN = 0; this.bustT = this.pull.share * this.bustNeed(); return; } // somebody is at his door: see pullout.js
     this.bustT = open && this.cuffN > 0 ? this.bustT + dt : Math.max(0, this.bustT - dt * 1.5);
     this.cuffN = 0;
     if (this.bustT < this.bustNeed()) return;
@@ -490,9 +493,9 @@ export class Police {
   }
   // called by game.bust(): what you are charged with and what it costs
   booked() {
-    const L = this.law, p = this.g.player, gave = this.surrendering, fee = L.fine(p.money, gave), what = L.chargeText();
+    const L = this.law, p = this.g.player, gave = this.surrendering || !!this.gaveUp /* (hands up in the car: pullout.js) */, fee = L.fine(p.money, gave), what = L.chargeText();
     this.sentence = { fee, text: (what ? `Charged with ${what[0].toLowerCase()}${what.slice(1)}. ` : '') + (fee ? `Fine: −$${fee.toLocaleString('en-US')}${gave ? ', less for giving up' : ''}.` : 'No money for a fine, so you get off with a warning.') };
-    L.record.busted++; L.record.fines += fee; this.surrendering = false; this.hadWeapon = null; requestSave('arrested');
+    L.record.busted++; L.record.fines += fee; this.surrendering = this.gaveUp = false; this.hadWeapon = null; requestSave('arrested');
     return what;
   }
   // nothing but bad driving: a ticket on the spot
@@ -502,7 +505,7 @@ export class Police {
     this.g.hud.notify(`Ticket for ${what.toLowerCase()}: −$${fee.toLocaleString('en-US')}. Drive carefully.`); this.g.audio.play('menu', {}); requestSave('ticket');
   }
   handsUp(p, dt) {
-    const c = p.c, on = (p.state === 'busted' && !p.entry) || (this.surrendering && (p.state === 'foot' || p.state === 'car')) ? 1 : 0; // (they also stay up while he is being arrested)
+    const c = p.c, on = (p.state === 'busted' && !p.entry && !this.pull.out) || (this.surrendering && (p.state === 'foot' || p.state === 'car')) ? 1 : 0; // (they also stay up while he is being arrested)
     this.upW = (this.upW || 0) + (on - (this.upW || 0)) * Math.min(1, dt * 9);
     if (this.upW < 0.02 || !c || c.ragdoll) return;
     this.poseHands(c, this.upW, p.state === 'car' ? 0.16 : 0.3);
@@ -588,7 +591,8 @@ export class Police {
       }
       a.stopGesture(0.35);
       let s = n.group.localToWorld(new THREE.Vector3(r.s * (n.T.W / 2 + 0.25), 0, (n.model.seatZ ?? 0) + 0.15));
-      o.pos.set(s.x, 0.05, s.z);
+      const down = t.physics.ray(s.x, n.group.position.y + 1, s.z, 0, -1, 0, 3, GROUPS.STATIC); // on a bridge the street is not at zero: they stood in the water below it
+      o.pos.set(s.x, down ? n.group.position.y + 1 - down.toi : 0.05, s.z);
       o.y = o.pos.y;
       o.heading = n.yaw() + (r.s * Math.PI) / 2;
       o.speed = 1.2;

@@ -22,6 +22,7 @@ import './features/gunfx.js';
 import './features/ordnance.js';
 import './features/tank.js';
 import './features/airarms.js';
+import './features/missile-warn.js';
 import './game/army.js';
 import './features/crosshair.js';
 import './features/falls.js';

@@ -732,13 +732,21 @@ import { padLine } from '../game/prompts.js';
     }
     Lf.pend++;
     const names = o.names || (o.male ? g.peds.civM : o.fem ? g.peds.civF : rnd() < 0.5 ? g.peds.civM : g.peds.civF);
+    // customers: somebody who walks by anyway, else a new person where nobody looks (they appeared out of nothing in front of the counter)
+    const by = o.join ? passer(o.x, o.z, 26) : null;
+    if (o.join && !by && seen(o.x, 1, o.z, 90)) {
+      Lf.pend--;
+      return Promise.resolve(null);
+    }
     let P0;
     try {
-      P0 = g.peds.spawnPed(names, e => {
-        const y = o.y ?? gy(o.x, o.z, 2.5);
-        e.pos.set(o.x, y, o.z);
-        e.y = y;
-        e.heading = o.h || 0;
+      P0 = (by ? f => (f(by), Promise.resolve(by)) : f => g.peds.spawnPed(names, f))(e => {
+        if (!by) {
+          const y = o.y ?? gy(o.x, o.z, 2.5);
+          e.pos.set(o.x, y, o.z);
+          e.y = y;
+          e.heading = o.h || 0;
+        }
         e.role = o.role || 'civ';
         e.hwL = o.tag || 1;
         if (o.ev) {
@@ -795,6 +803,19 @@ import { padLine } from '../game/prompts.js';
         return null;
       },
     );
+  }
+  // the nearest passer-by who has nothing else to do
+  function passer(x, z, r) {
+    const W = HWX.crowd && HWX.crowd.swap;
+    let best = null;
+    for (const p of W ? g.peds.list : []) {
+      const d = hyp(p.pos.x - x, p.pos.z - z);
+      if (d < r && p.state === 'walk' && !p.hw && !p.onRoad && !p.hwEv && W.plain(p) && !g.peds.list.some(q => W.follows(q) === p)) {
+        r = d;
+        best = p;
+      }
+    }
+    return best;
   }
   function dropPed(e, rel) {
     if (!e) {
@@ -2220,11 +2241,6 @@ import { padLine } from '../game/prompts.js';
         }
         if (rr < 15) {
           g.hud.big('MISSION FAILED', 'The racer got to the flag first.', false);
-          setTimeout(() => {
-            try {
-              g.hud.big(null);
-            } catch (x) {}
-          }, 3e3);
           E.st = 'leave';
           E.stT = 0;
           return;
@@ -4002,6 +4018,7 @@ import { padLine } from '../game/prompts.js';
           x: sp.x,
           z: sp.z,
           h: 0,
+          join: 1,
           brain: (e, dt) => queueBrain(S, e, dt),
         }).then(e => {
           S.pend = 0;
@@ -4173,7 +4190,8 @@ import { padLine } from '../game/prompts.js';
       }
       M.sh = M.sh.filter(e => ok(e) && e.brain);
       const want = d < (lean() ? 60 : 100) ? (lean() ? 1 : 4) : 0;
-      if (M.sh.length < want && !M.pend && canPed()) {
+      if (M.sh.length < want && !M.pend && canPed() && (M.askT = (M.askT || 0) - dt) <= 0) {
+        M.askT = 1.2;
         const st = pick(M.st),
           sx = st.x + (rnd() - 0.5) * 2,
           sz = st.z + (rnd() - 0.5) * 2;
@@ -4182,6 +4200,7 @@ import { padLine } from '../game/prompts.js';
           x: sx,
           z: sz,
           h: 0,
+          join: 1,
           brain: (e, dt) => shopBrain(M, e, dt),
         }).then(e => {
           M.pend = 0;

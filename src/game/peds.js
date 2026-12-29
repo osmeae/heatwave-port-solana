@@ -4,6 +4,7 @@ import { beachHeight } from '../world/citymesh.js';
 import { clamp, lerp, damp, angWrap, angDamp, rng, smooth } from '../core/utils.js';
 import { HWX } from '../core/hooks.js';
 import { hwPh } from '../core/vendor-hooks.js';
+import { Character } from '../entities/characters.js';
 
 // People on the streets: real scanned avatars walking the sidewalk loops around every block, crossing at the
 // crosswalks with the lights, strolling the promenade and the beach, standing around chatting on the phone.
@@ -116,6 +117,13 @@ export class Ped {
       this.brain(dt);
     } else {
       sys.civBrain(this, dt);
+      const j = this.aside;
+      if (j) {
+        // he was already jumping out of the way of a car when he became a full person
+        this.pos.x += j.x * dt;
+        this.pos.z += j.z * dt;
+        if ((j.t -= dt) <= 0) this.aside = null;
+      }
     }
     this.y = damp(this.y, sys.groundAt(this), 14, dt);
     this.pos.y = this.y + (this.hopT > 0 ? Math.sin(Math.min(1, this.hopT / (this.hopL || 0.62)) * Math.PI) * 0.95 : 0);
@@ -297,6 +305,7 @@ export class Peds {
   // sidewalks are 15 cm up, roads at 0, beach follows the sand
   groundAt(p) {
     if (p.line && p.line.beach) return beachHeight(p.pos.x, p.pos.z);
+    if (p.ring && !p.brain && p.role === 'civ') return this.kerbY(p.pos.x, p.pos.z, p.ring.b, p.cross); // up on the block he belongs to, down on the road next to it
     if (p.state === 'cross' || p.onRoad) return p.crossY !== undefined ? p.crossY : 0;
     if (p.role === 'cop' && p.brain && p.mode !== 'beat' && this.g.police.officers) return this.g.police.officers.ground(p); // also on the pier, in shops, under the ground
     if (p.pos.x > MAP.beachX0) return beachHeight(p.pos.x, p.pos.z);
@@ -304,6 +313,9 @@ export class Peds {
     if (!p.gyT || p.t - p.gyT > 0.3) { p.gyT = p.t; p.gyV = this.g.physics.groundY(p.pos.x, p.pos.z, p.pos.y + 1.2); }
     return p.gyV;
   }
+
+  // height of the ground for somebody who walks round block b, or crosses over from it to X.toB
+  kerbY(x, z, b, X) { const on = (q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1; return on(b) || (X && on(X.toB)) ? 0.15 : 0; }
 
   // Of several models the one that nobody near this place has: friends who walk side by side as twins spoil the whole street.
   // `soon`: people who are still being made
@@ -334,6 +346,12 @@ export class Peds {
       this.list.push(p);
       return p;
     } finally { this.spawning--; this.soon.splice(this.soon.indexOf(w), 1); }
+  }
+
+  // the same at once, for a body that is loaded already: somebody who is being hit cannot wait
+  spawnNow(name, setup) {
+    const T = this.g.lib.templates.get(name); if (!T) return null;
+    const p = new Ped(this, new Character(this.g.lib, T), 'civ'); setup(p); if (!p.c.outfit) p.c.dress(); p.setPose(); this.g.engine.scene.add(p.c.root); this.list.push(p); return p;
   }
 
   pickNames(d) { return d === 'beach' ? BEACH.filter((n) => this.civM.includes(n) || this.civF.includes(n)) : this.r() < 0.55 ? this.civM : this.civF; }
@@ -772,12 +790,12 @@ export class Peds {
         this.removePed(p);
         continue;
       }
-      if (d > (p.role === 'civ' ? (p.alive ? 150 : 120) : p.hwSide && p.alive ? 480 : 260) || /* people of a job stay until it ends */ (!p.alive && p.deadT > 90 && d > 40)) {
+      if (d > (p.role === 'civ' ? (p.alive ? (p.keep ? 260 : 150) : 120) : p.hwSide && p.alive ? 480 : 260) || /* people of a job stay until it ends */ (!p.alive && p.deadT > 90 && d > 40 && (p.deadT > 300 || !g.traffic.hwSeen(p.pos.x, p.pos.z, p.pos.y + 0.3)))) {
         this.removePed(p);
         continue;
       }
       let dc = p.pos.distanceTo(camPos);
-      p.c.root.visible = dc < 135;
+      p.c.root.visible = (dc < 135 && !p.away) || (p.alive && HWX.crowd && p.keep > HWX.crowd.T && dc < 260); // (keep: under the crosshair of a long gun)
       let every = HWX.crowd && HWX.crowd.upS ? HWX.crowd.upS(p, dc) : dc < 40 ? 0 : dc < 80 ? 0.03 : dc < 135 ? 0.06 : 0.2;
       if (((p.acc = (p.acc ?? Math.random() * every) + dt), p.acc >= every || p.state === 'down' || p.state === 'dead')) {
         let t = p.acc;

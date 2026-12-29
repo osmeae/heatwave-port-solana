@@ -40,11 +40,16 @@ export const CRIMES = {
   assaultcop: { label: 'Attacking an officer', heat: 32, see: 90, cop: 1, min: 2, violent: 1, fine: 900 },
   armytheft: { label: 'Stealing from the army', heat: 90, see: 200, cop: 1, min: 5, fine: 9000 },
   trespass: { label: 'Breaking into an army base', heat: 40, see: 200, cop: 1, min: 3, fine: 2500 },
+  airspace: { label: 'Flying over an army base', heat: 40, see: 200, cop: 1, min: 3, fine: 2500 },
+  armyattack: { label: 'Attacking the army', heat: 60, see: 200, cop: 1, min: 3, violent: 1, fine: 6000 },
+  copshot: { label: 'Shooting at a police car', heat: 14, see: 120, hear: 60, look: 0.3, phone: 5, min: 2, gap: 8, more: 3, moreMax: 12, violent: 1, fine: 600 },
+  copwreck: { label: 'Blowing up a police car', heat: 34, see: 140, hear: 150, look: 0.3, phone: 5, min: 2, violent: 1, fine: 2500 },
+  downheli: { label: 'Shooting down a police helicopter', heat: 90, see: 200, cop: 1, min: 4, violent: 1, kill: 1, fine: 6000 },
   killcop: { label: 'Killing an officer', heat: 80, see: 120, hear: 30, cop: 1, min: 3, violent: 1, kill: 1, fine: 3000 },
 };
 const HOW = {
   officer: 'seen by an officer', heard: 'heard by an officer', witness: 'reported by a witness', driver: 'reported by a driver',
-  victim: 'reported by the victim', found: 'found by the police', alarm: 'the shop alarm went off', radio: 'an officer stopped answering the radio',
+  victim: 'reported by the victim', found: 'found by the police', alarm: 'the shop alarm went off', radio: 'an officer stopped answering the radio', tower: 'reported by the airport tower',
 };
 
 const COLOURS = [[12, 'red'], [38, 'orange'], [66, 'yellow'], [165, 'green'], [195, 'teal'], [255, 'blue'], [320, 'purple'], [361, 'red']];
@@ -97,6 +102,7 @@ export class Law {
     if (kind === 'assault' && v && v.role === 'cop') kind = 'assaultcop';
     if (kind === 'killped' && p.state === 'car') kind = 'runover';
     const def = CRIMES[kind]; if (!def) return;
+    const air = !!(HWX.flying && HWX.flying(p)); // done from an aircraft: then everybody in the street looks up, and it can be seen from far away
     let add = def.heat;
     if (v) { // hurting, then killing the same person is one story: only what is new counts
       const o = this.victims.get(v);
@@ -109,6 +115,7 @@ export class Law {
     if (def.gap) {
       const r = this.open.find((q) => q.kind === kind && this.t - q.t0 < def.gap);
       if (r) { // the same incident goes on
+        if (air) { r.air = 1; if (!r.done) r.pos.copy(pos); } // (it flies on: what counts is where it shoots now)
         const more = Math.min(def.more || 0, (def.moreMax || 0) - r.extra); r.t = this.t; r.n++;
         if (more > 0 && (!r.done || this.P.seen || this.anyone(pos, def.hear || 20))) { r.extra += more; if (r.done) this.warm(more); else r.heat += more; }
         if (!r.done) this.notice(r);
@@ -116,7 +123,7 @@ export class Law {
         return;
       }
     }
-    const rec = { kind, def, heat: add, pos: pos.clone(), t: this.t, t0: this.t, n: 1, extra: 0, v, done: false };
+    const rec = { kind, def, heat: add, pos: pos.clone(), t: this.t, t0: this.t, n: 1, extra: 0, v, done: false, air };
     this.open.push(rec);
     this.notice(rec);
     if (kind === 'explosion') this.casualties(pos);
@@ -142,14 +149,16 @@ export class Law {
     let heard = false;
     for (const e of S.eyes()) {
       const d = flat(e.pos, rec.pos);
-      if (d < def.see * 1.3 && S.canSee(e, true)) return this.report(rec, 'officer');
+      if (d < def.see * 1.3 && (S.canSee(e, true) || (rec.air && this.above(e.pos, e.up, me)))) return this.report(rec, 'officer');
       if (def.hear && d < def.hear * 1.5) heard = true;
     }
-    if (kind === 'assaultcop') return this.report(rec, 'officer'); // the victim has a radio
+    if (kind === 'assaultcop' || kind === 'downheli') return this.report(rec, 'officer'); // the victim has a radio
     if (kind === 'killcop') { if (P.wanted || heard) return this.report(rec, 'heard'); this.later.push({ t: this.t + 6, rec, how: 'radio' }); return; }
     if (heard) return this.report(rec, 'heard');
     if (def.cop) return;
     if (def.alarm && !rec.v) { if (!this.later.some((l) => l.rec === rec)) this.later.push({ t: this.t + def.alarm, rec, how: 'alarm' }); return; }
+    // nobody about who could call? A machine that shoots at the town is seen from the tower of the airport after a while (not out at sea)
+    if (rec.air && !rec.tower && def.violent && rec.pos.distanceTo(me) > 8 && !(HWX.water && HWX.water.isWater && HWX.water.isWater(rec.pos.x, rec.pos.z))) { rec.tower = 1; this.later.push({ t: this.t + 9, rec, how: 'tower' }); }
     // someone already looking or on the phone tells this one as well
     let told = false;
     for (const w of this.witnesses) if (!w.recs.includes(rec) && (w.sees || (def.hear && flat(w.pos(), rec.pos) < def.hear))) { w.recs.push(rec); told = true; } else if (w.recs.includes(rec)) told = true;
@@ -167,11 +176,13 @@ export class Law {
     let want = (def.callers || 1) - this.witnesses.length, k = 0;
     for (const o of L) {
       if (want <= 0 || k++ > 11) break;
-      const sees = o.d < def.see * S.light() && this.looks(o, me, def) && S.clear(o.eye, o.up, me, 1.1);
+      const sees = rec.air ? this.above(o.eye, o.up, me) : o.d < def.see * S.light() && this.looks(o, me, def) && S.clear(o.eye, o.up, me, 1.1);
       if (!sees && !(def.hear && o.d < def.hear)) continue;
       this.witness(o, rec, sees); want--;
     }
   }
+  // an aircraft up there that shoots: nothing in the way, and not too far to make it out
+  above(eye, up, me) { return Math.hypot(eye.x - me.x, eye.y - me.y, eye.z - me.z) < 900 && this.P.search.clear(eye, up, me, 1.1); }
   // is that person facing the scene (or is it loud enough to turn round for)?
   looks(o, me, def) {
     if (o.d < Math.max(7, def.hear || 0)) return true;
@@ -206,14 +217,14 @@ export class Law {
     if (q && (!q.alive || q.state === 'down')) return this.stop(w, 'stopped');
     if (q ? this.g.peds.list.indexOf(q) < 0 : w.car.v.stowed || !w.car.path || w.car.crashed) return this.stop(w, q ? '' : 'stopped');
     if (w.life > 45) return this.stop(w, '');
-    const o = w.pos(), d = flat(o, me);
+    const o = w.pos(), d = flat(o, me), air = w.recs.some((r) => r.air); // (they do not need to watch a helicopter for long to know what it did)
     if ((w.seeT -= dt) <= 0) {
-      w.seeT = 0.35; w.sees = d < 80 && P.search.clear(o, q ? 1.6 : 1.1, me, 1.1);
+      w.seeT = 0.35; w.sees = air ? this.above(o, q ? 1.6 : 1.1, me) : d < 80 && P.search.clear(o, q ? 1.6 : 1.1, me, 1.1);
       if (w.sees) { w.at.copy(me); w.who = this.suspect(); P.pace(w.vel); }
     }
     if (q && this.scares(q, d)) return this.stop(w, 'scared');
     if (w.phase === 'look') {
-      if (w.sees || w.look <= 0) w.look -= dt; else if ((w.lost += dt) > 1) return this.stop(w, ''); // you were gone before it sank in
+      if (w.sees || w.look <= 0 || air) w.look -= dt; else if ((w.lost += dt) > 1) return this.stop(w, ''); // you were gone before it sank in
       if (w.look <= 0) { w.phase = q && w.own && d < 13 && w.recs.some((r) => r.def.violent || r.def.kill) ? 'away' : 'call'; if (w.phase === 'call') this.talk(w, true); }
     } else if (w.phase === 'away') {
       w.away += dt;

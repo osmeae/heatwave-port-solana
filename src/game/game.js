@@ -56,6 +56,7 @@ export const DISTRICT_NAMES = {
 };
 const DEFAULTS = {
   quality: null,
+  sharp: 'auto', // 'full': every pixel of the screen, whatever it costs (core/quality.js)
   sens: 1,
   invertY: false,
   master: 0.8,
@@ -448,7 +449,7 @@ export class Game {
       const name = mode === 'auto' ? this.autoQuality(this.engine.renderer.getContext()) : mode;
       if (this.engine.setQuality(name)) { this.sky.buildCSM(); this.world.resetupAll(); } // only from or to Low does the town need other shaders
       this.tune.setMode(mode);
-    }
+    } else this.tune.resized(); // (another sharpness counts as another window)
     if (s.avatar && this.player.c.T.name !== s.avatar) {
       this.player.setAvatar(s.avatar);
     }
@@ -690,6 +691,7 @@ export class Game {
   onPlayerDeath(kind) {
     this.deathT = 0;
     this.deathKind = 'wasted';
+    this.hud.wipe();
     this.hud.big('LIGHTS OUT');
     this.audio.play('wasted', {});
     this.slowmo = 0.35;
@@ -700,6 +702,7 @@ export class Game {
     if (this.deathT === undefined && p.state !== 'dead') {
       this.deathT = 0;
       this.deathKind = 'busted';
+      this.hud.wipe();
       this.hud.big('ARRESTED', this.police.booked());
       this.audio.play('wasted', {});
       p.vel.set(0, 0, 0);
@@ -736,7 +739,7 @@ export class Game {
       this.cam.yaw = -Math.PI / 2;
       this.cam.pitch = 0.12;
       this.police.clear();
-      this.hud.big(null);
+      this.hud.wipe();
       this.missions.fail(busted ? 'You got busted.' : 'You died.');
       this.hud.notify(
         S

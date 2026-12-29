@@ -1,6 +1,7 @@
 import { GROUPS, membership } from '../world/physics.js';
 import { BRIDGE, deckY } from '../world/farmap.js';
 import { HWX } from '../core/hooks.js';
+import { onDeck, roadY } from '../world/isle.js';
 
 // Walking routes for officers. The ground is split into 1 m cells; a cell and the steps to its neighbours are tested against the
 // city's solid colliders the first time a route needs them and remembered for a while (shop interiors come and go).
@@ -42,7 +43,7 @@ export class Nav {
   top(x, z, low) {
     if (low) { const G = (this.park ??= HWX.interiors && HWX.interiors.sites.find((s) => s.kind === 'garage')); if (G && G.inside(x, -3, z)) return -1.25; }
     if (x < BRIDGE.ax) { const d = (x - BRIDGE.ax) * BX + (z - BRIDGE.az) * BZ; if (d > 0 && Math.abs((z - BRIDGE.az) * BX - (x - BRIDGE.ax) * BZ) < BRIDGE.w / 2) return deckY(d) + 2.1; }
-    return 2.3;
+    return onDeck(x, z) ? roadY(x, z) + 2.1 : 2.3; // (the bridge to Isla Brava as well: officers on it saw no floor and stood still)
   }
   look(c, i, ix, iz, low) {
     const P = this.g.physics, at = this.at; this.shape ||= new P.R.Capsule(0.36, 0.28);

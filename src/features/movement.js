@@ -24,6 +24,9 @@ HWX.tick.push((g, e) => {
   if (!c.gesture && p.stillT > (p.fidgetAt || 7)) { p.stillT = 0; p.fidgetAt = 6 + Math.random() * 9; const L = FIDGET[c.sex]; p.fidget = c.playGesture(L[Math.floor(Math.random() * L.length)], false, 0.5, false, true); }
 });
 
+// friends who walk side by side do not go round each other: whole groups steered off the pavement that way, a little further with every step
+const boss = p => (p.hw && p.hw.k === 'f' ? p.hw.L : p),
+  together = (a, b) => boss(a) === boss(b);
 function hwAvoid(p, e, dx, dz) {
   let S = p.sys,
     pl = S && S.g && S.g.player,
@@ -58,7 +61,7 @@ function hwAvoid(p, e, dx, dz) {
       }
     };
   for (let o of S.list) {
-    if (o === p || !o.alive || o.state === 'down') {
+    if (o === p || !o.alive || o.state === 'down' || together(p, o)) {
       continue;
     }
     chk(o.pos.x, o.pos.z, Math.sin(o.heading) * o.speed, Math.cos(o.heading) * o.speed, 0.9);

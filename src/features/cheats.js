@@ -10,6 +10,7 @@ import { keyName } from '../core/input.js';
 import { CAR_TYPES } from '../entities/carmodels.js';
 import { carSpot, clearTraffic, siteAt } from '../game/safespot.js';
 import { getOff } from './west/rides.js';
+import { inFort } from '../world/fort.js';
 
 let g = null, said = ''; const LIST = [], groups = ['You', 'Police', 'Cars', 'Military', 'In the air and at sea', 'Places', 'Day and weather'], V = () => new THREE.Vector3(), NOTURN = { x: 0, y: 0, z: 0, w: 1 };
 const add = (group, word, label, f, o = {}) => { if (!groups.includes(group)) groups.push(group); LIST.push({ group, word: word.toUpperCase(), label, f, stay: o === true || !!o.stay, on: o.on || null }); };
@@ -70,7 +71,7 @@ function heli(liv, name, extra) {
 function plane(id, name, y0, sp, thr, extra) {
   const p = g.player, c = p.craft; if (p.state === 'craft' && c.isPlane && c.S.id === id && c.mode === 'air') { c.health = 100; c.engineK = 1; c.engineOn = true; c.arms = undefined; return `${name}: repaired${extra ? ' and loaded' : ''}.`; }
   HWX.bigPlanes(true); const J = (HWX.planes || []).filter((q) => q.S.id === id && !q.pilot && !q.bot), j = J.find((q) => q.dead || q.mode === 'park') || J[0]; if (!j) return `${name}: all of them are in use.`;
-  const y = g.cam.yaw, P = at().clone(), h = Math.max(y0, P.y + 60, roofs(P.x, P.z) + 90); HWX.curtain.take(); if (!free()) return 'Not now.'; j.reset(); j.mine = true; j.pos.set(P.x, h, P.z); HWX.planeEnter(j); j.entering = null; j.startT = 0; j.pos.set(P.x, h, P.z); j.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), y); j.vel.set(Math.sin(y) * sp, 0, Math.cos(y) * sp); j.pPos.copy(j.pos); j.pQ.copy(j.q); j.ctl.thr = thr; j.airborne(); j.syncBody(true); return `${name}: you are flying it already.${extra}`;
+  const y = g.cam.yaw, P = at().clone(), h = Math.max(y0, P.y + 60, roofs(P.x, P.z) + 90); HWX.curtain.take(); if (!free()) return 'Not now.'; j.reset(); j.mine = true; j.pos.set(P.x, h, P.z); HWX.planeEnter(j); j.entering = null; j.launch(P.x, h, P.z, y, sp, thr); return `${name}: you are flying it already.${extra}`;
 }
 const touch = () => !!(g.touch && g.touch.enabled);
 
@@ -113,8 +114,21 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------- the cheats
-const go = (x, z, h, y = null) => { HWX.curtain.take(); if (!free()) return 'Not now.'; const p = g.player, G = g.physics.ray(x, y ?? 40, z, 0, -1, 0, 80, GROUPS.STATIC), q = new THREE.Vector3(x, (G ? (y ?? 40) - G.toi : 0) + 0.05, z), s = g.vehicles.list.some((v) => !v.stowed && v.group.position.distanceTo(q) < 3.4) ? p.roomFor(x, q.y, z) : null; if (s) q.set(s[0], s[1] + 0.05, s[2]); p.teleport(q, h); p.grounded = true; g.cam.yaw = h; g.cam.pitch = 0.16; return null; };
-HWX.cheats.go = go;
+// In the air the aircraft comes along: a helicopter hangs above the place, a plane is on its way over it, with nothing in front of it for the next quarter of a minute
+const FAST = { gull: 50, kestrel: 62, pelican: 62, lumen: 100, razor: 140 };
+function flyTo(x, z) {
+  const p = g.player, c = p.craft; if (p.state !== 'craft' || !c || c.isBoat || c.dead || g.deathT !== undefined || !(c.isPlane ? c.mode === 'air' : c.body && !c.drowned && c.agl > 1.5)) return false; HWX.curtain.take(); const P = g.physics, top = roofs(x, z);
+  if (!c.isPlane) { const yaw = g.cam.yaw; HWX.heli.hover(c, x, top + (c.liv === 'army' ? 45 : 35), z, yaw); g.cam.pitch = 0.2; return true; }
+  const v = FAST[c.S.id] || 60, far = v * 14, yaw0 = c.attitude().yaw; let best = null;
+  for (let h = Math.max(top + 90, v * 1.6 + 60); !best && h < 520; h += 50) for (let n = 0; n < 24 && !best; n++) { // on the way there, or right above it; the way he is flying first, then the others, then higher
+    const i = n % 12, a = yaw0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5236, sx = Math.sin(a), sz = Math.cos(a), b = n < 12 ? v * 3 : 0, X = x - sx * b, Z = z - sz * b; let ok = !(X + sx * far > 1900 || X + sx * far < -2700 || Math.abs(Z + sz * far) > 2200); // not out of the map
+    for (let q = 0; ok && q < 3; q++) ok = !P.ray(X + sz * (q - 1) * 14, h - 30, Z - sx * (q - 1) * 14, sx, 0, sz, far, GROUPS.STATIC); if (ok && h < 400) for (let d = 0; ok && d < far; d += 60) ok = !inFort(X + sx * d, Z + sz * d, 25); // over the army base they shoot
+    if (ok) best = { X, Z, h, a };
+  }
+  best ||= { X: x, Z: z, h: 520, a: yaw0 }; c.launch(best.X, best.h, best.Z, best.a, v, Math.max(c.ctl.thr, 0.65)); g.cam.yaw = best.a; return true;
+}
+const go = (x, z, h, y = null) => { if (flyTo(x, z)) return 'up'; HWX.curtain.take(); if (!free()) return 'Not now.'; const p = g.player, G = g.physics.ray(x, y ?? 40, z, 0, -1, 0, 80, GROUPS.STATIC), q = new THREE.Vector3(x, (G ? (y ?? 40) - G.toi : 0) + 0.05, z), s = g.vehicles.list.some((v) => !v.stowed && v.group.position.distanceTo(q) < 3.4) ? p.roomFor(x, q.y, z) : null; if (s) q.set(s[0], s[1] + 0.05, s[2]); p.teleport(q, h); p.grounded = true; g.cam.yaw = h; g.cam.pitch = 0.16; return null; };
+HWX.cheats.go = go; const place = (label, ...a) => { const r = go(...a); return r === 'up' ? label + ': you fly over it.' : r || label + '.'; };
 add('You', 'HEAL', 'Full health and armour, vehicle repaired', () => {
   const p = g.player, c = p.craft, v = p.vehicle; if (p.state === 'dead') return 'Too late.'; p.health = 100; p.armor = 100; if (v) { v.repair(); g.hud.carDamage(1); } if (c) { if (c.isPlane) { c.health = 100; c.engineK = 1; if (c.mode === 'air') c.engineOn = true; for (const e of c.gear) e.bent = false; } else if (c.isBoat) c.hp = c.k.hp; else HWX.heli.mend(c); }
   return 'Health and armour are full' + (v ? (v.turret ? ', and the tank is like new.' : ', and the car is like new.') : c ? `, and the ${c.isPlane ? 'plane' : c.isBoat ? 'boat' : 'helicopter'} is like new.` : '.');
@@ -142,8 +156,8 @@ add('In the air and at sea', 'SPEEDBOAT', 'Speedboat, already on the water', () 
   HWX.curtain.take(); if (!free()) return 'Not now.'; if (!HWX.boat.launch(p, s.x, s.z, yaw)) return 'All boats are in use.'; g.cam.yaw = yaw; g.cam.pitch = 0.16; return `Speedboat: you sit in it${s.r > 60 ? ', on the nearest water' : ''}.`;
 });
 add('In the air and at sea', 'SKYDIVE', 'Parachute jump', () => { const p = g.player, P = at().clone(), y = Math.max(650, roofs(P.x, P.z) + 420), a = g.cam.yaw; HWX.curtain.take(); if (!free()) return 'Not now.'; p.teleport(new THREE.Vector3(P.x, y, P.z), a); HWX.chute.give(p, new THREE.Vector3(Math.sin(a) * 14, -3, Math.cos(a) * 14)); g.cam.yaw = a; return `You are falling. ${touch() ? 'JUMP' : 'Space'} opens the parachute.`; });
-for (const [w, label, x, z, h, y] of [['AIRPORT', 'Airport', -1260, 151.6, Math.PI, 3], ['ARMYBASE', 'Army base, at the gate', -936, -246, -Math.PI / 2], ['FUNLAND', 'Funland', -946, 246, 0], ['SPEEDWAY', 'Speedway', -1290, 250, 0], ['HARBOUR', 'Old Quay: fast boats', -796, -448, -Math.PI / 2], ['MARINA', 'Palm Grove marina: yachts', -120, 838, 0], ['DOWNTOWN', 'Downtown', -400, -560, 0]]) add('Places', w, label, () => go(x, z, h, y) || label + '.');
-add('Places', 'BEACH', 'Beach', () => go(405.5, 26, -Math.PI / 2) || 'The beach.');
+for (const [w, label, x, z, h, y] of [['AIRPORT', 'Airport', -1260, 151.6, Math.PI, 3], ['ARMYBASE', 'Army base, at the gate', -936, -246, -Math.PI / 2], ['FUNLAND', 'Funland', -946, 246, 0], ['SPEEDWAY', 'Speedway', -1290, 250, 0], ['HARBOUR', 'Old Quay: fast boats', -796, -448, -Math.PI / 2], ['MARINA', 'Palm Grove marina: yachts', -120, 838, 0], ['DOWNTOWN', 'Downtown', -400, -560, 0]]) add('Places', w, label, () => place(label, x, z, h, y));
+add('Places', 'BEACH', 'Beach', () => place('The beach', 405.5, 26, -Math.PI / 2));
 for (const [w, label, h] of [['MORNING', 'Morning', 7.5], ['NOON', 'Noon', 12.5], ['SUNSET', 'Sunset', 18.6], ['NIGHT', 'Night', 23]]) add('Day and weather', w, label, () => { g.sky.hour = h; return label + '.'; }, true);
 add('Day and weather', 'RAIN', 'Rain (on, off)', () => { const R = HWX.rain; if (R.left > 0) { R.stop(); return 'The rain stops.'; } R.now(180); return 'It is going to rain for three minutes.'; }, { stay: true, on: () => HWX.rain.left > 0 });
 

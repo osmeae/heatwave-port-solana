@@ -719,13 +719,13 @@ export class Traffic {
     this.time += h;
     this.g;
     let obstacles = this.collectObstacles(),
-      tmp = {}, loud = alarms(this);
+      tmp = {}, loud = alarms(this, h);
     for (let car of this.cars) {
       let v = car.v;
       if (car.crashed || !car.path) {
         continue;
       }
-      giveWay(car, loud, h, this);
+      giveWay(car, loud, h, this); if (!car.path) continue; // (with a flat tyre at the side of the road: its driver has just got out)
       let acc = this.idm(car, obstacles);
       if (car.still) acc = Math.min(acc, -3.5); // pulled over for a siren, or with a flat tyre (giveway.js)
       car.speed = Math.max(0, car.speed + acc * h);
@@ -762,7 +762,7 @@ export class Traffic {
       const aside = car.gx || car.ot || car.yo || (car.pt > 0 ? 1.5 : 0);
       if (aside || car.oc || car.oy) {
         let q = aside - (car.oc || 0),
-          w = Math.sign(q) * Math.min(Math.abs(q), Math.min(0.12 + 0.55 * car.speed, 2.2) * h);
+          w = Math.sign(q) * Math.min(Math.abs(q), (car.yt > 0 || car.yu > 0 ? Math.min(0.4 + 0.7 * car.speed, 2.6) : aside ? Math.min(0.12 + 0.55 * car.speed, 2.2) : Math.min(0.12 + 0.34 * car.speed, 2)) * h); // (somebody wants to get past: quicker; back into the lane: gently, two abreast turned their noses into each other)
         car.oc = (car.oc || 0) + w;
         if (!aside && Math.abs(car.oc) < 0.01) {
           car.oc = 0;
@@ -779,7 +779,7 @@ export class Traffic {
         P.yaw = car.hwY;
       }
       if (P.x < -744.5) { const y = roadY(P.x, P.z), s = P.x > -873 ? deckSlope(P.x) * Math.sin(P.yaw) : 0; v.setKinematicPose(P.x, y, P.z, P.yaw, h, Math.atan(s)); } else v.setKinematicPose(P.x, 0, P.z, P.yaw, h);
-      v.kinSteer = damp(v.kinSteer || 0, clamp(Math.atan((P.curv || 0) * v.T.wb), -0.6, 0.6), 9, h);
+      v.kinSteer = damp(v.kinSteer || 0, clamp(Math.atan((P.curv || 0) * v.T.wb) + (car.oy || 0) * 0.9, -0.6, 0.6), 9, h);
     }
   }
 
@@ -853,6 +853,7 @@ export class Traffic {
       v0 = (path.kind === 'conn' ? path.vmax * (L > LONG && path.turn !== 'straight' ? 0.75 : 1) : path.limit) * car.aggr * (car.hwPan > 0 ? 1.3 : 1),
       pull = L > LONG ? 0.95 : IDM.a,
       gap = 999,
+      s0 = car.yt > 0 && car.yr ? 1 : IDM.s0, // making room in a queue: they close up
       lv = 0;
     if (car.yt > 0 && path.kind === 'lane') v0 = Math.min(v0, car.ycap);
     if (car.pv) { // shoving an empty car aside; give up when it is stuck fast, and on a free stretch of road it can be passed
@@ -867,7 +868,7 @@ export class Traffic {
         }
       },
       idx = path.cars.indexOf(car);
-    let nx = idx + 1; while (nx < path.cars.length && path.cars[nx].still && Math.abs(path.cars[nx].oc || 0) > 2.3) nx++; // whoever stands at the kerb is not in the way
+    let nx = idx + 1; while (nx < path.cars.length && path.cars[nx].still && Math.abs(path.cars[nx].oc || 0) > 2.1) nx++; // whoever stands at the kerb is not in the way
     if (idx >= 0 && nx < path.cars.length) {
       let ld = path.cars[nx];
       consider(ld.s - car.s - (ld.v.T.L + L) / 2, ld.speed);
@@ -895,7 +896,7 @@ export class Traffic {
     if (path.kind === 'lane' && !car.cleared) {
       let node = path.to,
         front = car.s + L / 2,
-        toLine = path.stopS - front;
+        toLine = path.stopS - front + (car.yr || 0); // (yr: he may roll over the line to let a siren through)
       if (toLine < 60) {
         let mustStop = false,
           sig = this.signal(node, path.axis);
@@ -941,7 +942,7 @@ export class Traffic {
           mustStop = true;
         }
         if (mustStop) {
-          consider(toLine + IDM.s0 - 0.4, 0);
+          consider(toLine + s0 - 0.4, 0);
         } else {
           if (toLine < 1) {
             car.cleared = true;
@@ -983,6 +984,8 @@ export class Traffic {
       if (who && a < L / 2 && Math.abs(dx * fz - dz * fx) > v2.T.W / 2 + 0.12) continue; // beside the car, not in front of it: on a bend it stood there for good
       let g2 = a - L / 2 - (who ? o.r : o.r * 0.9),
         ov = Math.max(0, o.vx * fx + o.vz * fz);
+      if (o.k && o.v.ai && path.kind === 'lane' && o.v.ai.path && o.v.ai.path.kind === 'lane' && off > (v2.T.W + o.v.T.W) / 2 + 0.22) continue; // two that glide beside each other: they fit, and the round measure above says no
+      if (car.yu > 0 && o.v && !o.v.driver && !o.v.ai && Math.hypot(o.vx, o.vz) < 0.5) { const more = (v2.T.W + o.v.T.W) / 2 + 0.2 - off; if (more * 2 < a - L / 2 - o.v.T.L / 2) continue; } // out of a parking bay, round the car in front of it
       if (car.oq && o.v === car.ob) { const free = a - L / 2 - o.hl, more = car.oq - Math.abs(car.oc || 0); if (more < 0.02 || more * Math.max(car.speed / 2.2, 1.82) < free) continue; g2 = free; } // on the way round it: only in the way if there is no time left to move over
       else if (hx > ACROSS && Math.hypot(o.vx, o.vz) < 0.5) g2 -= 3.6 * hx; // room to pull out round it
       if (who && car.gx) g2 += 1.35; // on the way round him it rolls up closer
@@ -998,21 +1001,22 @@ export class Traffic {
     if ((blockedByPlayer || (hwB && hwB.v && !hwB.k && !hwB.v.police)) && car.speed < 0.5 && gap < 8) {
       car.blockedT += 1 / 60;
       if (car.blockedT > 2.5 && car.hornT <= 0 && (blockedByPlayer || car.blockedT < 11)) {
-        car.hornT = 3 + this.r() * 3;
+        car.hornT = (3 + this.r() * 3) * (1 + Math.min(car.horns = (car.horns || 0) + 1, 8) * 0.6); // he gets tired of it: every few seconds at first, twice a minute after a while
         this.g.audio.horn(v2);
       }
       // An empty car stands in the way and there is no way round it (your car left on a junction): after a while the first driver shoves it gently aside.
       if (car.blockedT > 14 && hwB.v && !hwB.v.driver && !hwB.k && !hwB.v.mission && !hwB.v.police && !(car.pw > 2 && car.pv === hwB.v)) { if (car.pv !== hwB.v) car.pw = 0; car.pv = hwB.v; car.pt = 7; car.pn = car.blockedT = 0; hwB.v.handbrake = false; }
     } else {
       car.blockedT = 0;
+      if (car.speed > 3) car.horns = 0;
     }
     car.hornT -= 1 / 60;
     if (car.gx || (hwB && (hwB.foot || hwB.ped))) v0 = this.aroundPerson(car, hwB, gap, fx, fz, L, v0); else if (car.gw) car.gw = 0;
     this.hwOt(car, obstacles, hwB, gap, fx, fz, L);
     let s = Math.max(gap, 0.1),
       dv = car.speed - lv,
-      sStar = IDM.s0 + Math.max(0, car.speed * IDM.T + (car.speed * dv) / (2 * Math.sqrt(IDM.a * IDM.b))),
-      a2 = pull * (1 - (car.speed / Math.max(v0, 0.1)) ** 4 - (sStar / s) ** 2);
+      sStar = s0 + Math.max(0, car.speed * IDM.T + (car.speed * dv) / (2 * Math.sqrt(IDM.a * IDM.b))),
+      a2 = pull * (Math.max(1 - (car.speed / Math.max(v0, 0.1)) ** 4, car.yt > 0 ? -2.2 : -99) - (sStar / s) ** 2); // (for a siren they brake, but not as if a child ran into the road)
     if (gap < 0.5) {
       a2 = Math.min(a2, -9);
     }

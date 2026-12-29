@@ -82,6 +82,38 @@ if ( clWet.x > 0.001 ) {
 }
 `;
 
+// Sunlight through the shadow maps. three.js works out the whole surface again for every map that covers a pixel, also in full shade and on walls that face
+// away from the sun. All maps belong to one sun, so here the shades are added up first (same weights, same picture) and the surface is worked out once at most.
+// Materials that let light through or around (leaves, skin, hair) say so with HW_WRAP.
+const SUN = `#if defined( USE_SHADOWMAP ) && defined( CSM_FADE )
+  vec2 cascade; float hwLit = 0.0, hwMid, hwM, hwA, hwB, hwK, hwS;
+  getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+  #if defined( HW_WRAP )
+  if ( directLight.visible ) {
+  #elif defined( USE_CLEARCOAT )
+  if ( directLight.visible && max( dot( geometryNormal, directLight.direction ), dot( geometryClearcoatNormal, directLight.direction ) ) > 0.0 ) {
+  #else
+  if ( directLight.visible && dot( geometryNormal, directLight.direction ) > 0.0 ) {
+  #endif
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+      #if ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+      cascade = CSM_cascades[ i ]; hwMid = ( cascade.x + cascade.y ) / 2.0; hwM = linearDepth < hwMid ? cascade.x : cascade.y; hwM *= 0.25 * hwM; hwA = cascade.x - hwM / 2.0; hwB = cascade.y + hwM / 2.0;
+      if ( linearDepth >= hwA && ( linearDepth < hwB || UNROLLED_LOOP_INDEX == CSM_CASCADES - 1 ) ) {
+        hwK = clamp( min( linearDepth - hwA, hwB - linearDepth ) / hwM, 0.0, 1.0 ); directionalLightShadow = directionalLightShadows[ i ];
+        hwS = receiveShadow && ( hwK > 0.0 || UNROLLED_LOOP_INDEX != CSM_CASCADES - 1 ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+        #if ( UNROLLED_LOOP_INDEX == CSM_CASCADES - 1 )
+        if ( linearDepth > hwMid ) { hwS = mix( clFar, hwS, hwK ); hwK = 1.0; } // the far end: the sun map of the town takes over
+        #endif
+        hwLit += hwK * hwS;
+      }
+      #endif
+    }
+    #pragma unroll_loop_end
+    if ( hwLit > 0.0 ) { directLight.color *= hwLit; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+  }
+  `;
+
 let chunk = null;
 function litChunk() { // the light loop of three.js + cascaded shadows, with our additions
   if (chunk) return chunk; let s = THREE.ShaderChunk.lights_fragment_begin;
@@ -89,7 +121,7 @@ function litChunk() { // the light loop of three.js + cascaded shadows, with our
   put('IncidentLight directLight;', LOOKUP + 'IncidentLight directLight;', 'lookup');
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', p = s.split(call); // lights that are off cost nothing: first the point lights, then the spot
   if (p.length > 3) s = p[0] + 'if ( directLight.visible ) ' + call + p[1] + 'if ( directLight.visible ) ' + call + p.slice(2).join(call);
-  put('vec3 prevColor = directLight.color;', 'vec3 prevColor = directLight.color * ( UNROLLED_LOOP_INDEX == CSM_CASCADES - 1 ? clFar : 1.0 );', 'far shadows');
+  { const a = s.indexOf('#if defined( USE_SHADOWMAP ) && defined( CSM_FADE )'), b = s.indexOf('#elif defined (USE_SHADOWMAP)', a); if (a < 0 || b < 0) console.warn('[game] light shader: no place for the sun'); else s = s.slice(0, a) + SUN + s.slice(b); }
   put('#if defined( RE_IndirectDiffuse )', LAMPS + '#if defined( RE_IndirectDiffuse )', 'lamps');
   return (chunk = s);
 }

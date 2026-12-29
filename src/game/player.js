@@ -97,6 +97,8 @@ export class Player {
       y: p.y,
       z: p.z,
     });
+    // his collision shape follows now, not after the next physics step: still being up at the jet he came from, it was pushed out of that jet, and the push threw him 100 m into the air at the new place
+    this.g.physics.world.propagateModifiedBodyPositionsToColliders();
     this.prevP.copy(p);
     this.curP.copy(p);
     this.renderPos.copy(p);

@@ -49,6 +49,7 @@ void RE_Direct_People( const in IncidentLight directLight, const in vec3 geometr
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_People
+#define HW_WRAP
 `;
 const put = (s, from, to) => { if (!s.includes(from)) { console.warn('[game] people shader: no place for ' + from.slice(0, 40)); return s; } return s.replace(from, () => to); };
 function softShadow(s) { return put(s, '#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '( directionalLightShadows[ i ].shadowNormalBias * 1.7 + 0.012 )')); } // thin round shapes need more distance from their own shadow
@@ -92,6 +93,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Hair
+#define HW_WRAP
 `);
   sh.fragmentShader = put(f, '#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.3; material.specularColorBlended *= 0.3;');
 }
