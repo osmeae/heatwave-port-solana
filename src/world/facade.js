@@ -76,10 +76,10 @@ vec4 roomRect(int i){ return vec4(float(i % 6) * 340.0 / 2048.0, 1.0 - (2432.0 +
 int homeR[6] = int[6](0, 1, 2, 4, 5, 10); int offR[6] = int[6](6, 7, 6, 8, 6, 7); int hotR[6] = int[6](3, 2, 3, 11, 3, 9);
 // what a window mirrors below the skyline: the other side of the street. P, R: place and mirrored ray in the world; N, T: wall; sk: height over there; returns colour and how much sky it hides
 vec4 street(vec3 P, vec3 R, vec3 N, vec3 T, float sk, vec3 amb, vec3 sun, vec3 L){
-  float rn = max(dot(R, N), 0.02), D = sk > 30.0 ? 26.0 : 16.5; float a = dot(P, T) + dot(R, T) / rn * D, h = P.y + R.y / rn * D, w = min(D / rn * 0.006, 2.5) + 0.05;
+  float rn = max(dot(R, N), 0.02), D = sk > 30.0 ? 26.0 : 16.5; float a = dot(P, T) + dot(R, T) / rn * D, h = P.y + R.y / rn * D, w = min(D / rn * 0.014, 3.0) + 0.22;
   float b = floor(a / 17.0), hs = h1(b * 1.7 + floor(dot(P, N) * 0.02)), top = sk * (0.5 + 0.85 * hs), occ = clamp((top - h) / w + 0.5, 0.0, 1.0);
-  vec3 wall = mix(vec3(0.62, 0.5, 0.4), mix(vec3(0.42, 0.55, 0.56), vec3(0.72, 0.68, 0.6), h1(b * 3.1)), h1(b * 5.3)); vec2 c = vec2(a, h) / 3.3, f = fract(c);
-  float win = sk > 30.0 ? pulse(a, 4.4, 0.25, 4.2, w) * pulse(h, 3.6, 0.8, 3.5, w) : pulse(a, 3.3, 0.9, 2.5, w) * pulse(h, 3.3, 1.0, 2.6, w); vec3 lit = vec3(1.0, 0.72, 0.42) * step(0.62, h2(floor(c))) * uNight * 0.07;
+  vec3 wall = mix(vec3(0.62, 0.5, 0.4), mix(vec3(0.42, 0.55, 0.56), vec3(0.72, 0.68, 0.6), h1(b * 3.1)), h1(b * 5.3)); vec2 c = vec2(a, h) / (sk > 30.0 ? vec2(4.4, 3.6) : vec2(3.3));
+  float win = sk > 30.0 ? pulse(a, 4.4, 0.25, 4.2, w) * pulse(h, 3.6, 0.8, 3.5, w) : pulse(a, 3.3, 0.9, 2.5, w) * pulse(h, 3.3, 1.0, 2.6, w); vec3 lit = vec3(1.0, 0.72, 0.42) * mix(step(0.62, h2(floor(c))), 0.38, smoothstep(0.8, 2.4, w)) * uNight * 0.05;
   vec3 col = mix(wall, sk > 30.0 ? wall * 0.3 + vec3(0.1, 0.13, 0.16) : wall * 0.3, win) * (amb + sun * max(dot(L, -N), 0.0) * 0.3) + lit * win; if (h < 3.1) col = mix(col, wall * 0.35 * amb + vec3(1.0, 0.8, 0.55) * uNight * 0.35, smoothstep(3.1 + w, 3.1 - w, h));
   if (h < 0.2) { col = vec3(0.17) * (amb * 1.1 + sun * max(L.y, 0.0) * 0.32); occ = 1.0; }
   return vec4(col, occ * smoothstep(0.02, 0.09, rn));
@@ -154,9 +154,9 @@ const SURFACE = `
         gAlb = mix(gAlb, cloth * thru * 0.62 * blind, pane);
         if (cw) gAlb = mix(gAlb, gF0 * 0.35, span * pane); gGl = pane * mix(1.0, 0.85, span);
         // every pane hangs a little differently and is not quite flat; glass louvres lean
-        vec2 pid = vec2(floor(W.x / (wide / nv)), id.y) + seed * 41.0; float calm = 1.0 / (1.0 + 7.0 * L * L); vec2 tilt = (vec2(h2(pid), h2(pid + 9.0)) - 0.5) * (cw ? 0.011 : 0.02) + (cw ? 0.0016 : 0.003) * vec2(sin(p.y * 2.3 + pid.x * 9.0), sin(p.x * 3.1 + pid.y * 7.0));
+        vec2 pid = vec2(floor(W.x / (wide / nv)), id.y) + seed * 41.0; float calm = 1.0 / (1.0 + 7.0 * L * L); vec2 tilt = (vec2(h2(pid), h2(pid + 9.0)) - 0.5) * (cw ? 0.008 : 0.014) + (cw ? 0.0016 : 0.003) * vec2(sin(p.y * 2.3 + pid.x * 9.0), sin(p.x * 3.1 + pid.y * 7.0));
         if (jal) { float sl = mod(pg.y, 0.11) / 0.11; tilt.y += 0.45 * (1.0 - smoothstep(0.02, 0.07, fw.y)); float gap = pulse(pg.y, 0.11, 0.0, 0.018, fw.y); gGl *= 1.0 - gap * 0.8; gAlb = mix(gAlb, vec3(0.05), gap * pane * 0.7); gEmit *= 0.75 - 0.3 * sl; }
-        gNrm = mix(gNrm, vec3(tilt * calm, 1.0), min(1.0, pane + frame)); gRough = mix(gRough, 0.055 + min(L * 0.05, 0.12), gGl);
+        gNrm = mix(gNrm, vec3(tilt * calm, 1.0), min(1.0, pane + frame)); gRough = mix(gRough, 0.055 + min(L * 0.05, 0.12), pane);
       } else gNrm = mix(gNrm, vec3(0.0, 0.0, 1.0), min(1.0, frame));
       gRough = mix(gRough, 0.45, clamp(frame, 0.0, 1.0));
       if (style == 4) { float sb = pulse(y, H, H - 0.24, H, fw.y); gAlb = mix(gAlb, colA * 0.95, sb); gGl *= 1.0 - sb; gEmit *= 1.0 - sb; }
@@ -210,12 +210,13 @@ const MIRROR = `#include <lights_fragment_maps>
   if (gGl > 0.02) { vec3 Nw = transformDirectionByInverseViewMatrix(normal, viewMatrix), Rw = reflect(V3, Nw); vec4 s = street(vWP, Rw, N3, T3, skyl, iblIrradiance * HW_IRR * 0.27 + 0.004, directionalLights[0].color * 0.32, Lw); radiance = mix(radiance, s.rgb, s.a * gGl * 0.92); }
 #endif`;
 
-const tag = (low) => 'facade-v3' + (low ? '-low' : '');
+const tag = (low) => 'facade-v4' + (low ? '-low' : '');
 
 export function makeFacadeMaterial(tex, world) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }); m.name = 'facade';
   const low = () => world.engine.qualityName === 'low' || hwPlain();
   const U = { uWallD: { value: tex.wallD }, uWallN: { value: tex.wallN }, uRooms: { value: tex.rooms }, uGrime: { value: tex.grime }, uNight: world.uniforms.uNight, uDay: world.uniforms.uDay, uHour: world.uniforms.uHour };
+  m.userData.clBroad = true; // lamps on glass: see world/citylight.js
   m.userData.hooks = [(sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', VERT_PARS).replace('#include <fog_vertex>', VERT_MAIN);
@@ -223,7 +224,7 @@ export function makeFacadeMaterial(tex, world) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.0;')
       .replace('#include <normal_fragment_maps>', `{ vec3 n3 = normalize(vec3(gNrm.xy, max(gNrm.z, 0.05))); normal = normalize((viewMatrix * vec4(T3 * n3.x + vec3(0.0, n3.y, 0.0) + N3 * n3.z, 0.0)).xyz); }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gEmit;').replace('#include <lights_physical_fragment>', LIGHT).replace('#include <lights_fragment_maps>', MIRROR)
-      .replace('#include <lights_fragment_end>', 'reflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun;\n#include <lights_fragment_end>');
+      .replace('#include <lights_fragment_end>', 'reflectedLight.directDiffuse *= gSun; reflectedLight.directSpecular *= gSun; { vec3 s = reflectedLight.directSpecular; reflectedLight.directSpecular = s / (1.0 + max(s.r, max(s.g, s.b)) / mix(10.0, 2.2, uNight)); }\n#include <lights_fragment_end>');
   }];
   m.customProgramCacheKey = () => tag(low());
   world.setupMaterial(m);

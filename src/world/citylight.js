@@ -46,7 +46,13 @@ if ( clK.y > 0.001 ) {
   float hh = dot( ho, ho ), d0 = hh + ( ly - 1.2 ) * ( ly - 1.2 ) + 1.2, d1 = dot( t, t ) + 1.2, q = inversesqrt( d1 ), c0 = ( ly - 1.2 ) * inversesqrt( d0 ), street = smoothstep( 4.6, 6.2, ly );
   float k = min( d0 / d1, 3.4 ) * mix( 1.0 / ( 1.0 + 0.07 * max( 0.0, clP.y - ly - 0.8 ) * max( 0.0, clP.y - ly - 0.8 ) ), smoothstep( 0.02, 0.5, t.y * q ) / max( smoothstep( 0.02, 0.5, c0 ), 0.25 ), street ); // brighter towards the lamp, dark above it
   directLight.color = e * k * ( 0.3 + 0.7 * o.b ); directLight.direction = normalize( ( viewMatrix * vec4( t, 0.0 ) ).xyz ); directLight.visible = true;
+  #ifdef CL_BROAD
+  float clR = material.roughness; material.roughness = max( clR, 0.38 ); // where the lamp stands is only known to about two metres: as a sharp point it turned whole window panes white
+  #endif
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #ifdef CL_BROAD
+  material.roughness = clR;
+  #endif
   clGlow = e * ( 0.09 + clFill + 0.26 * ( 0.5 - 0.5 * clN.y ) + 0.36 * ( 1.0 - o.b ) ) / ( 1.0 + 0.012 * max( clP.y, 0.0 ) * max( clP.y, 0.0 ) ); // what lit ground and walls send on
   clGlow += vec3( 0.42, 0.37, 0.34 ) * clFill * clK.y; // people keep a little light on the side that faces away from the lamps
 }
@@ -146,7 +152,7 @@ export class CityLight {
     let f = sh.fragmentShader; if (!f.includes('#include <lights_physical_fragment>') || f.includes('clBox')) return;
     Object.assign(sh.uniforms, this.u); sh.uniforms.clFill = m.userData.clFill ? this.fill : this.none;
     const E = this.world.engine, low = !!(E.q && E.q.lean), lean = (low || !!E.temporal) && !m.userData.clSea; // a cheaper sum of the same lights (leanlight.js); the full picture takes it where core/temporal.js smooths the change from one shadow map to the next
-    f = f.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + (m.userData.clSea ? '\n#define CL_SEA' : '') + PARS).replace('#include <lights_physical_fragment>', () => (m.userData.clSea ? '' : lean && low ? leanWet(TOP_MAX) : WET) + '#include <lights_physical_fragment>')
+    f = f.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + (m.userData.clSea ? '\n#define CL_SEA' : '') + (m.userData.clBroad ? '\n#define CL_BROAD' : '') + PARS).replace('#include <lights_physical_fragment>', () => (m.userData.clSea ? '' : lean && low ? leanWet(TOP_MAX) : WET) + '#include <lights_physical_fragment>')
       .replace('#include <shadowmap_pars_fragment>', () => softShadow(THREE.ShaderChunk.shadowmap_pars_fragment) + (lean ? leanPars(low && E.temporal ? 3 : 5) : ''));
     if (lean) f = f.replace('#include <lights_fragment_begin>', () => leanBegin(LOOKUP, LAMPS)).replace('#include <lights_fragment_end>', () => LEAN_END).replace('#include <lights_fragment_maps>', () => LEAN_MAPS);
     else f = f.replace('#include <lights_fragment_begin>', litChunk).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + SHAPE);

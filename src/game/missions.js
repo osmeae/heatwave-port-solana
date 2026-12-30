@@ -51,6 +51,9 @@ export class Missions {
         uT: {
           value: 0,
         },
+        uK: {
+          value: 1, // less at night, when the camera opens up four times as wide (update)
+        },
         uC: {
           value: new THREE.Color(3.2, 2.4, 0.4),
         },
@@ -61,12 +64,13 @@ export class Missions {
       blending: 2,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader:
-        'uniform float uT; uniform vec3 uC; varying vec2 vUv; void main(){ float a = pow(max(1.0 - vUv.y, 0.0), 1.6) * (0.55 + 0.25 * sin(uT * 3.0 + vUv.y * 8.0)); gl_FragColor = vec4(uC * a, a); }',
+        'uniform float uT; uniform float uK; uniform vec3 uC; varying vec2 vUv; void main(){ float a = pow(max(1.0 - vUv.y, 0.0), 1.6) * (0.55 + 0.25 * sin(uT * 3.0 + vUv.y * 8.0)); gl_FragColor = vec4(uC * (a * uK), a); }',
     });
     this.markerGeo = geo;
     this.cpGeo = new THREE.CylinderGeometry(7, 7, 7, 40, 1, true);
     this.cpGeo.translate(0, 3.5, 0);
     this.cpMat = this.markerMat.clone();
+    this.cpMat.uniforms.uK = this.markerMat.uniforms.uK;
     this.cpMat.uniforms.uC.value = new THREE.Color(3.2, 2, 0.3);
     this.group = new THREE.Group();
     g.engine.scene.add(this.group);
@@ -274,6 +278,7 @@ export class Missions {
     let g = this.g,
       p = g.player;
     this.markerMat.uniforms.uT.value += dt;
+    this.markerMat.uniforms.uK.value = Math.min(1, 0.45 / (this.g.sky.exposure || 0.45));
     this.cpMat.uniforms.uT.value += dt;
     for (let m of this.markerMeshes) {
       m.rotation.y += dt;

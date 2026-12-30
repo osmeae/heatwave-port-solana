@@ -353,3 +353,11 @@ A 16 inch MacBook Pro of 2019 has two graphics chips. The picture ended at the v
 - New tests: `tests/monkey.js` (careless player for minutes, `seed=`, `min=`), `tests/events-hour.js` (what happens while he roams, `min=`, `way=mix`), `tests/new-jobs.js` (`only=truck` …), `tests/names.mjs`.
 - The start could stand still for ever at "Preparing the graphics…" on a slow or busy computer (since the first version of that loop): new shaders were only started in the first 14 ms of a dry picture, and there the picture needed longer before it even reached the first new one. `gate.free` (core/shader-gate.js) now lets three start in every dry picture. Check: three `boot` runs side by side.
 - Street events: one that he never came near (it ended "far" and he was never closer than 85 m) does not count as seen, and the next one comes after 9 to 18 s (features/life.js, `endEv`).
+
+## Glare at night and in the sun, 30 December 2026
+- **Lamps on glass** (`CL_BROAD` in citylight.js, set by `userData.clBroad` of the facade material): the light map only knows to about two metres where a lamp stands. With the roughness of glass (0.055) its highlight became a pin-sharp mirror of that grid, and whole window panes turned white at night. For this one light walls and windows count as rougher (0.38).
+- **Highlights on walls and glass** end softly (facade.js, `lights_fragment_end`): 10 by day, 2.2 at night. Above that the glow made a white square of them.
+- **Roughness of glass** goes with `pane`, not with `gGl`: the glass in front of the floors was half rough and flashed as white bars in the sun.
+- **Mirrored street** (`street()`): soft edges, lit windows sit in the same grid as the windows. Before, a hard patchwork of bright squares.
+- **Headlight beams** (carfx.js `room`) add less where lamps light the road already; job markers glow less at night (`uK`).
+- To look at it: put the camera where a tower mirrors the sun (reflect the sun direction at the wall), and stand below glass near street lamps; also with half the inner size (`g.engine.picture.pr = 0.5; g.engine.resize(true)`).

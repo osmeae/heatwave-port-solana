@@ -449,6 +449,7 @@ function hwMis(M) {
         let m = M.markerMat.clone();
         m.uniforms.uC.value = new THREE.Color(r, gg, b);
         m.uniforms.uT = M.markerMat.uniforms.uT;
+        m.uniforms.uK = M.markerMat.uniforms.uK;
         return m;
       })())
     );
