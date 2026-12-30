@@ -82,7 +82,7 @@ function lower(k, n, env, st) {
 // The last part comes only after the slower rhythm (core/tuner.js). chosen: a quality the player picked by hand keeps its look and its sharpness longer than "Auto" does.
 export function ladder(top, env, kind, chosen) {
   const cost = kind === 'cpu' ? cpuCost : gpuCost, names = (kind === 'cpu' ? CPU : GPU).filter((n) => !env.full || (n !== 'pr' && n !== 'out')); let k = { ...top, out: Math.min(top.out || 2, env.dpr) }; k.pr = env.full ? k.out : Math.min(top.pr, k.out); if (env.most && !env.full && env.most < k.out) { k.out = Math.max(outMin(env), env.most); k.pr = Math.min(k.pr, k.out); } const L = [k], S = sharpOf(env);
-  const V = env.over, parts = [{ first: 1, most: chosen ? 1.05 : 1.45, pr: S }, chosen ? { most: 1.45, pr: S * (V ? 0.9 : 0.87) } : { most: 9, pr: S * (V ? 0.9 : 0.72) }, { most: 9, pr: V ? S * 0.86 : 0 }]; // (never a third of the screen again: below half of it everybody reads "blurry", on the screen and in the settings)
+  const V = env.over, parts = [{ first: 1, most: chosen ? 1.05 : 1.45, pr: S }, chosen ? { most: 1.45, pr: S * (V ? 0.9 : 0.87) } : { most: 9, pr: S * (V ? 0.9 : 0.72) }, { most: 9, pr: V ? S * (chosen ? 0.86 : 0.7) : 0 }]; // (never a third of the screen again: below half of it everybody reads "blurry", on the screen and in the settings)
   for (const st of parts) {
     for (let i = 0; i < 90; i++) {
       let best = null, r = 1e9; const c = cost(k, env), l = loss(k, env);

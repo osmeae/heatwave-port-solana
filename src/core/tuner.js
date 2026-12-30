@@ -19,17 +19,18 @@ import { cpuCost, effectsLoss, gpuCost, knobsOf, ladder, loss, merge, nameOf, ou
 const RATES = [30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 165, 180, 200, 240, 360], WAIT = 18, LONGEST = 600; // seconds before a failed step is tried again
 // late: share of late pictures that one notices · start / again: share of the time of a picture that the first start and later ones may fill · keep: what a step down leaves filled · fill: how far a step up may go
 export const TASTE = { late: 0.14, busy: 0.36, startG: 1.12, startC: 0.98, againG: 0.92, againC: 0.86, keepG: 0.93, keepC: 0.88, roomG: 0.86, fillG: 0.93, roomC: 0.74, fillC: 0.85, calm: 4 };
-const N = 128, snap = (ms) => { const f = 1000 / ms; for (const r of RATES) if (Math.abs(f / r - 1) < 0.045) return 1000 / r; return ms; };
+const N = 128, snap = (ms) => { const f = 1000 / ms; for (const r of RATES) if (Math.abs(f / r - 1) < 0.045) return 1000 / r; return ms; }, known = (ms) => RATES.some((r) => Math.abs(1000 / ms / r - 1) < 0.005);
 const sorted = new Float64Array(N);
 function share(a, n, p) { if (!n) return 0; for (let i = 0; i < n; i++) { const v = a[i]; let j = i; while (j > 0 && sorted[j - 1] > v) { sorted[j] = sorted[j - 1]; j--; } sorted[j] = v; } return sorted[Math.min(n - 1, Math.floor(n * p))]; } // the value that a share p of all stays under
 
 export class Tuner {
   // env: see quality.js · mode: 'auto' or the name of a quality · guess: { g, c } speed of card and processor against the yardstick · saved: what save() returned last time
   constructor({ env, mode = 'auto', guess = { g: 0.5, c: 0.8 }, saved = null, period = 1000 / 60 }) {
-    this.env = env; this.mode = mode; this.speed = { g: guess.g, c: guess.c }; this.sure = false; this.period = snap(period); this.now = 0; this.changes = 0; this.why = 'start'; this.busy = false; this.timer = undefined; this.odd = 0;
+    this.env = env; this.mode = mode; this.speed = { g: guess.g, c: guess.c }; this.sure = false; this.period = snap(period); this.againAt = this.longN = 0; this.guessC = guess.c; this.now = 0; this.changes = 0; this.why = 'start'; this.busy = false; this.timer = undefined; this.odd = 0;
     this.iv = new Float64Array(N); this.cpu = new Float64Array(N); this.gpu = new Float64Array(N); this.raw = new Float64Array(64); this.rn = 0; this.idleRaw = new Float64Array(16); this.in = 0; this.lastT = -1; this.lastDraw = -1; this.probe = 0; this.probeAt = 3; this.probeWait = 2;
     this.guess = guess.g; this.test = null; this.drv = 0; /* how much the browser gets done for a ms, in the units of cpuCost; 0: has never been the trouble */ this.deaf = this.keen = 0; this.quiet = this.eager = 45; this.large = 60; this.largeAt = this.drvAt = 0; this.no = this.since = 0; this.proof = null; this.heardOf = []; // until when it is known that pixels are not / are the trouble
-    if (saved && saved.v === 2 && saved.g > 0 && saved.c > 0) { this.speed = { g: saved.g, c: saved.c }; this.sure = true; if (saved.d > 0) { this.drv = saved.d; this.deaf = 40; } if (saved.hz) this.period = snap(1000 / saved.hz); }
+    if (saved && saved.v === 2 && saved.g > 0 && saved.c > 0) { this.speed = { g: saved.g, c: saved.c }; this.sure = true; if (saved.d > 0) { this.drv = saved.d; this.deaf = 40; } if (saved.hz >= 55 && known(snap(1000 / saved.hz))) this.period = snap(1000 / saved.hz); this.speed.c = Math.max(saved.c, guess.c * 0.3); /* (what older versions noted for the processor was mostly waiting) */ }
+    this.best = this.period;
     this.fast = WAIT; this.fastAt = 0; this.wait = { g: WAIT, c: WAIT }; this.upAt = { g: 0, c: 0 }; this.trouble = { g: -99, c: -99 }; this.luck = 0; this.honest = 0; this.id = 0; this.div = 1; this.rhythm(); this.div = this.base; this.build(); this.place(); this.reset(true);
   }
 
@@ -61,9 +62,10 @@ export class Tuner {
   // forget what was measured (a new state, a hidden tab, a loading break)
   reset(fresh) { this.n = this.gn = this.late = 0; this.sum = 0; this.id++; this.hold = 5; this.bad = 0; this.calm = 0; if (fresh) { this.fresh = 6; this.watch = null; this.lastDraw = this.lastT = -1; } }
   setEnv(env) { this.test = null; this.env = this.env.most ? { ...env, most: this.env.most } : env; this.build(); this.place(); this.upAt.g = this.upAt.c = 0; this.why = 'window'; this.changes++; this.reset(true); }
-  setMode(mode) { if (mode === this.mode) return; this.test = null; this.mode = mode; this.div = this.base; this.gi = this.ci = 0; this.build(); this.place(); this.upAt.g = this.upAt.c = 0; this.why = 'choice'; this.changes++; this.reset(true); }
+  // (what was measured is known by now, so no hopeful start; and beliefs from the old picture do not hold for the new one: "Auto" after a slow Ultra kept them, and lagged)
+  setMode(mode) { if (mode === this.mode) return; this.test = null; this.mode = mode; if (this.now > 8) this.sure = true; this.period = this.best; this.rhythm(); this.drv = this.deaf = this.keen = this.no = this.odd = this.stuck = this.long = 0; this.quiet = this.eager = 45; this.wait = { g: WAIT, c: WAIT }; this.fast = WAIT; this.fastAt = 0; this.speed.c = Math.max(this.speed.c, this.guessC * 0.3); this.div = this.base; this.gi = this.ci = 0; this.build(); this.place(); this.upAt.g = this.upAt.c = 0; this.why = 'choice'; this.changes++; this.reset(true); }
   say() { const k = this.at(this.gi, this.ci); return { name: this.mode === 'auto' ? nameOf(k, this.env) : this.mode, percent: Math.round((k.pr / this.env.dpr) * 100), shown: Math.round((Math.max(k.out, k.pr) / this.env.dpr) * 100), fps: Math.round(1000 / this.budget), hz: Math.round(1000 / this.period) }; }
-  save() { return { v: 2, g: +this.speed.g.toFixed(4), c: +this.speed.c.toFixed(4), ...(this.drv ? { d: +this.drv.toFixed(4) } : {}), hz: Math.round(1000 / this.period), low: !!this.env.lean }; }
+  save() { return { v: 2, g: +this.speed.g.toFixed(4), c: +this.speed.c.toFixed(4), ...(this.drv ? { d: +this.drv.toFixed(4) } : {}), hz: Math.round(1000 / this.best), low: !!this.env.lean }; }
 
   // ---------- the rhythm of the screen ----------
   // Called at every animation frame with its time in ms. True: draw a picture now.
@@ -74,16 +76,22 @@ export class Tuner {
     if (t - this.lastDraw < (this.div - 0.5) * this.period) { this.idle = true; return false; }
     this.idle = false; return true;
   }
+  // Only what screens really do is believed: one of the known rates, 30 at the least (battery saver), and only when it is seen again and again. Safari wakes the page when the card is done, not with the
+  // beat of the screen: a Mac under load was taken for a screen of 15, 34, 38, 72, 111 or 180 Hz, and with "a 15 Hz screen" 15 pictures a second were fine. A slower rate is asked about again every half minute.
   // The shortest steps seen are the screen's own. Shorter than believed: a faster screen. Never as short as believed: either everything is late, or the
   // screen (or a battery saver) got slower. To tell the two apart two pictures are left out: with nothing to draw the next step comes on time.
   guessRate() {
-    const n = Math.min(64, this.rn), lo = share(this.raw, n, 0.1); let s = 0, k = 0; for (let i = 0; i < n; i++) if (this.raw[i] < lo * 1.35) { s += this.raw[i]; k++; } const ms = snap(s / k);
-    if (ms < this.period * 0.93) { if (this.quick && Math.abs(this.quick / ms - 1) < 0.05) { this.quick = 0; this.setPeriod(ms); } else this.quick = ms; return; } this.quick = 0;
-    if (this.div === 1 && lo > this.period * 1.12 && this.now > this.probeAt) this.ask();
+    const n = Math.min(64, this.rn), lo = share(this.raw, n, 0.1); let s = 0, k = 0; for (let i = 0; i < n; i++) if (Math.abs(this.raw[i] - lo) < 0.05 * lo + 0.6) { s += this.raw[i]; k++; } const ms = snap(s / k), sure = n >= 64 && k > n * 0.3 && known(ms); // (a bunch of quick steps after a long one is no faster screen)
+    if (ms < this.period * 0.93 && sure) { if (this.quick && Math.abs(this.quick / ms - 1) < 0.05) { if (++this.quickN >= (this.now < 8 ? 1 : 2)) { this.quick = 0; this.setPeriod(ms); } } else { this.quick = ms; this.quickN = 0; } return; } this.quick = 0;
+    if (this.div === 1 && this.now > this.probeAt && (lo > this.period * 1.12 || (this.period > this.best * 1.1 && this.now > this.againAt))) { this.againAt = this.now + 30; this.ask(); }
   }
-  ask() { if (this.div !== 1 || this.probe || this.now < this.probeAt) return false; this.probe = 3; this.in = 0; this.probeAt = this.now + this.probeWait; this.probeWait = Math.min(60, this.probeWait * 2); return true; }
-  screen() { this.in = Math.min(this.in, 16); const ms = snap(share(this.idleRaw, this.in, 0.3)); this.in = 0; if (ms > this.period * 1.12) { if (this.div === 1 || (this.long && Math.abs(this.long / ms - 1) < 0.06)) { this.long = 0; this.setPeriod(ms); } else this.long = ms; } else this.long = 0; }
-  setPeriod(ms) { const B = this.budget; this.period = ms; this.div = Math.max(1, Math.round(B / ms)); this.rhythm(); if (this.div > this.base || ms > 25) this.div = this.base; this.probeWait = 2; this.why = Math.round(1000 / ms) + ' Hz screen'; this.changes++; this.reset(true); } // the picture itself stays; from here on it is measured again
+  ask() { if (this.div !== 1 || this.probe || this.now < this.probeAt) return false; this.probe = 4; this.in = 0; this.probeAt = this.now + this.probeWait; this.probeWait = Math.min(60, this.probeWait * 2); return true; }
+  screen() {
+    this.in = Math.min(this.in, 16); const quick = snap(share(this.idleRaw, this.in, 0)), ms = snap(share(this.idleRaw, this.in, 0.3)); this.in = 0;
+    if (this.period > this.best * 1.1 && quick < this.period * 0.8) { this.long = 0; this.probeAt = this.now + 20; return this.setPeriod(this.best); } // one quick step with nothing to draw: the screen was never that slow, or no longer is
+    if (quick > this.period * 1.12 && ms > this.period * 1.12 && ms < 34.5 && known(ms) && quick > ms * 0.9) { if (this.long && Math.abs(this.long / ms - 1) < 0.06 && ++this.longN >= 2) { this.long = 0; this.setPeriod(ms); } else { if (!this.long || Math.abs(this.long / ms - 1) >= 0.06) this.longN = 0; this.long = ms; this.probeAt = Math.min(this.probeAt, this.now + 1); } } else this.long = 0;
+  }
+  setPeriod(ms) { const B = this.budget; this.best = Math.min(this.best, ms); this.period = ms; this.div = Math.max(1, Math.round(B / ms)); this.rhythm(); if (this.div > this.base || ms > 25) this.div = this.base; this.probeWait = 2; this.why = Math.round(1000 / ms) + ' Hz screen'; this.changes++; this.reset(true); } // the picture itself stays; from here on it is measured again
 
   // ---------- measuring ----------
   // After every drawn frame: its time t, how long the processor worked on it. gpuTime(ms, id) follows some frames later where the browser can measure it.
@@ -99,11 +107,15 @@ export class Tuner {
     const n = Math.min(this.n, N), sec = this.sum / 1000, late = this.late / this.n, iv = this.sum / this.n, B = this.budget, cms = share(this.cpu, n, 0.75), c = cms + 0.8, timed = this.gn >= 4 && this.timer !== false, /* (a clock that was caught lying counts for nothing) */ g = timed ? share(this.gpu, Math.min(this.gn, N), 0.75) : 0, gl = g / B, cl = c / B;
     this.n = this.gn = this.late = 0; this.sum = 0; this.last = { late, iv, cpu: cms, gpu: g, gl, cl }; if (this.fresh > 0) this.fresh -= sec;
     if (this.test) return this.heard(late, iv, c, B);
-    this.speed.c += (this.costC() / Math.max(0.5, cms) - this.speed.c) * 0.25; if (g) this.speed.g += (this.costG() / g - this.speed.g) * 0.35;
-    const lateBad = late > (this.busy ? TASTE.busy : TASTE.late), end = this.div >= this.slowest && this.gi === this.G.length - 1, deaf = this.now < this.deaf; let gBad = lateBad && (g ? gl > 0.74 : false), cBad = lateBad && cl > 0.7;
+    const lateBad = late > (this.busy ? TASTE.busy : TASTE.late), deaf = this.now < this.deaf, mixed = lateBad && !g && !deaf; // mixed: without a clock of the card the processor's time may be nothing but waiting for the card (Safari): it says nothing about the processor then
+    if (!mixed) this.speed.c += (this.costC() / Math.max(0.5, cms) - this.speed.c) * 0.25; if (g) this.speed.g += (this.costG() / g - this.speed.g) * 0.35;
+    const end = this.div >= this.slowest && this.gi === this.G.length - 1, floor = this.gi >= this.endG() && this.ci >= this.endC() && this.div >= this.slowest; let gBad = lateBad && (g ? gl > 0.74 : false), cBad = lateBad && cl > 0.7;
     if (late > 0.9 && cl < 0.9 && this.ask()) { this.hold = 6; return false; } // every single picture late: perhaps the screen itself has slowed down (battery saver)? Ask before anything is taken away
+    // "The processor is full" and no clock to say what it was waiting for: ask with a smaller picture before people and cars are taken away. (Before, Safari on a Mac stayed at a full, sharp picture with
+    // the dearest shadows and 20 pictures a second for good: only the wrong ladder went down)
+    if (cBad && mixed && !this.env.phone && !this.watch && !floor) { if (this.now < this.keen) { cBad = false; gBad = true; } else { if (++this.odd < (late > 0.45 ? 1 : 2)) return false; this.odd = 0; return this.listen('pr', late, iv); } }
     if (lateBad && this.watch) return this.tooMuch(gBad, cBad, late, iv, g, c, B, end);
-    if (lateBad && !cBad && !(gBad && !deaf)) { // late, and nobody looks full: ask with an experiment, or remember what the last one said
+    if (lateBad && !cBad && !(gBad && !deaf) && !floor) { /* (floor: nothing is left to take away, and a try would only make the picture jump) */ // late, and nobody looks full: ask with an experiment, or remember what the last one said
       if (deaf) return this.tooMuch(false, true, late, iv, g, Math.max(c, iv * 0.98), B, end, true); if (this.now < this.keen || this.env.phone) gBad = true; /* (a phone shows every change of size: there the steps down themselves are the experiment) */ else { if (++this.odd < (late > 0.45 ? 1 : this.busy ? 4 : 2)) return false; this.odd = 0; return this.listen('pr', late, iv); }
     } else if (!lateBad) this.odd = 0;
     if (gBad && !cBad && (g || this.env.phone) && this.lies(iv, B)) { this.timer = false; this.gi = this.proof.gi; this.proof = null; return this.listen('pr', late, iv); }
@@ -121,7 +133,7 @@ export class Tuner {
   listen(kind, late, iv) { this.test = { kind, late, iv, calm: this.now - (this.since || 0) }; return this.changed('trying what helps'); }
   heard(late, iv, c, B) {
     const t = this.test, was = Math.max(0.02, t.iv / B - 1), now = Math.max(0, iv / B - 1), yes = now < was * 0.55 || late < t.late * 0.4; this.test = null; this.heardOf.push([Math.round(this.now), t.kind, +t.iv.toFixed(1), +iv.toFixed(1), yes ? 1 : 0]); if (this.heardOf.length > 12) this.heardOf.shift();
-    if (yes && t.kind === 'pr') { this.no = 0; this.keen = this.now + this.eager; this.eager = Math.min(LONGEST, this.eager * 2); this.deaf = 0; this.speed.g = this.costG() / t.iv; const a = this.gi; if (!this.down('g', Math.min(0.96, Math.max(t.late < 0.7 && t.calm > 6 ? 0.8 : 0.5, (TASTE.keepG * B) / t.iv))) && this.div < this.slowest) { this.gi = a; return this.slower(t.iv, c); } return this.changed('pixels are the trouble'); }
+    if (yes && t.kind === 'pr') { this.no = 0; this.keen = this.now + this.eager; this.eager = Math.min(LONGEST, this.eager * 2); this.deaf = 0; this.speed.g = this.costG() / t.iv; const a = this.gi; if (!this.down('g', Math.min(0.96, Math.max(t.late < 0.7 && t.calm > 6 ? 0.8 : 0.5, (TASTE.keepG * B) / t.iv))) && this.div < this.slowest) { this.gi = a; return this.slower(t.iv, 0); } return this.changed('pixels are the trouble'); }
     if (yes) { this.no = 0; const o = this.at(this.gi, this.ci).out; this.env = { ...this.env, most: Math.max(outMin(this.env), o * 0.82) }; this.largeAt = this.now + this.large; this.build(); this.gi = Math.min(this.gi, this.endG()); return this.changed('canvas too large'); }
     if (t.kind === 'pr' && !this.env.full && this.at(this.gi, this.ci).out > outMin(this.env) * 1.12) return this.listen('out', t.late, t.iv);
     if (++this.no < 2) { this.odd = 0; return this.changed('no difference'); } // once more: perhaps the player only drove into a fuller street
@@ -137,7 +149,7 @@ export class Tuner {
     const load = g || iv, a = this.gi, b = this.ci; if (!g && gBad) this.speed.g = this.costG() / iv; if (drv) this.drv = this.drv ? Math.min(this.drv * 1.05, this.costC() / c) : this.costC() / c; let ok = true;
     if (gBad) ok = this.down('g', Math.min(0.96, Math.max(!g && late < 0.7 && this.now - this.since > 6 ? 0.8 : 0.5, (TASTE.keepG * B) / load))) && ok; /* (without a clock the waiting time says more than the work: small steps once it ran well) */ if (cBad) ok = this.down('c', Math.min(0.96, Math.max(0.5, ((drv ? 0.95 : TASTE.keepC) * B) / c))) && ok;
     this.stuck = ok || late < 0.45 ? 0 : (this.stuck || 0) + 1; // a steady 20 is the very last way out: only when even the cheapest picture misses every other one of 30
-    if (!ok && (this.div < this.slowest || (this.div < this.crawl && this.stuck > 5))) { this.stuck = 0; this.gi = a; this.ci = b; return this.slower(gBad ? load : 0, c); }
+    if (!ok && (this.div < this.slowest || (this.div < this.crawl && this.stuck > 5))) { this.stuck = 0; this.gi = a; this.ci = b; return this.slower(gBad ? load : 0, gBad && !cBad && !g ? 0 : c); }
     if (this.gi === a && this.ci === b) return false; this.luck = 0; return this.changed(gBad ? (cBad ? 'both sides full' : 'graphics card full') : drv ? 'too many things to draw' : 'processor full');
   }
   // down the ladder until the wanted share of the present cost is reached; false: not even the last step is enough
@@ -147,7 +159,7 @@ export class Tuner {
   }
   slower(g, c) {
     this.div++; const B = this.budget, cg = this.costG(), cc = this.costC(); this.fast = Math.min(LONGEST, this.lastUp && this.lastUp.side === 'r' && this.now - this.lastUp.at < 90 ? this.fast * 2 : this.fast); this.fastAt = this.now + this.fast; this.lastUp = null;
-    if (g) this.speed.g = cg / g; if (!this.drv || c < B * 0.7) this.speed.c = cc / Math.max(0.5, c - 0.8); this.place(); /* (it may go slower still) */ this.luck = 0; return this.changed('slower rhythm');
+    if (g) this.speed.g = cg / g; if (c && (!this.drv || c < B * 0.7)) this.speed.c = cc / Math.max(0.5, c - 0.8); this.place(); /* (it may go slower still) */ this.luck = 0; return this.changed('slower rhythm');
   }
   undo() {
     const w = this.watch; this.watch = null; this.luck = 0; if (w.drv) { this.drv = w.drv; this.div = w.div; this.freeAt = this.now + (this.freeWait = Math.min(LONGEST, (this.freeWait || 60) * 2)); } else if (this.drv && w.side !== 'g') this.drv = Math.min(this.drv, this.costC() / Math.max(1, this.last.iv)); if (w.side === 'm') { this.env = { ...this.env, most: w.most }; this.build(); this.large = Math.min(LONGEST, this.large * 2); this.largeAt = this.now + this.large; } this.gi = w.gi; this.ci = w.ci; if (w.side === 'm') this.div = w.div; else if (w.side === 'r') { this.div = w.div; this.fast = Math.min(LONGEST, this.fast * 2); this.fastAt = this.now + this.fast; } else { const s = w.side; this.wait[s] = Math.min(LONGEST, this.wait[s] * 2); this.upAt[s] = this.now + this.wait[s]; this.trouble[s] = this.now; }

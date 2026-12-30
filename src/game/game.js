@@ -437,6 +437,12 @@ export class Game {
     }
   }
 
+  // Other shaders for the whole town: made one after the other from the moment of the choice, faster while the menu is open. Before, each one was made when its thing first came into sight, and every one was a hitch
+  async newShaders() {
+    if (this.noDraw) return; const rest = (this.restShaders = new RestOfShaders(this.engine, true)); await new Promise((r) => setTimeout(r, 250));
+    while (this.restShaders === rest && !rest.step(1)) await new Promise((r) => setTimeout(r, this.paused || this.state !== 'play' ? 16 : 120));
+  }
+
   applySettings() {
     let s = this.settings;
     this.input.sens = s.sens;
@@ -448,7 +454,7 @@ export class Game {
     if (mode !== this.wish) { // the player has chosen something else (a lighter start stays light when only a save is loaded or the volume changes)
       this.wish = this.tuneMode = mode; try { localStorage.removeItem('hwSafe'); if (window.__hwSafe && !hwLean() && this.hud) this.hud.notify('Safe graphics mode is on after an unfinished start: reload the page to get the full graphics you picked'); } catch (e) {}
       const name = mode === 'auto' ? this.autoQuality(this.engine.renderer.getContext()) : mode;
-      if (this.engine.setQuality(name)) { this.sky.buildCSM(); this.world.resetupAll(); } // only from or to Low does the town need other shaders
+      if (this.engine.setQuality(name)) { this.sky.buildCSM(); this.world.resetupAll(); this.newShaders(); } // only from or to Low does the town need other shaders
       this.assets.setLight(name === 'low');
       this.tune.setMode(mode);
     } else this.tune.resized(); // (another sharpness counts as another window)

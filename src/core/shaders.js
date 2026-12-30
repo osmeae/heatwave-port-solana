@@ -101,7 +101,8 @@ export const restOfMeshes = (engine) => uploadMeshes(engine.renderer, meshesIn(e
 
 // after the start: compile what the first pictures did not need, a little per call. Returns true when nothing is left.
 export class RestOfShaders {
-  constructor(engine) { this.engine = engine; this.list = null; }
+  // again: every material, also those that had a shader before (the quality has changed, and Low uses others)
+  constructor(engine, again = false) { this.engine = engine; this.list = again ? collect(engine.scene) : null; }
   step(ms = 3) {
     this.list ||= collect(this.engine.scene).filter((o) => [].concat(o.material).some((m) => this.engine.renderer.properties.get(m).currentProgram === undefined));
     const t = performance.now(); while (this.list.length && performance.now() - t < ms) start(this.engine, this.list.splice(-1)); return !this.list.length;
