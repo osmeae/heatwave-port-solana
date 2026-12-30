@@ -14,7 +14,11 @@ Licence: MIT. Copyright (c) 2010-present three.js authors.
 meshoptimizer — https://github.com/zeux/meshoptimizer
 Licence: MIT. Copyright (c) Arseny Kapoulkine.
 
-The MIT licence text for the three items above:
+FidelityFX Super Resolution 1.0 (enlarging and sharpening the picture) — https://github.com/GPUOpen-Effects/FidelityFX-FSR
+Licence: MIT. Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+Ported to WebGL and changed for this game.
+
+The MIT licence text for the four items above:
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
