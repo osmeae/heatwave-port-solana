@@ -52,6 +52,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
 // screen colours travel as square roots, so that 10 bits are plenty (see upscale.js)
 class RootEffect extends Effect { constructor() { super('RootEffect', 'void mainImage(const in vec4 c, const in vec2 uv, out vec4 o){ o = vec4(sqrt(max(c.rgb, 0.0)), c.a); }'); } }
+class ScreenEffect extends Effect { constructor() { super('ScreenEffect', 'void mainImage(const in vec4 c, const in vec2 uv, out vec4 o){ vec3 s = max(c.rgb, 0.0); o = vec4(mix(1.055 * pow(max(s, 1e-6), vec3(0.4166667)) - 0.055, 12.92 * s, vec3(lessThan(s, vec3(0.0031308)))), c.a); }'); } } // (as the screen wants them: core/temporal.js)
 class SquareEffect extends Effect { constructor() { super('SquareEffect', 'void mainImage(const in vec4 c, const in vec2 uv, out vec4 o){ o = vec4(c.rgb * c.rgb, c.a); }'); } }
 
 const AO_SETS = [24, 16, 8]; // numbers of samples; each is a shader of its own, compiled while loading
@@ -91,10 +92,15 @@ export class Engine {
       location.reload();
     });
     this.picture = { pr: Math.min(window.devicePixelRatio || 1, this.q.pixelRatio), out: 2 }; // pixels per CSS pixel: of the 3D picture, of the canvas (core/autotune.js moves them)
+    this.overMip = -0.25; this.over = !hwPh(); { const m = /[?&]taa=([01])/.exec(location.search); if (m) this.over = m[1] === '1'; } // the picture is put together over time (core/temporal.js)
     this.buildComposer();
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
+
+  // the picture over time (core/temporal.js) or each on its own (core/upscale.js). To be set between two pictures; the passes are made anew
+  get temporal() { return this.over; }
+  set temporal(on) { if (!!on === this.over) return; this.over = !!on; this.buildComposer(); this.fit(true); }
 
   buildComposer() {
     if (this.composer) {
@@ -136,9 +142,9 @@ export class Engine {
       offset: 0.32,
       darkness: 0.42,
     });
-    const lean = !this.q.smaa, P = (...fx) => new EffectPass(this.camera, ...fx); this.smaa = lean ? null : new SMAAEffect({ preset: SMAAPreset.HIGH }); if (!this.q.bloom) { this.bloom.dispose(); this.bloom = null; }
-    const film = [this.fog, ...(this.bloom ? [this.bloom] : []), this.exposure, this.tone], grade = [this.grade, this.vignette, new RootEffect()];
-    this.composer = new Pipeline(this, { ao: this.ao, bloom: this.bloom, smaa: this.smaa, grade: this.grade, lean, film: lean ? P(...film, ...grade) : P(...film, new RootEffect()), clean: lean ? null : P(this.smaa, new SquareEffect(), ...grade) });
+    const lean = !this.q.smaa, over = this.over, P = (...fx) => new EffectPass(this.camera, ...fx); this.smaa = lean || over ? null : new SMAAEffect({ preset: SMAAPreset.HIGH }); if (!this.q.bloom) { this.bloom.dispose(); this.bloom = null; }
+    const film = [this.fog, ...(this.bloom ? [this.bloom] : []), this.exposure, this.tone], grade = [this.grade, this.vignette, over ? new ScreenEffect() : new RootEffect()];
+    this.composer = new Pipeline(this, { ao: this.ao, bloom: this.bloom, smaa: this.smaa, grade: this.grade, lean, temporal: over, film: lean || over ? P(...film, ...grade) : P(...film, new RootEffect()), clean: lean || over ? null : P(this.smaa, new SquareEffect(), ...grade) });
     this.setAO(this.q.ao, true); this.composer.glow(this.q.bloom || 2); this.canvasSize = '';
   }
 
@@ -172,7 +178,7 @@ export class Engine {
     }
     this.dirty = true; const ow = this.canvas.width, oh = this.canvas.height, k = Math.min(1, P.pr / out), full = k > 0.985; this.renderW = full ? ow : Math.max(8, Math.round((ow * k) / 2) * 2); this.renderH = full ? oh : Math.max(8, Math.round((oh * k) / 2) * 2); this.composer.setSize(this.renderW, this.renderH, ow, oh);
     // a picture that will be enlarged takes its textures a little sharper, as if it were drawn at full size; and the smaller it was, the more it is sharpened
-    const s = this.renderH / Math.max(1, h * Math.min(dpr, 1.7)); gate.mip = full ? 0 : Math.max(-0.6, 0.75 * Math.log2(this.renderH / oh)); this.composer.screen.sharp = full ? Math.min(0.8, 0.32 + 0.5 * Math.max(0, 1 / s - 1)) : Math.min(0.95, 0.62 + 0.5 * (1 - this.renderH / oh));
+    const s = this.renderH / Math.max(1, h * Math.min(dpr, 1.7)); gate.mip = this.over ? Math.max(-1.6, Math.log2(this.renderH / oh) + this.overMip) : full ? 0 : Math.max(-0.6, 0.75 * Math.log2(this.renderH / oh)); this.composer.screen.sharp = full ? Math.min(0.8, 0.32 + 0.5 * Math.max(0, 1 / s - 1)) : Math.min(0.95, 0.62 + 0.5 * (1 - this.renderH / oh));
   }
 
   render(dt) {

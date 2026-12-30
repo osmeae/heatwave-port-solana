@@ -4,6 +4,7 @@
 //   nose, side, tail   the body from its lower edge to the shoulder as 12 points [how far inside the widest line, height 0..1]
 //   cabin   outline at the foot of the windows and at the roof, roof line, how round · glass   window outlines as seen from front, side, back
 //   cuts   openings on nose and tail as [metres round the corner from the middle, height]
+import { SERVICE_TYPES, serviceDesigns } from './carservice.js';
 export const TYPES = {
   sedan: { name: 'Corvina', L: 4.85, W: 1.86, H: 1.45, wb: 2.85, r: 0.34, clear: 0.16, belt: 0.95, mass: 1500, power: 0.82, top: 58, steer: 0.55, drive: 'rwd' },
   taxi: { name: 'Taxi', base: 'sedan', livery: 'taxi', mass: 1550, power: 0.78, top: 55 },
@@ -23,6 +24,7 @@ export const TYPES = {
   tank: { name: 'Bulwark Tank', L: 7.0, W: 3.56, H: 2.36, deck: 1.45, cab: 0.4, wb: 4.5, r: 0.42, clear: 0.42, belt: 1.45, heavy: true, mass: 18000, power: 1, top: 18, steer: 0.5, drive: 'awd', army: 1, tank: 1, solid: 1, armour: 1 },
   muscle: { name: 'Brawler', L: 4.95, W: 1.92, H: 1.355, wb: 2.85, r: 0.355, clear: 0.14, belt: 0.94, mass: 1650, power: 1.45, top: 68, steer: 0.52, drive: 'rwd' },
   classic: { name: 'Miramar', L: 5.25, W: 1.96, H: 1.36, wb: 3, r: 0.35, clear: 0.19, belt: 0.91, open: true, mass: 1850, power: 0.8, top: 50, steer: 0.52, drive: 'rwd' },
+  ...SERVICE_TYPES,
   ferrari: { name: 'Flamenco GT', L: 4.5, W: 1.96, H: 1.17, wb: 2.65, r: 0.35, clear: 0.12, belt: 0.75, fast: true, gt: true, mass: 1450, power: 2.1, top: 88, steer: 0.52, drive: 'rwd' },
   coupe: { name: 'Kestrel', L: 4.55, W: 1.9, H: 1.27, wb: 2.65, r: 0.34, clear: 0.12, belt: 0.85, fast: true, mass: 1400, power: 1.7, top: 74, steer: 0.55, drive: 'rwd' },
 };
@@ -348,4 +350,4 @@ const police = { ...sedan, show: '#f4f4f2', second: '#101a30', wheels: 'steel', 
   extra: (c, lib) => { const { K, L, near, lod } = c, { MAT } = lib; lightBar(c, lib); if (lod < 2) { c.decal('police', -0.95, 0.5, 0.7, 0.93, { n: near ? 12 : 4 }); if (near) c.decal('unit', -1.98, -1.68, 0.62, 0.72, { n: 3, m: 1 }); const z = L.zf + 0.06; K.box([0.24, 0.56, z], [0.022, 0.2, 0.025], MAT.black, { both: true, bevel: near ? 0.008 : 0 }); for (const y of [0.44, 0.68]) K.tube([[-0.5, y, z - 0.09], [-0.42, y, z], [0.42, y, z], [0.5, y, z - 0.09]], 0.022, MAT.black, { n: near ? 6 : 4 }); if (near) { K.blob([0.8, 1.13, 0.52], [0.05, 0.05, 0.06], MAT.black, { e: 0.8, ni: 8, nj: 5 }); K.tube([[0, 1.05, -2.0], [0, 1.52, -2.12]], 0.004, MAT.black, { n: 4 }); } } } };
 const swat = { ...suv, show: '#171b22', second: '#171b22', rim: '#1b1c1e', windowTrim: 'gloss', rails: null, handleMat: 'black', extra: (c, lib) => { lightBar(c, lib, -0.2); const { K, L, near, lod } = c, { MAT } = lib; if (lod < 2) { c.decal('tactical', -1.35, 0.55, 0.78, 0.98, { n: near ? 12 : 4 }); const z = L.zf + 0.08; K.box([0.34, 0.72, z], [0.03, 0.25, 0.03], MAT.black, { both: true, bevel: near ? 0.01 : 0 }); for (const y of [0.52, 0.72, 0.93]) K.tube([[-0.72, y, z - 0.14], [-0.6, y, z], [0.6, y, z], [0.72, y, z - 0.14]], 0.026, MAT.black, { n: near ? 6 : 4 }); } } };
 
-export const DESIGNS = { sedan, taxi, police, swat, estate, hatch, cuv, suv, pickup, van, truck, bus, coupe, ferrari, muscle, classic, jeep, mtruck };
+export const DESIGNS = { sedan, taxi, police, swat, estate, hatch, cuv, suv, pickup, van, truck, bus, coupe, ferrari, muscle, classic, jeep, mtruck, ...serviceDesigns({ van, truck, lightBar }) };

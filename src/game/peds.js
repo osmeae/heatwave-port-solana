@@ -5,6 +5,8 @@ import { clamp, lerp, damp, angWrap, angDamp, rng, smooth } from '../core/utils.
 import { HWX } from '../core/hooks.js';
 import { hwPh } from '../core/vendor-hooks.js';
 import { Character } from '../entities/characters.js';
+import { Runner } from './runner.js';
+import { fit, gait, gesture } from './gaits.js';
 
 // People on the streets: real scanned avatars walking the sidewalk loops around every block, crossing at the
 // crosswalks with the lights, strolling the promenade and the beach, standing around chatting on the phone.
@@ -12,7 +14,14 @@ import { Character } from '../entities/characters.js';
 const CIVS_M = ['Male_Adult_01', 'Male_Adult_02', 'Male_Adult_06', 'Male_Adult_08', 'Male_Adult_09', 'Male_Adult_10', 'Male_Adult_11', 'Male_Adult_14', 'Male_Adult_16', 'Male_Adult_20', 'Sports_Male_01', 'Sports_Male_04', 'Business_Male_06', 'Delivery_Male_01', 'Construction_Male_02'];
 const CIVS_F = ['Female_Adult_01', 'Female_Adult_02', 'Female_Adult_03', 'Female_Adult_05', 'Female_Adult_08', 'Female_Adult_13', 'Female_Adult_17', 'Female_Party_01', 'Female_Party_02', 'Sports_Female_01', 'Sports_Female_02', 'Business_Female_01'];
 const BEACH = ['Sports_Female_01', 'Sports_Male_04', 'Sports_Male_01', 'Female_Party_01', 'Female_Adult_02', 'Male_Adult_14', 'Female_Party_02', 'Male_Adult_01', 'Sports_Female_02'];
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), AIM = { x: 0, z: 0 };
+
+const TALKS = ['_gestic_talk_neutral_04', '_gestic_talk_neutral_05', '_gestic_talk_relaxed_01', '_gestic_talk_excited_01', '_gestic_talk_excited_02'], LISTENS = ['_gestic_listen_neutral_01', '_gestic_listen_accept_01', '_gestic_listen_relaxed_01', '_gestic_laugh_low', '_idle_neutral_01'];
+const ALONE = ['_cell_phone_talk_01', '_cell_phone_textmessage', '_cell_phone_textmessage', '_idle_look_around_01', '_idle_waiting_02', '_idle_touch_face_01'], pickOf = (L, r) => L[Math.floor(r() * L.length)];
+
+// Everything that is written onto a person at some time or other. All of it exists from the start and in one order: objects that get their fields in different orders
+// are different kinds of things to the engine, and whatever loops over all people runs half as fast
+const LATER = 'ring line seg hw brain cross crossY acc idleT lookP lookU fleeT fleeFrom dodgeT aside waitT hopT hopL hopV _li _gt _gp _lk _sf _bt keep known hwL hwEv hwSide hwCall noCall onRemove onHurt onDeath robbed eye eyeT gaze hv ht haste bolt dash home way chat says turnT led drT waT oGo gyT gyV gyX gyZ bumps bumpT buT starT gunT armT aimed fast fr metT phoneT chatty umb rainD shoved low hwDog seenCar shy drunk gl glP want0 goal runT _sv away kn'.split(' ');
 
 export class Ped {
   constructor(sys, c, role = 'civ') {
@@ -20,6 +29,9 @@ export class Ped {
     this.pos = c.root.position; this.heading = 0; this.health = 100; this.alive = true; this.state = 'walk';
     this.speed = 0; this.want = 1.3; this.t = 0; this.onRoad = false; this.lod = 0; this.skip = 0; this.fear = 0;
     this.y = 0.15; this.downT = 0; this.deadT = 0; this.attacker = null;
+    for (const k of LATER) this[k] = undefined;
+    this.act = null; // what he does right now because something happened (features/acts.js): { k, tick(p, dt) -> goes on?, end(p) }
+    const r = Math.random; this.ch = { nerve: r(), curious: r(), hurry: r(), talk: r(), k: 0.88 + r() * 0.26 }; // his character: nobody reacts like his neighbour
   }
   get dead() { return !this.alive; }
 
@@ -69,7 +81,9 @@ export class Ped {
 
   flee(from, time = 10 + Math.random() * 8) {
     if (!this.alive || this.state === 'down' || this.role !== 'civ') return;
-    this.state = 'flee'; this.fleeT = time; this.fleeFrom = from.clone ? from.clone() : new THREE.Vector3(from.x, 0, from.z);
+    if (this.act) { const A = this.act; this.act = null; if (A.end) A.end(this, A); }
+    const X = this.state === 'cross' && this.cross; if (X && Math.hypot(X.tx - this.pos.x, X.tz - this.pos.z) < Math.hypot(X.sx - this.pos.x, X.sz - this.pos.z)) this.ring = { b: X.toB, o: this.ring.o, ci: X.toCi, dir: 1 }; // more than half across: on to the other side
+    this.state = 'flee'; this.fleeT = time; this.fleeFrom = from.clone ? from.clone() : new THREE.Vector3(from.x, 0, from.z); this.home = null; this.onRoad = false; this.bolt = null; this.dash = this.ring && this.ch.nerve > 0.35 && Math.random() < 0.55;
     this.c.stopGesture(0.2);
     // run along the sidewalk loop in the direction that leads away
     if (this.ring) {
@@ -99,35 +113,51 @@ export class Ped {
     if (this.state === 'down') {
       if (((this.downT += dt), c.update(dt), c.ragdoll && (c.ragdoll.settled || this.downT > 6) && this.downT > 1.5)) {
         let p = c.ragdoll.pelvisPos(new THREE.Vector3()),
-          gy = sys.groundY(p.x, p.z);
+          gy = p.x > MAP.beachX0 ? beachHeight(p.x, p.z) : sys.g.physics.groundY(p.x, p.z, p.y + 0.5); // (from his hips down: under a balcony the roof was taken for the ground)
         c.endRagdoll(gy);
         this.heading = c.heading;
         this.pos.set(p.x, gy, p.z);
         this.y = gy;
         this.state = 'walk';
-        if (this.role === 'civ') {
+        const car = this.robbed;
+        this.robbed = null;
+        if (this.role === 'civ' && !car) {
           this.flee(this.attacker && this.attacker.renderPos ? this.attacker.renderPos : this.pos.clone().add(new THREE.Vector3(1, 0, 0)), 12);
         }
         this.reattach();
+        if (car) HWX.acts.start(this, 'owner', { v: car }); // you threw him out of it
       }
       return;
     }
     const ox = this.pos.x, oz = this.pos.z;
+    if (this.chat) { if (this.state !== 'idle' || this.brain) this.chat = this.says = false; else if (!this.act && (this.turnT -= dt) <= 0) sys.turnTalk(this); }
     if (this.brain) {
       this.brain(dt);
     } else {
       sys.civBrain(this, dt);
-      const j = this.aside;
-      if (j) {
-        // he was already jumping out of the way of a car when he became a full person
-        this.pos.x += j.x * dt;
-        this.pos.z += j.z * dt;
-        if ((j.t -= dt) <= 0) this.aside = null;
-      }
+    }
+    const j = this.aside;
+    if (j) {
+      // jumping out of the way of a car
+      const m = Math.min(dt, j.t);
+      this.pos.x += j.x * m;
+      this.pos.z += j.z * m;
+      if ((j.t -= dt) <= 0) this.aside = null;
     }
     this.y = damp(this.y, sys.groundAt(this), 14, dt);
-    this.pos.y = this.y + (this.hopT > 0 ? Math.sin(Math.min(1, this.hopT / (this.hopL || 0.62)) * Math.PI) * 0.95 : 0);
-    let hit = sys.g.vehicleHitting(this.pos, 0.25, null);
+    if (this.hopT > 0 && this.role !== 'cop') this.hopT -= dt; // (here and not where he runs: whoever thinks of something else in the middle of a jump comes down all the same)
+    const up = this.hopT > 0 ? Math.sin(Math.min(1, this.hopT / (this.hopL || 0.62)) * Math.PI) : 0;
+    this.pos.y = this.y + up * 0.95;
+    if (up || c.airborne) {
+      // over a wall or a bench: the legs tuck up, instead of running on in the air
+      const on = up > 0.1;
+      if (on && !c.airborne) c.jumpLeg = c.phase > 0.5 ? 1 : 0;
+      c.airborne = on ? 1 : 0;
+      c.air = on ? damp(c.air, 1, 14, dt) : 0;
+      c.rise = on ? this.hopT / (this.hopL || 0.62) * 2 - 1 : 0;
+      if (!on) c.dip = 0.55;
+    }
+    let hit = sys.touched(this.pos) ? sys.g.vehicleHitting(this.pos, 0.25, null) : null;
     if (hit) {
       let sp = hit.rel.length(),
         vel = hit.rel
@@ -154,7 +184,8 @@ export class Ped {
       }
     } else {
       this.hwSep(dt);
-      if (this.role === 'cop' && sys.g.police.officers) sys.g.police.officers.stay(this, ox, oz);
+      if (this.role === 'cop') { if (sys.g.police.officers) sys.g.police.officers.stay(this, ox, oz); }
+      else if (this.loose()) sys.runner.hold(this, ox, oz);
       this.setPose();
       c.speed = this.speed;
       (() => {
@@ -164,6 +195,7 @@ export class Ped {
           d = Q ? Math.hypot(Q.x - this.pos.x, Q.z - this.pos.z) : 99;
         this._li ??= Math.random() < 0.55;
         this._gt = d < (v ? 11 : 7) ? (this._gt || 0) + dt : 0;
+        if (this.eyeT > this.t && this.eye) { c.look = this.eye; return; } // somebody or something else has caught his eye
         c.look =
           this._li && this.state !== 'flee' && d > 0.7 && d < (v ? 11 : 7) && this._gt % (this._gp || (this._gp = 7 + Math.random() * 6)) < 2.4
             ? (this._lk || (this._lk = new THREE.Vector3())).set(Q.x, Q.y + (v ? 1.1 : 1.55), Q.z)
@@ -176,6 +208,9 @@ export class Ped {
       }
     }
   }
+
+  // away from the strip of pavement where nothing stands in the way: here he has to look out for walls
+  loose() { return this.state !== 'cross' && (this.ring ? !!this.brain || !this.sys.runner.on(this) : !!this.brain || !!this.act || this.state === 'flee' || !!this.aside); }
 
   hwSep(e) {
     let P = this.sys.g.player,
@@ -196,7 +231,8 @@ export class Ped {
           w = (x * c + z * s < 0 ? -0.5 : 0.5) * (this.t < this._sf ? -1 : 1);
         this.pos.x += (x / d + w * c) * k;
         this.pos.z += (z / d + w * s) * k;
-        if (this.role === 'civ' && this.state === 'walk' && !(this.t < this._bt)) {
+        if (HWX.notice && this.role === 'civ' && !this.act && !this.brain && this.state !== 'flee') HWX.notice.bump(this, Math.min(1, (P.realSpeed || 0) / 6));
+        else if (!HWX.notice && this.role === 'civ' && this.state === 'walk' && !(this.t < this._bt)) {
           this._bt = this.t + 2.5;
           this.state = 'idle';
           this.idleT = 0.9 + Math.random() * 0.6;
@@ -240,7 +276,7 @@ export class Ped {
 }
 
 export class Peds {
-  constructor(game) { this.g = game; this.list = []; this.soon = []; this.r = rng(321); this.spawning = 0; this.free = []; this.blocksIJ = new Map(); }
+  constructor(game) { this.g = game; this.list = []; this.soon = []; this.r = rng(321); this.spawning = 0; this.free = []; this.blocksIJ = new Map(); this.runner = new Runner(game); this.mov = []; this.movP = []; }
 
   async init(status) {
     let g = this.g,
@@ -305,6 +341,7 @@ export class Peds {
   // sidewalks are 15 cm up, roads at 0, beach follows the sand
   groundAt(p) {
     if (p.line && p.line.beach) return beachHeight(p.pos.x, p.pos.z);
+    if (p.role !== 'cop' && (p.brain || p.act || p.bolt || p.home) && (p.ring || !p.line) && p.pos.x > MAP.x0) return this.footY(p); // anywhere in the town: across the road, in a garden, on a square
     if (p.ring && !p.brain && p.role === 'civ') return this.kerbY(p.pos.x, p.pos.z, p.ring.b, p.cross); // up on the block he belongs to, down on the road next to it
     if (p.state === 'cross' || p.onRoad) return p.crossY !== undefined ? p.crossY : 0;
     if (p.role === 'cop' && p.brain && p.mode !== 'beat' && this.g.police.officers) return this.g.police.officers.ground(p); // also on the pier, in shops, under the ground
@@ -312,6 +349,12 @@ export class Peds {
     if (p.ring || p.line) return 0.15;
     if (!p.gyT || p.t - p.gyT > 0.3) { p.gyT = p.t; p.gyV = this.g.physics.groundY(p.pos.x, p.pos.z, p.pos.y + 1.2); }
     return p.gyV;
+  }
+
+  // the ground under somebody who may be anywhere in the town: up on a block, down on the road; steps and slopes up to 40 cm, but not the bench he passes
+  footY(p) {
+    const { x, z } = p.pos; if (p.gyT !== undefined && p.t >= p.gyT && (p.t - p.gyT < 0.1 || (Math.abs(x - p.gyX) < 0.1 && Math.abs(z - p.gyZ) < 0.1))) return p.gyV; p.gyT = p.t; p.gyX = x; p.gyZ = z; if (x > MAP.beachX0) return (p.gyV = beachHeight(x, z)); let y = 0; for (const b of this.g.city.blocks) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { y = 0.15; break; }
+    const h = this.g.physics.ray(x, y + 0.45, z, 0, -1, 0, 1.2, 1); return (p.gyV = h && h.toi > 0.02 ? y + 0.45 - h.toi : y);
   }
 
   // height of the ground for somebody who walks round block b, or crosses over from it to X.toB
@@ -341,6 +384,7 @@ export class Peds {
       const p = new Ped(this, c, 'civ');
       setup(p);
       if (!c.outfit && !p.known) c.dress();
+      gait(c, p.want);
       p.setPose();
       this.g.engine.scene.add(c.root);
       this.list.push(p);
@@ -492,16 +536,15 @@ export class Peds {
   makeIdle(p, t, kind) {
     p.state = 'idle';
     p.idleT = t;
-    let f = p.c.g === 'f',
-      opts =
-        kind === 'talk'
-          ? f
-            ? ['f_gestic_talk_neutral_04', 'f_cell_phone_talk_01', 'f_idle_waiting_02']
-            : ['m_gestic_talk_neutral_04', 'm_gestic_talk_neutral_05', 'm_cell_phone_talk_02', 'm_gestic_talk_excited_02']
-          : f
-            ? ['f_idle_waiting_02', 'f_cell_phone_talk_01', 'f_idle_angry_02']
-            : ['m_cell_phone_talk_02', 'm_gestic_talk_neutral_04', 'm_gestic_talk_neutral_05'];
-    p.c.playGesture(opts[Math.floor(this.r() * opts.length)], true, 0.4);
+    p.chat = kind === 'talk';
+    p.turnT = 0;
+    if (p.chat) this.turnTalk(p);
+    else gesture(p.c, pickOf(ALONE, this.r));
+  }
+  // Friends take turns: one talks, the others listen, nod or laugh, and they look at each other. (Everybody used to talk at the same time, for a minute, at the air)
+  turnTalk(p) {
+    p.turnT = 3.5 + this.r() * 6; let o = null, d = 2.2, talks = 0; for (const q of this.list) { if (q === p || !q.chat || q.state !== 'idle') continue; const l = q.pos.distanceTo(p.pos); if (l > 2.2) continue; if (q.says) talks++; if (l < d) { d = l; o = q; } }
+    p.says = !talks && this.r() < 0.8; gesture(p.c, pickOf(p.says ? TALKS : LISTENS, this.r), 0.5); if (o) { p.eye = (p.eye || new THREE.Vector3()).set(o.pos.x, o.pos.y + 1.58, o.pos.z); p.eyeT = p.t + p.turnT * (0.6 + this.r() * 0.4); }
   }
 
   // the civilian walking brain
@@ -523,11 +566,17 @@ export class Peds {
       p.fleeT -= dt;
       if (p.fleeT <= 0) {
         p.state = 'walk';
+        p.bolt = null;
+        p.haste = { t: p.t + 5 + this.r() * 8, v: 2 }; // still in a hurry for a while
+      } else if (this.boltOff(p, dt)) {
+        this.dodge(p, dt);
+        return;
       }
     }
     if (!p.cross && (p.state === 'wait' || p.state === 'cross')) { p.state = 'walk'; p.onRoad = false; } // sent to a crossing by something else, without saying which one
     let run = p.state === 'flee',
-      sp = run ? 4.8 + (p.c.g === 'f' ? -0.4 : 0.3) : p.want;
+      sp = run ? (4.8 + (p.c.g === 'f' ? -0.4 : 0.3)) * p.ch.k : p.haste && p.haste.t > p.t ? Math.max(p.want, p.haste.v) : p.want;
+    fit(p.c, sp);
     if (p.state === 'wait') {
       p.speed = damp(p.speed, 0, 6, dt);
       let ok = this.crossingClear(p.cross);
@@ -543,12 +592,13 @@ export class Peds {
     } else if (p.state === 'cross') {
       let X = p.cross,
         ready = this.crossingClear(X),
-        d = p.steer(dt, X.tx, X.tz, ready ? sp * 1.05 : sp * 1.5, 9);
+        d = p.steer(dt, X.tx, X.tz, ready ? sp * 1.05 : Math.max(sp, clamp(sp * 1.5, 2.3, 3.6)), 9);
       p.crossY = Math.hypot(X.tx - X.sx, X.tz - X.sz) - d < 1.1 || d < 1.1 ? 0.15 : 0;
       if (d < 0.3) {
         p.state = run ? 'flee' : 'walk';
         p.onRoad = false;
         p.crossY = undefined;
+        if (p.haste && p.haste.v > 2.8) p.haste = null; // safe on the kerb
         p.ring = {
           b: X.toB,
           o: p.ring.o,
@@ -559,8 +609,17 @@ export class Peds {
       }
     } else {
       if (p.ring) {
-        let tgt = p.ringCorner(p.ring.ci);
-        if (p.steer(dt, tgt.x, tgt.z, sp, run ? 10 : 6) < 0.35) {
+        // off the pavement (thrown out of a car, got up in a garden or on a square): first back to it, by a way that exists. He used to run straight for the corner, through the houses
+        if (!this.runner.back(p, dt, run ? sp : Math.max(sp, 1.5))) {
+          this.dodge(p, dt);
+          return;
+        }
+        let tgt = p.ringCorner(p.ring.ci),
+          left = Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z);
+        this.drift(p, dt, tgt);
+        this.ahead(p, tgt, left);
+        p.steer(dt, AIM.x, AIM.z, sp, run ? 10 : 6);
+        if (left < 0.35 + sp * dt) {
           let here = p.ring.ci;
           if (!run && this.r() < 0.3) {
             let X = this.planCrossing(p, here);
@@ -579,6 +638,7 @@ export class Peds {
       } else if (p.line) {
         let L = p.line,
           tz = p.pos.z + L.dir * 6;
+        if (Math.abs(p.pos.x - L.x) > 0.5) L.x += (p.pos.x - L.x) * Math.min(1, dt);
         p.steer(dt, L.x, tz, sp, 5);
         if ((L.dir > 0 && p.pos.z > MAP.z1 - 20) || (L.dir < 0 && p.pos.z < MAP.z0 + 20)) {
           L.dir = -L.dir;
@@ -593,21 +653,59 @@ export class Peds {
     }
   }
 
+  // Along the pavement, not in a straight line to the next corner: the point he walks to lies a few metres ahead on his own line, and that line moves
+  ahead(p, tgt, left) {
+    const x = tgt.x - p.pos.x, z = tgt.z - p.pos.z, k = Math.min(1, 4.5 / Math.max(left, 0.1));
+    if (Math.abs(x) > Math.abs(z)) { AIM.x = p.pos.x + x * k; AIM.z = tgt.z; } else { AIM.x = tgt.x; AIM.z = p.pos.z + z * k; }
+  }
+  // people wander a little to the left and the right, and make room for each other before they touch: everybody to his own right
+  drift(p, dt) {
+    if ((p.drT = (p.drT ?? this.r() * 0.3) - dt) > 0) return; p.drT = 0.28; const R = p.ring; if (p.state === 'flee') return;
+    if ((p.waT = (p.waT ?? this.r() * 6) - 0.28) <= 0) { p.waT = 3.5 + this.r() * 7; p.oGo = 1.95 + this.r() * (p.led > p.t - 1 ? 0.25 : 0.75); }
+    const s = Math.sin(p.heading), c = Math.cos(p.heading), out = R.dir > 0 ? 1 : -1; // (walking round the block with dir 1 the kerb is on the left)
+    for (const o of this.list) {
+      if (o === p || !o.alive || o.state === 'down' || !(o.speed < 9)) continue; const x = o.pos.x - p.pos.x, z = o.pos.z - p.pos.z, a = x * s + z * c; if (a < 0.5 || a > 5) continue; const l = x * c - z * s; if (Math.abs(l) > 0.75 || (p.hw && p.hw.L === o) || (o.hw && o.hw.L === p)) continue;
+      const meets = Math.cos(o.heading - p.heading) < -0.3 && o.speed > 0.3; if (!meets && o.speed > p.speed - 0.2) continue;
+      p.oGo = Math.min(p.led > p.t - 1 ? 2.3 : 2.8, Math.max(1.9, R.o + (meets ? out : l > 0 ? out : -out) * 0.5)); p.waT = 3;
+      if (meets && !(p.eyeT > p.t) && this.r() < 0.5) { p.eye = (p.eye || new THREE.Vector3()).set(o.pos.x, o.pos.y + 1.6, o.pos.z); p.eyeT = p.t + 0.9; } // a short look at who comes along
+      break;
+    }
+    const P = this.g.player, q = P.state === 'foot' && P.renderPos; if (q) { const x = q.x - p.pos.x, z = q.z - p.pos.z, a = x * s + z * c, l = x * c - z * s; if (a > 0.4 && a < 4.5 && Math.abs(l) < 0.8 && Math.abs(q.y - p.pos.y) < 1.2) { p.oGo = Math.min(2.9, Math.max(1.8, R.o + (R.o > 2.5 ? -1 : R.o < 2.1 ? 1 : l > 0 ? out : -out) * 0.9)); p.waT = 2.5; } } // round you as well
+    if (!(p.eyeT > p.t) && this.r() < 0.045) for (const o of this.list) { const x = o.pos.x - p.pos.x, z = o.pos.z - p.pos.z, d = x * x + z * z; if (o === p || !o.alive || d > 70 || d < 1 || x * s + z * c < 0.3 * Math.sqrt(d) || this.r() < 0.5) continue; p.eye = (p.eye || new THREE.Vector3()).set(o.pos.x, o.pos.y + 1.5, o.pos.z); p.eyeT = p.t + 0.8 + this.r() * 1.1; break; } // people look at people
+    if (p.oGo) R.o += Math.max(-0.14, Math.min(0.14, p.oGo - R.o));
+  }
+  // In a panic not everybody follows the pavement: some run across the street or into the next alley (game/runner.js), look back, and stop when they are far enough
+  boltOff(p, dt) {
+    const R = this.runner; if (p.dash && R.plans >= 2 && !p.hw) { p.dash = false; let n = 0; for (const q of this.list) if (q.bolt) n++; if (n < (hwPh() ? 2 : 6)) { R.plans -= 2; p.bolt = R.away(p, p.fleeFrom, { tries: 10 }); } }
+    if (!p.bolt) return false; const d = R.go(p, dt, p.bolt.x, p.bolt.z, 5.1 * p.ch.k); p.eye = R.glance(p, p.fleeFrom, dt); p.eyeT = p.eye ? p.t + 0.1 : 0;
+    if (d < 1.4 || p.way.lost) { p.bolt = null; p.home = null; this.assignNearestRing(p); if (p.ring) this.runner.turnOff(p, p.fleeFrom); } return true;
+  }
+
+  // The cars near the player that move, looked at once a frame: everybody used to ask every vehicle of the town for himself, twice
+  moving(c) {
+    const A = this.mov, P = this.movP; A.length = 0;
+    for (const v of this.g.vehicles.list) {
+      if (v.stowed || !v.T) continue; const q = v.group.position; if (Math.abs(q.x - c.x) > 160 || Math.abs(q.z - c.z) > 160) continue; const w = v.velocity(), s = Math.hypot(w.x, w.z); if (s < 2.5) continue;
+      const m = (P[A.length] ||= {}); m.v = v; m.x = q.x; m.y = q.y; m.z = q.z; m.vx = w.x; m.vz = w.z; m.s = s; m.r = (v.T.L / 2 + 1.2) ** 2; A.push(m);
+    }
+  }
+  touched(q) { for (const m of this.mov) { const x = q.x - m.x, z = q.z - m.z; if (x * x + z * z < m.r) return true; } return false; }
+
   // jump out of the way of a car coming at you
   dodge(p, dt) {
     if (p.dodgeT > 0) { p.dodgeT -= dt; return; }
-    for (const v of this.g.vehicles.list) {
-      if (v.stowed) continue;
-      const dx = p.pos.x - v.group.position.x, dz = p.pos.z - v.group.position.z;
-      const d2 = dx * dx + dz * dz; if (d2 > 160) continue;
-      const vel = v.velocity(), sp = Math.hypot(vel.x, vel.z); if (sp < 5) continue;
-      const along = (dx * vel.x + dz * vel.z) / sp; if (along < 0 || along > 12) continue;
-      const lat = Math.abs(dx * vel.z - dz * vel.x) / sp;
+    for (const m of this.mov) {
+      if (m.s < 5) continue;
+      const dx = p.pos.x - m.x, dz = p.pos.z - m.z;
+      if (dx * dx + dz * dz > 160) continue;
+      const v = m.v, vel = m, sp = m.s;
+      const along = (dx * m.vx + dz * m.vz) / sp; if (along < 0 || along > 12) continue;
+      const lat = Math.abs(dx * m.vz - dz * m.vx) / sp;
       if (lat < 2.2) {
-        const side = Math.sign(dx * vel.z - dz * vel.x) || 1;
-        const nx = vel.z / sp * side, nz = -vel.x / sp * side;
-        p.pos.x += nx * 2.2 * Math.min(1, dt * 6); p.pos.z += nz * 2.2 * Math.min(1, dt * 6);
-        p.dodgeT = 0.25;
+        const side = Math.sign(dx * vel.vz - dz * vel.vx) || 1;
+        const nx = vel.vz / sp * side, nz = -vel.vx / sp * side;
+        p.aside = { t: 0.42, x: nx * 4.6, z: nz * 4.6 }; // (a jump to the side, not a jerk of 20 cm every quarter of a second)
+        p.dodgeT = 0.5;
         if (p.role === 'civ' && p.state !== 'flee') { p.flee(v.group.position); if (this.r() < 0.4) this.g.audio.play(p.c.g === 'f' ? 'scream_f' : 'scream_m', { pos: p.pos, vol: 0.35 }); }
         return;
       }
@@ -633,7 +731,8 @@ export class Peds {
 
   crossingClear(X) {
     if (!X) return true; // the plan to cross was dropped meanwhile (seen after a teleport): do not stop the whole frame
-    const tr = this.g.traffic;
+    const tr = this.g.traffic, cx = (X.sx + X.tx) / 2, cz = (X.sz + X.tz) / 2;
+    for (const s of tr.loud || []) { if (s.horn) continue; const x = cx - s.x, z = cz - s.z, a = x * s.fx + z * s.fz; if (a > -8 && a < 85 && Math.abs(x * s.fz - z * s.fx) < 16) return false; } // a siren comes this way: nobody steps off the kerb
     if (X.node) { const w = tr.walkSignal(X.node, X.road.axis); if (w === 1) return true; if (w === 0) return false; }
     // no light: look both ways
     const mx = (X.sx + X.tx) / 2, mz = (X.sz + X.tz) / 2;
@@ -775,6 +874,8 @@ export class Peds {
     let g = this.g,
       center = g.player.renderPos,
       camPos = g.engine.camera.position;
+    this.runner.tick(dt);
+    this.moving(center);
     this.popT = (this.popT || 0) - dt;
     if (this.popT <= 0) {
       this.popT = 0.3;

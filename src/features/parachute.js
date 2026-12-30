@@ -13,7 +13,7 @@ const LINES = 6.1; // canopy height over the harness
 const S = { on: false, out: false, open: 0, t: 0, v: V(), turn: 0, brake: 0, fwd: 0, agl: 99, n: 0, flare: 2.4, gone: 0, mesh: null, pack: null, D: 5, swing: 0, lean: 0 };
 
 // a square gliding canopy with nine air cells, its lines and the two straps
-function canopyGeo() {
+export function canopyGeo() {
   const G = new Geo(true), C = ['#ff2e86', '#ff5a4a', '#ff8a26', '#ffc93a', '#f6f3ea', '#ffc93a', '#ff8a26', '#ff5a4a', '#ff2e86'].map(lin), dark = lin('#1a1024'), cell = (a) => Math.min(8, Math.max(0, Math.floor(((a + 1) / 2) * 9)));
   const P = (a, c, top) => { const t = a * 0.92, R = 4.1, th = 0.62 * (0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1036 * c ** 4) * 2.4, b = 0.075 * Math.abs(Math.sin(((a + 1) / 2) * 9 * Math.PI)) * Math.sin(Math.PI * Math.min(1, c * 1.3 + 0.12)), h = R + (top ? th + b : -0.05 - b * 0.4); return [Math.sin(t) * h, Math.cos(t) * h - R - (1 - Math.cos(a * 1.2)) * 0.25, 1.25 - c * 2.6]; };
   for (let k = 0; k < 9; k++) { const a0 = -1 + (2 * k) / 9, a1 = a0 + 2 / 9; for (const top of [true, false]) G.surf(4, 8, (u, v) => P(lerp(a0, a1, u), v, top), top ? C[k] : C[k].map((x) => x * 0.72), { dir: [0, top ? 1 : -1, 0] }); G.surf(3, 1, (u, v) => { const a = lerp(a0, a1, u), p = P(a, 0.02, true), q = P(a, 0.02, false); return p.map((x, i) => lerp(x, q[i], v)); }, dark, { dir: [0, 0, 1] }); }

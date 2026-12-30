@@ -14,13 +14,13 @@ const dirty = new Uint8Array(NB); // joints whose S no longer matches G
 export function begin() { S.fill(0); H[0] = H[1] = H[2] = 0; eOn.fill(0); dirty.fill(0); }
 // adds joints b0..b1 of a clip at time t with weight w
 export function mix(c, t, w, b0, b1) {
-  const D = c.q || c.unpack(), x = Math.max(0, Math.min(t * 30, c.f)), i = Math.min(c.f - 1, Math.floor(x)), k = x - i, w1 = (w * k) / 32767, w0 = (w * (1 - k)) / 32767; let a = (i * NB + b0) * 4, b = a + NB * 4;
+  const D = c.q || c.unpack(), x = Math.max(0, Math.min(t * c.rate, c.f)), i = Math.min(c.f - 1, Math.floor(x)), k = x - i, w1 = (w * k) / 32767, w0 = (w * (1 - k)) / 32767; let a = (i * NB + b0) * 4, b = a + NB * 4;
   for (let j = b0 * 4, e = b1 * 4; j < e; j += 4, a += 4, b += 4) {
     let qx = D[a] * w0, qy = D[a + 1] * w0, qz = D[a + 2] * w0, qw = D[a + 3] * w0; const v = D[a] * D[b] + D[a + 1] * D[b + 1] + D[a + 2] * D[b + 2] + D[a + 3] * D[b + 3] < 0 ? -w1 : w1; qx += D[b] * v; qy += D[b + 1] * v; qz += D[b + 2] * v; qw += D[b + 3] * v;
     if (S[j] * qx + S[j + 1] * qy + S[j + 2] * qz + S[j + 3] * qw < 0) { S[j] -= qx; S[j + 1] -= qy; S[j + 2] -= qz; S[j + 3] -= qw; } else { S[j] += qx; S[j + 1] += qy; S[j + 2] += qz; S[j + 3] += qw; }
   }
 }
-export function mixHips(c, t, w) { if (!c.q) c.unpack(); const P = c.p, x = Math.max(0, Math.min(t * 30, c.f)), i = Math.min(c.f - 1, Math.floor(x)), k = x - i, a = i * 3; for (let j = 0; j < 3; j++) H[j] += (P[a + j] * (1 - k) + P[a + 3 + j] * k) * w; }
+export function mixHips(c, t, w) { if (!c.q) c.unpack(); const P = c.p, x = Math.max(0, Math.min(t * c.rate, c.f)), i = Math.min(c.f - 1, Math.floor(x)), k = x - i, a = i * 3; for (let j = 0; j < 3; j++) H[j] += (P[a + j] * (1 - k) + P[a + 3 + j] * k) * w; }
 export function mixed(b0, b1) { for (let j = b0 * 4; j < b1 * 4; j += 4) { const l = Math.sqrt(S[j] * S[j] + S[j + 1] * S[j + 1] + S[j + 2] * S[j + 2] + S[j + 3] * S[j + 3]); if (l > 1e-9) { S[j] /= l; S[j + 1] /= l; S[j + 2] /= l; S[j + 3] /= l; } else { S[j] = S[j + 1] = S[j + 2] = 0; S[j + 3] = 1; } } }
 
 // ---------------- small helpers on quaternions stored in arrays ----------------
@@ -72,6 +72,12 @@ export function aimJoint(b, fx, fy, fz, tx, ty, tz, w = 1) { const a = Math.sqrt
 export function yawJoint(b, a) { pre(b, axis(Q, 0, 1, 0, a)); }
 export function turnJoint(b, x, y, z, a) { pre(b, axis(Q, x, y, z, a)); }
 
+// joint b gets the directions of its three axes x, y, z (w = how much of it)
+export function frameJoint(b, xx, xy, xz, yx, yy, yz, zx, zy, zz, w = 1) {
+  const t = xx + yy + zz, i = b * 4; let x, y, z, q; if (t > 0) { const s = 0.5 / Math.sqrt(t + 1); q = 0.25 / s; x = (yz - zy) * s; y = (zx - xz) * s; z = (xy - yx) * s; } else if (xx > yy && xx > zz) { const s = 2 * Math.sqrt(1 + xx - yy - zz); q = (yz - zy) / s; x = 0.25 * s; y = (yx + xy) / s; z = (zx + xz) / s; } else if (yy > zz) { const s = 2 * Math.sqrt(1 + yy - xx - zz); q = (zx - xz) / s; x = (yx + xy) / s; y = 0.25 * s; z = (zy + yz) / s; } else { const s = 2 * Math.sqrt(1 + zz - xx - yy); q = (xy - yx) / s; x = (zx + xz) / s; y = (zy + yz) / s; z = 0.25 * s; }
+  const v = G[i] * x + G[i + 1] * y + G[i + 2] * z + G[i + 3] * q < 0 ? -w : w, u = 1 - w; x = G[i] * u + x * v; y = G[i + 1] * u + y * v; z = G[i + 2] * u + z * v; q = G[i + 3] * u + q * v; const l = Math.sqrt(x * x + y * y + z * z + q * q) || 1; G[i] = x / l; G[i + 1] = y / l; G[i + 2] = z / l; G[i + 3] = q / l; dirty[b] = 1;
+}
+
 // ---------------- hand over to three.js ----------------
 // rig.bones order = BONES. Writes the private fields: the public setters would work out Euler angles for every joint, which nobody reads.
 export function commit(rig, bones, b1 = NB) {
@@ -88,7 +94,7 @@ export function makeRig(THREE, scene, names, idle) {
   m.copy(scene.matrixWorld).invert().multiply(B[0].parent.matrixWorld).decompose(v, q, s); rig.armQ.set([q.x, q.y, q.z, q.w]); rig.armP.set([v.x, v.y, v.z]); rig.armS = s.x;
   for (let b = 1; b < NB; b++) if (B[b]) { const p = B[b].position; rig.off.set([p.x * s.x, p.y * s.x, p.z * s.x], b * 3); rig.len[b] = Math.hypot(p.x, p.y, p.z) * s.x; }
   rig.face = B[J.head] ? new THREE.Vector3(0, 0, 1).applyQuaternion(B[J.head].getWorldQuaternion(q).invert()).toArray() : [0, 1, 0]; // where the face looks, in the head's own directions (the model stands upright here)
-  rig.male = rig.len[J.lcalf] < 0.415; const clip = idle(rig.male); if (!clip) return rig;
+  rig.shoulder = 1.42; rig.hip = 0.93; rig.fwd = [0, 0, 1]; rig.male = rig.len[J.lcalf] < 0.415; const clip = idle(rig.male); if (!clip) return rig;
   // the lowest points of heel and ball in the standing pose
   begin(); mix(clip, 0, 1, 0, NB); mixHips(clip, 0, 1); mixed(0, NB); walk(rig); const best = [[9, 0, 0, 0], [9, 0, 0, 0], [9, 0, 0, 0], [9, 0, 0, 0]], w = new Float64Array(3);
   scene.traverse((o) => {
@@ -98,7 +104,7 @@ export function makeRig(THREE, scene, names, idle) {
       v.fromBufferAttribute(P, i).applyMatrix4(o.bindMatrix).applyMatrix4(inv[bi]).multiplyScalar(s.x); rotV(w, G, b * 4, v.x, v.y, v.z); const y = X[b * 3 + 1] + w[1], z = w[2], foot = b === J.lfoot || b === J.rfoot, e = best[(b >= J.rfoot ? 2 : 0) + (foot ? 0 : 1)]; if (foot && z > 0.03) continue; if (y < e[0]) { e[0] = y; e[1] = v.x; e[2] = v.y; e[3] = v.z; }
     }
   });
-  for (let l = 0; l < 2; l++) { const h = best[l * 2], t = best[l * 2 + 1]; if (h[0] < 9) rig.heel[l].set(h.slice(1)); else rig.heel[l].set([0.1, 0, 0]); if (t[0] < 9) rig.ball[l].set(t.slice(1)); } rig.lift = -Math.min(...best.map((e) => e[0])); rig.soleUp = [J.lfoot, J.ltoe, J.rfoot, J.rtoe].map((j) => X[j * 3 + 1] + rig.lift); if (!(Math.abs(rig.lift) < 0.15)) rig.lift = 0; return rig;
+  for (let l = 0; l < 2; l++) { const h = best[l * 2], t = best[l * 2 + 1]; if (h[0] < 9) rig.heel[l].set(h.slice(1)); else rig.heel[l].set([0.1, 0, 0]); if (t[0] < 9) rig.ball[l].set(t.slice(1)); } rig.lift = -Math.min(...best.map((e) => e[0])); rig.shoulder = (X[J.lup * 3 + 1] + X[J.rup * 3 + 1]) / 2 + rig.lift; rig.hip = X[1] + rig.lift; { const v = [0, 0, 1], q = new Float64Array([-G[12], -G[13], -G[14], G[15]]); rig.fwd = Array.from(rotV(new Float64Array(3), q, 0, ...v)); } /* standing upright; fwd = where the chest looks, in the directions of its own joint */ rig.soleUp = [J.lfoot, J.ltoe, J.rfoot, J.rtoe].map((j) => X[j * 3 + 1] + rig.lift); if (!(Math.abs(rig.lift) < 0.15)) rig.lift = 0; return rig;
 }
 // where heel and ball of foot l (0 = left) touch: o = [heel x, y, z, ball x, y, z]
 export function soles(rig, l, o) { const f = l ? J.rfoot : J.lfoot, h = rig.heel[l], t = rig.ball[l]; rotV(V, G, f * 4, h[0], h[1], h[2]); o[0] = X[f * 3] + V[0]; o[1] = X[f * 3 + 1] + V[1]; o[2] = X[f * 3 + 2] + V[2]; rotV(V, G, (f + 1) * 4, t[0], t[1], t[2]); o[3] = X[f * 3 + 3] + V[0]; o[4] = X[f * 3 + 4] + V[1]; o[5] = X[f * 3 + 5] + V[2]; }

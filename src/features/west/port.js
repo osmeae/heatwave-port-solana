@@ -10,7 +10,7 @@ const W0 = [0.8, 0.8, 0.77], DK = [0.06, 0.063, 0.068], GREY = [0.36, 0.37, 0.38
 
 // doors, company names and numbers: one picture of 512 x 512
 function picture(k) {
-  const S = new Sheet(512, 512, k), AN = 'Anton, Impact, sans-serif', put = (q, t, x, y, size, col, face = AN, al = 'center') => { q.fillStyle = col; q.font = `${face === AN ? 400 : 700} ${size}px ${face}`; q.textAlign = al; q.textBaseline = 'middle'; q.fillText(t, x, y); };
+  const S = new Sheet(512, 512, k), AN = 'Anton, Impact, sans-serif', put = (q, t, x, y, size, col, face = AN, al = 'center') => { q.fillStyle = col; q.font = `${face === AN ? 400 : 700} ${size}px ${face}`; q.textAlign = al; q.textBaseline = 'middle'; q.fillText(t, x, y, 2 * Math.min(x, 512) - 6); };
   for (let v = 0; v < 2; v++) S.add('door' + v, 156, 164, (q, w, h) => { // grey: takes the colour of its container
     q.fillStyle = '#d2d2d2'; q.fillRect(0, 0, w, h); for (let i = 0; i < 5; i++) { const y = 12 + i * 30; q.fillStyle = 'rgba(0,0,0,.13)'; q.fillRect(8, y + 22, w - 16, 5); q.fillStyle = 'rgba(255,255,255,.35)'; q.fillRect(8, y, w - 16, 3); } q.fillStyle = '#8d8d8d'; q.fillRect(0, 0, w, 6); q.fillRect(0, h - 8, w, 8); q.fillRect(0, 0, 6, h); q.fillRect(w - 6, 0, 6, h); q.fillStyle = '#4c4c4c'; q.fillRect(w / 2 - 1.5, 6, 3, h - 14);
     for (const x of [24, 58, 98, 132]) { q.fillStyle = 'rgba(0,0,0,.3)'; q.fillRect(x + 3, 8, 3, h - 16); q.fillStyle = '#a7a7a7'; q.fillRect(x - 2, 6, 5, h - 14); q.fillStyle = '#6a6a6a'; for (const y of [14, 60, 104, h - 22]) q.fillRect(x - 5, y, 11, 6); } for (const x of [24, 98]) { q.fillStyle = '#565656'; q.fillRect(x, 92, 34, 5); } q.fillStyle = '#7c7c7c'; for (const y of [22, 60, 98, 136]) { q.fillRect(3, y, 8, 9); q.fillRect(w - 11, y, 8, 9); }

@@ -1527,7 +1527,7 @@ import { day, flightMats, boardMat, paintMat } from './flight-kit.js';
       S = hwS.ui = {};
       let st = document.createElement('style');
       st.textContent =
-        '.tc .hwh{display:none}.tc.hwfly .tc-btns>.tc-b{display:none}.tc.hwfly .tc-btns>.tc-b[data-k="enter"]{display:flex;grid-column:1;grid-row:2}.tc.hwfly .tc-btns>.hwh{display:flex;grid-column:3}.tc.hwfly.guns .tc-btns>.tc-b:is([data-k="fire"],[data-k="rocket"]){display:flex}.tc.hwfly .tc-btns>.hwh.up{grid-row:1}.tc.hwfly .tc-btns>.hwh.dn{grid-row:2}';
+        '.tc .hwh{display:none}.tc.hwfly .tc-btns>.tc-b{display:none}.tc.hwfly .tc-btns>.tc-b[data-k="enter"]{display:flex;grid-column:1;grid-row:2}.tc.hwfly .tc-btns>.hwh{display:flex;grid-column:3}.tc.hwfly.guns .tc-btns>.tc-b:is([data-k="fire"],[data-k="rocket"],[data-k="flare"]){display:flex}.tc.hwfly .tc-btns>.hwh.up{grid-row:1}.tc.hwfly .tc-btns>.hwh.dn{grid-row:2}';
       document.head.appendChild(st);
     }
     let T = g.touch && g.touch.root;

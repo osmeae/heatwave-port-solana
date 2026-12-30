@@ -647,7 +647,7 @@ export class Props {
 
   // night: lamp lenses glow (each lamp starts at its own moment, see clLamp in citylight.js), cars throw light on the road
   updateLights(camPos, on, night) {
-    this.lampLensMat.emissiveIntensity = 0.04 + 9 * on;
+    this.lampLensMat.emissiveIntensity = 0.04 + 9 * on; if (HWX.g) on = HWX.g.sky.dusk ?? on; // from here on it is about cars: they have light in a power cut too
     const B = this.beams, g = HWX.g, spot = this.lightPool[0]; if (!B || !g || !g.vehicles) return;
     const own = g.player && g.player.state === 'car' ? g.player.vehicle : null; let n = 0, lead = 0;
     if (on > 0.02) for (const v of g.vehicles.list) {

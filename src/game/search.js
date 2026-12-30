@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
 import { GROUPS } from '../world/physics.js';
 import { clamp } from '../core/utils.js';
+import { Hiding } from './chase/hiding.js';
 
 // What the police know. They act on what somebody sees right now, or else on the last place, direction and description they
 // have. Out of sight, a search area grows around that place and the stars go one by one.
@@ -14,9 +15,10 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export class Search {
   constructor(police) {
     this.P = police; this.g = police.g; this.who = null; this.dir = new THREE.Vector3(); this.hide = 0; this.recog = 0;
-    this.lookT = 0; this.lostT = 0; this.key = 0; this.there = false; this.nearT = 0; this.E = []; this.pool = []; this.n = 0;
+    this.lookT = 0; this.lostT = 0; this.key = 0; this.there = false; this.nearT = 0; this.E = []; this.pool = []; this.n = 0; this.hiding = new Hiding(police);
   }
-  reset() { this.who = null; this.dir.set(0, 0, 0); this.hide = this.recog = this.lostT = 0; this.key++; }
+  get hidden() { return this.hiding.kind; }
+  reset() { this.hiding.reset(); this.who = null; this.dir.set(0, 0, 0); this.hide = this.recog = this.lostT = 0; this.key++; }
 
   // ---------------- who can see at all ----------------
   put(pos, yaw, up, range, kind, ref) {
@@ -27,6 +29,7 @@ export class Search {
     const P = this.P; this.E.length = 0; this.n = 0;
     for (const u of P.units) if (!u.deployed && !u.empty && !u.v.dead && !u.v.stowed && !u.v.driver) this.put(u.v.group.position, u.v.yaw(), 1.15, 120, 'car', u);
     for (const c of P.cops) if (c.alive && c.state !== 'down') this.put(c.pos, c.heading, 1.6, 85, 'cop', c);
+    if (P.sea && P.sea.L.length) P.sea.eyes((...a) => this.put(...a));
     if (P.patrol) for (const c of P.patrol.cars) if (!c.v.dead && !c.v.stowed) this.put(c.v.group.position, c.v.yaw(), 1.15, 100, 'patrol', c);
     if (P.heli && P.heli.on && !P.heli.left) this.put(P.heli.pos, 0, -1, 150, 'heli', P.heli);
     return this.E;
@@ -72,6 +75,11 @@ export class Search {
     if (s.car) return !w.car ? 0.15 : s.car.type === w.car.type && s.car.col === w.car.col ? 1 : s.car.type === w.car.type ? 0.35 : 0.12;
     return s.look !== w.look ? 0.2 : w.car || w.craft ? 0.7 : 1;
   }
+  // they come across the car you left behind: now they know that you are on foot, or in another one
+  found() {
+    const P = this.P, w = this.who, p = this.g.player, v = P.after.R && P.after.R.left; if (!w || !w.car || !v || v.stowed || v.dead || v === p.vehicle) return; const o = v.group.position;
+    for (const e of this.E) if (e.kind !== 'heli' && flat(e.pos, o) < 22 && this.clear(e.pos, e.up, o, 1)) { P.after.R.left = null; const s = P.law.suspect(); this.who = { ...s, car: null }; HWX.chase.say(`We have the ${w.car.txt}. It is empty! They are on foot, or in another car.`, 0, 2); if (flat(P.body(), o) < 260) { P.lastKnown.copy(o); this.dir.set(0, 0, 0); this.key++; } return; }
+  }
   inside() { const I = HWX.interiors; return !!(I && I.zone); }
 
   // how fast one observer recognises you, per second
@@ -79,17 +87,17 @@ export class Search {
     const p = this.g.player, d = Math.hypot(e.pos.x - me.x, e.pos.y - me.y, e.pos.z - me.z), m = this.match();
     if (m < 0.2 && d > 32) return 0; // the wrong car, too far away to see the face
     const sp = this.P.speed(), calm = p.state === 'car' ? (sp < 0.5 ? 0.6 : sp > 20 ? 1.5 : 1) : sp > 5 ? 1.4 : sp < 2 ? 0.75 : 1;
-    return (e.kind === 'heli' ? 1.5 : 1.4 * clamp(1.15 - d / (e.range * this.light()), 0.12, 1)) * m * calm * (d < 8 ? 2.5 : 1);
+    return (e.kind === 'heli' ? 1.5 : 1.4 * clamp(1.15 - d / (e.range * this.light()), 0.12, 1)) * m * calm * (d < 8 ? 2.5 : 1) * (d < 4.5 ? 1 : this.hiding.k); // (among parked cars, in the traffic, in a crowd: chase/hiding.js)
   }
 
   look(h) {
-    const P = this.P, me = P.body(); let clear = false, best = 0;
+    const P = this.P, me = P.body(); let clear = false, best = 0, near = 1e9;
     for (const e of this.eyes()) {
       const s = this.canSee(e, P.seen || this.recog > 0.3);
       if (e.kind === 'cop') e.ref.los = s; else if (e.kind !== 'heli') e.ref.sees = s;
       if (!s) continue;
       clear = true;
-      if (!P.seen) best = Math.max(best, this.rate(e, me));
+      if (!P.seen) { best = Math.max(best, this.rate(e, me)); near = Math.min(near, flat(e.pos, me)); }
     }
     if (P.seen) {
       if (HWX.army && HWX.army.radarOn && HWX.army.radarOn()) clear = true;
@@ -97,13 +105,15 @@ export class Search {
       else if ((this.lostT += h) > KEEP) this.lose();
       return;
     }
-    this.recog = best > 0 ? this.recog + best * h : Math.max(0, this.recog - 0.35 * h);
+    // one parked car among many, one car in the traffic, one head in the crowd: from a distance it stays a vague feeling
+    if (best > 0 && near > this.hiding.close) this.recog = this.recog > 0.2 ? Math.max(0.2, this.recog - 0.3 * h) : Math.min(0.2, this.recog + best * h);
+    else this.recog = best > 0 ? this.recog + best * h : Math.max(0, this.recog - 0.35 * h);
     if (this.recog >= 1) this.sight();
   }
 
   // ---------------- losing them ----------------
   tick(dt) {
-    const P = this.P;
+    const P = this.P; this.hiding.tick(dt); if (P.wanted && !P.seen) this.found();
     if (!P.wanted) { P.seen = false; this.recog = this.hide = 0; return; }
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.2; this.look(0.2); }
     if (P.seen) return;
@@ -117,12 +127,15 @@ export class Search {
   // waiting at the scene until the first car turns up is not getting away
   get waiting() { const P = this.P; return !this.there && P.searchT < (P.cops.some((c) => c.alive && c.first) ? 120 : P.units.some((u) => u.first && !u.v.dead) ? 75 : 40) && flat(P.body(), P.lastKnown) < 40; }
   hideRate() {
+    const P = this.P;
     if (this.recog > 0.25 || this.waiting) return 0;
     let r = 1;
     if (flat(this.P.body(), this.P.lastKnown) > this.radius() * 1.05) r *= 1.35;
     if (this.match() < 0.5) r *= 1.6;
+    if (P.chief.phase === 'open' && P.wanted > 1) r *= 0.5; // nobody has even found him yet: that is no escape
     if (this.inside()) r *= 1.4;
-    return Math.min(r, 2.2);
+    if (this.hidden) r *= 1.25;
+    return Math.min(r, 2.2) * P.chief.ease; // (worn down by what you did to them: chase/commander.js)
   }
   get left() { return Math.max(0, (STEP[this.P.wanted] - this.hide) / (this.hideRate() || 1)); }
   radius() {

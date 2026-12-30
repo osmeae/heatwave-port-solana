@@ -1,0 +1,8 @@
+// Donuts in the ring of a takeover, with real keys:  node tests/handling-node.mjs tests/donut-node.js
+const { spin } = await import(new URL('src/features/events/donut.js', 'file://' + process.cwd() + '/')); const out = [], P = g.player, V = g.vehicles, PH = g.physics, W = PH.world, R = PH.R, c0 = W.createCollider(R.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, 299, 0).setFriction(1).setCollisionGroups((1 << 16) | 0xffff)); PH.handles.set(c0.handle, { kind: 'ground', static: true, surf: 'road' });
+for (const ty of ['muscle', 'coupe', 'sedan', 'ferrari', 'suv', 'van']) for (const pat of ['w+a', 'w+a+space', 'w+d']) {
+  const v = V.spawn(ty, 0, 300.3, -8, 0, {}), C = { x: 0, z: 0 }; P.vehicle = v; v.driver = P; P.state = 'car'; await run(0.5); key('w', 1); let k = 0, y = v.yaw(), sum = 0, far = 0, slide = 0, n = 0; await run(0.7); key(pat.includes('d') ? 'd' : 'a', 1); if (pat.includes('space')) key(' ', 1);
+  const sub = (G, h) => { k = spin(v, C, h, k); }; HWX.sub.push(sub); await run(10, () => { const q = v.yaw(); let d = q - y; d -= Math.PI * 2 * Math.round(d / Math.PI / 2); y = q; sum += d; const p = v.body.translation(); if (n++ > 90) { far = Math.max(far, Math.hypot(p.x, p.z)); slide += Math.max(...v.dyn.slide); } }); HWX.sub.splice(HWX.sub.indexOf(sub), 1); for (const q of ['w', 'a', 'd', ' ']) key(q, 0);
+  const t = Math.abs(sum / 6.283); out.push(`${t > 2.5 && far < 9 ? 'ok' : 'FAIL'}   ${ty} ${pat}: ${t.toFixed(1)} turns in 10 s, farthest ${far.toFixed(1)} m, tyres slide ${(slide / (n - 90)).toFixed(1)} m/s, upright ${v.worldDir(0, 1, 0).y.toFixed(2)}`); P.vehicle = null; v.driver = null; V.remove(v);
+}
+return out.join('\n');

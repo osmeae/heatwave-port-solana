@@ -51,9 +51,11 @@ const CSS = `
 @media (max-width:600px){.hwp-rec{grid-template-columns:repeat(2,1fr)}.hwp-st i{width:96px}.hwp-feed div{font-size:12px}}
 .touch .hwp-stars{height:21px}.touch .hwp-stars u{width:21px;height:21px}
 `;
+const HID = { parked: 'JUST A PARKED CAR · SIT STILL', traffic: 'LOST IN THE TRAFFIC', crowd: 'LOST IN THE CROWD' };
 const _v = new THREE.Vector3();
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
+const P_T = (P) => P.law.t;
 export class WantedUI {
   constructor(police) { this.P = police; this.g = police.g; this.icons = []; this.barks = []; this.cache = {}; this.fills = [-1, -1, -1, -1, -1]; this.ready = false; }
 
@@ -94,7 +96,9 @@ export class WantedUI {
       else if (P.surrendering) { t = 'HANDS UP · WAIT FOR THE OFFICERS'; c = 'look'; }
       else if (out && S.recog > 0.2) { t = 'THEY ARE LOOKING AT YOU'; c = 'look'; bar = S.recog; }
       else if (out && S.waiting) { t = 'POLICE ARE ON THE WAY · LEAVE'; }
-      else if (out) { const s = Math.ceil(S.left); t = `OUT OF SIGHT · STAY HIDDEN ${s} S`; c = 'calm'; }
+      else if (out && S.hiding.noise > 1.4) { t = 'PEOPLE ARE CALLING · DRIVE CALMLY'; c = 'look'; }
+      else if (out) { const s = Math.ceil(S.left); t = `${HID[S.hidden] || 'OUT OF SIGHT · STAY HIDDEN'} ${s} S`; c = 'calm'; }
+      else if (P.chief.plan && P.chief.plan.text && p.state === 'car') { const m = P.chief.plan.mark, b = P.body(), d = m && m.kind !== 'none' ? Math.round(Math.hypot(m.x - b.x, m.z - b.z) / 10) * 10 : 0; t = P.chief.plan.text + (d > 30 ? ` · ${d} M` : ''); c = 'bad'; }
       else t = P.heli && P.heli.on && P.heli.spot ? 'THE HELICOPTER SEES YOU' : W === 1 && p.state === 'car' ? 'PULL OVER OR LOSE THEM' : 'THEY SEE YOU · GET OUT OF SIGHT';
     }
     this.set('st', t, (v) => { if (v) this.stT.textContent = v; });
@@ -153,7 +157,12 @@ export class WantedUI {
   }
 
   // ---------------- maps ----------------
-  mapKey() { const P = this.P; let k = P.wanted && !P.seen ? P.searchRadius().toFixed(0) + ':' + P.search.heatOf().toFixed(2) : ''; for (const e of P.search.eyes()) k += '|' + e.yaw.toFixed(1); for (const c of P.patrol.cars) k += c.v.group.position.x.toFixed(0) + c.v.group.position.z.toFixed(0); return k + this.P.law.witnesses.length; }
+  mapKey() { const P = this.P; let k = P.wanted && !P.seen ? P.searchRadius().toFixed(0) + ':' + P.search.heatOf().toFixed(2) : ''; for (const e of P.search.eyes()) k += '|' + e.yaw.toFixed(1); for (const c of P.patrol.cars) k += c.v.group.position.x.toFixed(0) + c.v.group.position.z.toFixed(0); const M = P.chief.plan && P.chief.plan.mark; if (M) k += M.x.toFixed(0) + M.z.toFixed(0) + ((P.law.t * 8) | 0); return k + this.P.law.witnesses.length; }
+  // where the plan of the commander waits: a red ring that beats, with a sign in it
+  drawPlan(c, M, pos, scale) {
+    const x = M.x - pos.x, z = M.z - pos.z, k = 0.5 + 0.5 * Math.sin(P_T(this.P) * 7), r = 11 + 4 * k; c.beginPath(); c.arc(x, z, r, 0, 6.2832); c.lineWidth = 2.6 / scale; c.strokeStyle = `rgba(255,70,60,${(0.95 - 0.45 * k).toFixed(2)})`; c.stroke(); c.beginPath(); c.arc(x, z, 8, 0, 6.2832); c.fillStyle = M.kind === 'nemesis' ? '#111418' : '#e8362c'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = '#fff'; c.beginPath();
+    if (M.kind === 'spikes') { for (let i = -1; i <= 1; i++) { c.moveTo(x - 2 + i * 3.4, z + 3); c.lineTo(x + i * 3.4, z - 3.4); c.lineTo(x + 2 + i * 3.4, z + 3); } } else if (M.kind === 'ramp') { c.moveTo(x - 5, z + 3); c.lineTo(x + 4, z - 3); c.lineTo(x + 4, z + 3); c.closePath(); } else if (M.kind === 'pincer') { c.moveTo(x - 6, z); c.lineTo(x - 1.6, z); c.moveTo(x + 6, z); c.lineTo(x + 1.6, z); } else if (M.kind === 'wall') { c.moveTo(x - 5, z); c.lineTo(x + 5, z); } else { c.moveTo(x, z - 5); c.lineTo(x, z + 1.5); c.moveTo(x, z + 3.6); c.lineTo(x, z + 5.2); } c.stroke();
+  }
   // drawn in metres around the player, inside the turned and scaled minimap
   drawMap(c, pos, scale = 1) {
     const P = this.P;
@@ -161,6 +170,7 @@ export class WantedUI {
       const k = P.search.heatOf(), R = P.searchRadius(), x = P.lastKnown.x - pos.x, z = P.lastKnown.z - pos.z;
       c.beginPath(); c.arc(x, z, R, 0, 6.2832); c.fillStyle = `rgba(226,48,48,${(0.07 + 0.19 * k).toFixed(3)})`; c.fill(); c.lineWidth = 1.6 / scale; c.strokeStyle = `rgba(255,110,100,${(0.25 + 0.5 * k).toFixed(3)})`; c.stroke();
     }
+    const M = P.wanted && P.chief.plan && P.chief.plan.mark; if (M && M.kind !== 'none') this.drawPlan(c, M, pos, scale);
     for (const e of P.search.eyes()) {
       const x = e.pos.x - pos.x, z = e.pos.z - pos.z; if (x * x + z * z > 26000) continue;
       if (e.kind !== 'heli') { const a = Math.atan2(Math.cos(e.yaw), Math.sin(e.yaw)), r = e.kind === 'cop' ? 30 : 44; c.beginPath(); c.moveTo(x, z); c.arc(x, z, r, a - 0.62, a + 0.62); c.closePath(); c.fillStyle = P.wanted ? 'rgba(120,175,255,.26)' : 'rgba(120,175,255,.17)'; c.fill(); }

@@ -9,7 +9,7 @@ import { gate } from '../core/shader-gate.js';
 // where our own sun stands; the night sky is drawn by the shader. Everything the rest of the picture needs (light colours, haze, the light map
 // for reflections, exposure) comes from here, so it cannot disagree with what is seen above the roofs. The numbers live in daylight.js.
 const BINS = 64, CITY = [-150, -40];
-const NIGHT = { zen: [0.0042, 0.0088, 0.0238], hor: [0.021, 0.0245, 0.037], glow: [0.085, 0.056, 0.036], mean: [0.018, 0.021, 0.032] };
+const NIGHT = { zen: [0.0042, 0.0088, 0.0238], hor: [0.0165, 0.0235, 0.043], glow: [0.074, 0.052, 0.04], mean: [0.018, 0.021, 0.032] };
 
 const VERT = `varying vec3 vDir; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; gl_Position.z = gl_Position.w; }`; // on the far plane, drawn last
 const FRAG = `
@@ -27,7 +27,7 @@ vec3 pic(sampler2D t, vec3 d, float rot, vec2 e, vec3 k, vec3 up, vec3 lo){
 void main(){
   vec3 d = normalize(vDir); float y = max(d.y, 0.0); vec3 hz = texture2D(tHz, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, 0.5)).rgb + fogSun * pow(max(dot(d, sunDir), 0.0), 9.0); float hi = 1.0 - exp(-y * 5.2);
   vec3 c = mix(nA > 0.5 ? mix(hz, zA, hi) : pic(tA, d, rA, eA, kA, upA, loA), nB > 0.5 ? mix(hz, zB, hi) : pic(tB, d, rB, eB, kB, upB, loB), mixT);
-  c = mix(hz, c, smoothstep(0.0, 0.075, d.y)); float clear = 1.0;
+  c = mix(c, max(c, hz), 0.8 * exp(-y * 7.0)); c = mix(hz, c, smoothstep(0.0, 0.075, d.y)); float clear = 1.0; // clouds far away drown in the bright air above the horizon
   if (lkC.x > 0.01 && d.y > 0.0) { // drifting clouds of the night, lit from below by the town and from above by the moon
     vec2 p = d.xz / (d.y + 0.16) * 0.9 + vec2(lkT * 0.004, lkT * 0.0016); float n = lkN(p) * 0.5 + lkN(p * 2.3 + 7.1) * 0.27 + lkN(p * 5.1 + 3.7) * 0.15; n += lkQ > 0.5 ? lkN(p * 11.0 + 1.9) * 0.08 : 0.04;
     float cov = smoothstep(1.0 - lkC.x, 1.0 - lkC.x + 0.3, n) * smoothstep(0.02, 0.2, d.y);
@@ -35,7 +35,7 @@ void main(){
     c = mix(c, cc, cov * 0.8 * lkC.z); clear = 1.0 - cov * lkC.z;
   }
   if (lkG.x > 0.0) { vec2 p = d.xz / (max(d.y, 0.0) + 0.2) * 1.3 + vec2(lkT * 0.02, lkT * 0.011); float n = lkN(p) * 0.55 + lkN(p * 2.7 + 5.0) * 0.3 + lkN(p * 6.1) * 0.15; c = mix(c, hz * (0.62 + 0.62 * n) * mix(1.0, 0.8, y), lkG.x); }
-  if (noSun > 0.5) { gl_FragColor = vec4(mix(c, below, smoothstep(0.02, -0.02, d.y)), 1.0); return; } // for the light map: below the horizon there is ground
+  if (noSun > 0.5) { c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.97, 1.0, 1.05), c, 0.5); gl_FragColor = vec4(mix(c, below, smoothstep(0.02, -0.02, d.y)), 1.0); return; } // for the light map: below the horizon there is ground; the eye takes part of the blue out of the shade
   float over = smoothstep(-0.003, 0.004, d.y), mu = max(dot(d, sunDir), 0.0), mm = max(dot(d, moonDir), 0.0);
   c += sunCol * (smoothstep(0.99996, 0.999985, mu) * 700.0 + pow(mu, 2200.0) * 9.0 + pow(mu, 260.0) * 0.9 + pow(mu, 16.0) * 0.16 * lkG.y) * sunVis * over;
   if (moonVis > 0.0) {
@@ -60,7 +60,7 @@ export class Sky {
     this.sunDir = new V3(0, 1, 0); this.moonDir = new V3(0.5, 0.4, 0.7).normalize(); this.lightDir = new V3(0, -1, 0); this._d = new V3();
     this.sunColor = new THREE.Color(1, 1, 1); this.fogColor = new THREE.Color(0.6, 0.7, 0.8); this.mean = new THREE.Color(0.5, 0.6, 0.8); this.below = new THREE.Color(0.1, 0.1, 0.1); this.envBelow = new THREE.Color(0.1, 0.1, 0.1);
     // night 0..1, lum: brightness of the sky (noon ~0.9), lamps 0..1, sunUp: the shadow lights are the sun (else the moon)
-    this.night = 0; this.lum = 1; this.lamps = 0; this.sunUp = true; this.exposure = 1; this.sunIntensity = 1; this.adapt = 1; this._c = [0, 0, 0]; this.weather = 0; // weather 0..1: grey rain sky
+    this.night = 0; this.lum = 1; this.lamps = 0; this.sunUp = true; this.exposure = 1; this.sunIntensity = 1; this.adapt = 1; this._c = [0, 0, 0]; this.weather = 0; this.cut = this.dusk = 0; // weather 0..1: grey rain sky
     this.strip = new Uint16Array(BINS * 4); this.horizon = new THREE.DataTexture(this.strip, BINS, 1, THREE.RGBAFormat, THREE.HalfFloatType); this.horizon.wrapS = THREE.RepeatWrapping; this.horizon.minFilter = this.horizon.magFilter = THREE.LinearFilter; this.horizon.needsUpdate = true;
   }
 
@@ -133,7 +133,7 @@ export class Sky {
     this.hour = (this.hour + dt * this.timeScale + 24) % 24; const h = this.hour, i = this.keyIndex(h), A = KEYS[i], B = KEYS[i + 1], t = smooth(0, 1, (h - A.h) / (B.h - A.h)), U = this.uniforms, missing = (A.n && !this.tex.get(A.n)) || (B.n && !this.tex.get(B.n));
     if (this.lastTexKey !== i || (this.few && this.assets.live)) { this.lastTexKey = i; this.ensureTex(i); }
     const elev = sunHeight(h), az = (sunSide(h) * Math.PI) / 180, er = (elev * Math.PI) / 180, wet = this.weather; this.elev = elev; this.sunDir.set(Math.sin(az) * Math.cos(er), Math.sin(er), -Math.cos(az) * Math.cos(er)).normalize();
-    const lum = (this.lum = skyBrightness(elev) * (1 + 0.25 * wet)), night = (this.night = nightness(elev)); this.lamps = Math.max(lampLevel(elev), wet * 0.0);
+    const lum = (this.lum = skyBrightness(elev) * (1 + 0.25 * wet)), night = (this.night = nightness(elev)); this.dusk = Math.max(lampLevel(elev), wet * 0.0); this.lamps = this.dusk * (1 - this.cut); // cut 0..1: a power cut (features/events/moods.js); cars keep their light (dusk)
     const I = sunLight(elev, this._c) * (1 - 0.93 * wet), c = this._c; this.sunIntensity = I; this.sunColor.setRGB(c[0], c[1], c[2]); this.sunUp = elev > -1.6;
     moonAt(h, this._c); this.moonDir.set(this._c[0], this._c[1], this._c[2]).normalize(); const moon = night * smooth(-0.02, 0.12, this.moonDir.y) * (1 - wet); U.moonVis.value = moon;
     U.sunCol.value.copy(this.sunColor).multiplyScalar(Math.pow(I / 15.5, 0.7)); U.sunVis.value = smooth(-1.2, 0.4, elev) * (1 - wet); U.mixT.value = t;
@@ -158,7 +158,7 @@ export class Sky {
     const mi = 0.13 * moon * smooth(0.55, 0.95, night); for (const l of this.csm.lights) if (this.sunUp) { l.color.copy(this.sunColor); l.intensity = Math.max(I, 1e-4); } else { l.color.setRGB(0.6, 0.74, 1); l.intensity = Math.max(mi, 1e-4); }
 
     // eye: more open in narrow streets and in the shade of buildings, as every camera does; quick to close, slow to open, never nervous
-    const open = this.openAt ? this.openAt(cam) : 1, shade = this.shadeAt ? this.shadeAt(cam) : 0, want = 1 + (0.42 * (1 - smooth(0.08, 0.6, open)) + 0.52 * shade * smooth(1, 5, I)) * (1 - night); this.adapt = force ? want : this.adapt + (want - this.adapt) * (1 - Math.exp(-dt / (want < this.adapt ? 0.7 : 1.7)));
+    const open = this.openAt ? this.openAt(cam) : 1, shade = this.shadeAt ? this.shadeAt(cam) : 0, want = 1 + 0.42 * (1 - smooth(0.08, 0.6, open)) * (1 - 0.2 * night) + 0.52 * shade * smooth(1, 5, I) * (1 - night); this.adapt = force ? want : this.adapt + (want - this.adapt) * (1 - Math.exp(-dt / (want < this.adapt ? 0.7 : 1.7)));
     this.exposure = exposure(elev, wet) * this.adapt; const L = this.engine.bloom && this.engine.bloom.luminanceMaterial; if (L) { L.threshold = 0.9 / this.exposure; L.smoothing = 0.27 / this.exposure; }
 
     this.envTimer -= dt; const key = Math.round(h * 20) + Math.round(wet * 8) * 1000;

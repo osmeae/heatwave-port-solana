@@ -35,6 +35,9 @@ const CARS = {
   cuv: { grip: 1.32, brake: 1.08, roll: 3.2, zero100: 8.2, top: 162, circle: 5.7 },
   classic: { grip: 1.17, brake: 0.92, tail: 1.1, roll: 4.4, dive: 3, squat: 2, hz: 1.25, damp: 0.36, slipF: 9, slipR: 7.8, zero100: 8.8, top: 158, circle: 6.4 }, // long, soft and heavy
   truck: { ...TRUCK, ...HEAVY, grip: 0.93, brake: 0.76, roll: 3.2, hz: 1.4, zero100: 19, top: 112, circle: 8.4 },
+  ambulance: { ...TRUCK, grip: 1.12, brake: 0.95, roll: 3.2, zero100: 9.5, top: 158, circle: 6.9 },
+  fireengine: { ...TRUCK, ...HEAVY, grip: 0.98, brake: 0.82, roll: 3, hz: 1.4, zero100: 15, top: 128, circle: 8.4 },
+  sweeper: { ...TRUCK, ...HEAVY, grip: 0.93, brake: 0.76, roll: 3, hz: 1.4, zero100: 34, top: 48, circle: 8.4 },
   bus: { ...TRUCK, ...HEAVY, grip: 0.86, brake: 0.72, roll: 2.6, hz: 1.3, damp: 0.55, zero100: 25, top: 104, circle: 10.4 },
 };
 

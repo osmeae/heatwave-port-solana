@@ -57,7 +57,7 @@ export function stepCar(v, dt) {
   const Xx = 1 - yy - zz, Xy = xy + wz, Xz = xz - wy, Yx = xy - wz, Yy = 1 - xx - zz, Yz = yz + wx, Zx = xz + wy, Zy = yz - wx, Zz = 1 - xx - yy; // the car's left, up and forward in the world
   const sp = Math.sqrt(L.x * L.x + L.z * L.z), ahead = L.x * Zx + L.y * Zy + L.z * Zz, all = Math.sqrt(sp * sp + L.y * L.y);
   v.speed = ahead < 0 ? -all : all;
-  S.inSteer = v.steer; S.inGas = v.throttle; if (ai && (v.police || v.hwL) && !v.dead) reflexes(v, S, dt);
+  S.inSteer = v.steer; S.inGas = v.throttle; if (ai && !v.blunt && (v.police || v.hwL || (v.ai && v.ai.mind)) && !v.dead) reflexes(v, S, dt);
 
   // ---------- springs ----------
   vc.updateVehicle(dt, undefined, RAYS);
@@ -115,7 +115,7 @@ export function stepCar(v, dt) {
   for (let i = 0; i < 4; i++) {
     const n0 = S.load0[i]; let n = Math.min(load[i], 2.2 * n0); if (!(load[i] > 0)) { cap[i] = load[i] = 0; continue; }
     n = n0 * Math.min(1, n / (0.25 * n0)) * 0.4 + n * 0.6; const rear = i > 1;
-    cap[i] = all4 * (v.flats >> i & 1 ? 0.62 : 1) * S.mu[i] * (rear ? s.tail * (1 - (me && !(hb && S.gas < 0.4) ? 0.1 : 0.2 + 0.1 * S.gas) * S.loose) * (1 - 0.55 * hurt) : 1) * n * (1.12 - 0.12 * (n / n0)); sum += load[i] = Math.min(load[i], m * 32); capSum += cap[i]; mu += S.mu[i]; soft += (DRAG[S.surf[i]] || 0) * load[i];
+    cap[i] = all4 * (v.flats >> i & 1 ? 0.62 : 1) * (v.oily > 0 ? 0.14 : 1) * S.mu[i] * (rear ? s.tail * (1 - (me && !(hb && S.gas < 0.4) ? 0.1 : 0.2 + 0.1 * S.gas) * S.loose) * (1 - 0.55 * hurt) : 1) * n * (1.12 - 0.12 * (n / n0)); sum += load[i] = Math.min(load[i], m * 32); capSum += cap[i]; mu += S.mu[i]; soft += (DRAG[S.surf[i]] || 0) * load[i];
   }
   mu /= on; soft /= sum || 1;
 
@@ -166,7 +166,7 @@ export function stepCar(v, dt) {
       const jf = (Ff - Fl * th) * h, jl = (Fl + Ff * th) * h; U += jf / m; V += jl / m; R += (M * h) / S.I; th += R * h; Jf += jf; Jl += jl; Jr += M * h;
     }
     // ---------- steadying hand: helps the car to follow the wheel and stops it from fish-tailing. Off with the handbrake and after a hit ----------
-    const help = (1 - S.loose) * (1 - hurt) * cl(on / 4, 0, 1);
+    const help = v.oily > 0 ? 0 : (1 - S.loose) * (1 - hurt) * cl(on / 4, 0, 1);
     if (help > 0 && slow > 2) {
       const tail = tailway * Math.sign(U0), lim = 1.25 * s.slipR, over = Math.abs(tail) > lim ? tail - Math.sign(tail) * lim : 0;
       const g = 1.2 + 0.105 * slow + 6.5 * (1 - ss(7, 14, slow)); // quick at town speeds, calm at high speed

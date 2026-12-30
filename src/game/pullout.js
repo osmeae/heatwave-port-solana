@@ -52,6 +52,7 @@ export class Pullout {
     const gas = Math.abs(v.throttle) > 0.3 && P.gasT < 6; this.still = sp < 0.8 && P.actT > 3.5 && !gas ? this.still + dt : sp > 1.6 || gas ? 0 : this.still;
     if (this.busy) return this.go(dt, p, v, sp);
     if (this.rest > 0 || this.still < (P.surrendering ? 0.3 : P.wanted < 3 ? 0.5 : 3)) return;
+    if (!P.seen && P.search.hidden) return; // nobody knows that he sits in this one (chase/hiding.js)
     if ((this.lookT = (this.lookT || 0) - dt) > 0) return; this.lookT = 0.25;
     const side = this.sideFor(v), cop = this.nearest(v, side); if (!cop) return;
     this.side = side; this.both = this.room(v, -side || 1); this.cop = cop; this.old = !side; this.stage = 'walk'; this.t = this.walkT = 0; this.said = false; this.at = { x: v.group.position.x, z: v.group.position.z }; this.stat.tries++; cop.mode = 'door'; cop.path = null; cop.pathT = 0; cop.goalT = 0; cop.token = false;

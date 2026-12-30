@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { FILES, SKY_META } from 'virtual:hw-files';
 import { hwStrip, hwBC, hwGZ, hwShrink, hwFlat, hwRZ } from './device.js';
-import { hwCounts, hwPh, hwPlain, hwRich } from './vendor-hooks.js';
+import { hwCounts, hwLean, hwPh, hwPlain, hwRich } from './vendor-hooks.js';
 import { limit, nap, tick } from './boot.js';
 import { LATER_TEX, SPARE_TEX } from './asset-plan.js';
 import { texturesOf, uploadMeshes, uploadTextures } from './gpu.js';
@@ -168,6 +168,18 @@ export class AssetStore {
     if (P.ok === null) await (P.trial ||= P.test().catch(() => (P.ok = false))); if (!P.ok || i.width % 4 || i.height % 4 || i.width * i.height < 60000 || s.hwSoon) return;
     try { R.initTexture(t); if (R.properties.get(t).__webglInit) await P.pack(t, !!normal); } catch (x) { console.warn('[game] picture not packed', x); }
   }
+  // How many places along its long side a spot of ground may ask for when it is seen at a low angle. Every one of them is a read of its own, and a chip built into
+  // a processor has few readers: with 16 for all pictures a street cost it more reads than arithmetic. Bumps, gloss and dirt need far fewer than the picture itself
+  // (measured: 0.04 % of the pixels change), and the small picture of Low has no use for more than 4. Phones keep theirs.
+  sideways(path) { const M = this.maxAniso; if (hwLean()) return M; const fine = /_(nor|arm)\.webp|grime\.webp/.test(path); return Math.min(M, (this.light ?? this.lean) ? (fine ? 2 : 4) : fine || /leaves/.test(path) ? 4 : 16); }
+  // the player changes the quality: what is on the chip already is told too, nothing has to be uploaded again
+  setLight(light) {
+    if (light === !!(this.light ?? this.lean) || hwLean()) return; this.light = light; const R = this.renderer, X = R && R.extensions.get('EXT_texture_filter_anisotropic'); if (!X) return; const gl = R.getContext();
+    for (const [key, t] of this.textures) {
+      if (!t || !t.source || !(t.anisotropy > 1)) continue; const n = this.sideways(key.slice(0, -2));
+      for (const x of t.source.hwFamily || [t]) { x.anisotropy = n; const w = R.properties.get(x).__webglTexture; if (!w) continue; R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(gl.TEXTURE_2D, w); gl.texParameterf(gl.TEXTURE_2D, X.TEXTURE_MAX_ANISOTROPY_EXT, n); R.properties.get(x).__currentAnisotropy = n; }
+    }
+  }
   startPacking(packer, calm) { this.packer = packer; for (const t of this.toPack || []) packer.add(t, t.source.hwNormal); this.toPack = null; packer.run(calm); }
   // waits until the pictures that are on their way have arrived (or ms are over: the average colours stand in, the pictures still come)
   async settled(ms) { const end = performance.now() + ms; while (this.pending.size && performance.now() < end) await limit(Promise.all(this.pending.values()), Math.max(1, end - performance.now()), 'pictures').catch(() => {}); return !this.pending.size; }
@@ -184,7 +196,7 @@ export class AssetStore {
     const show = (pic, from) => { t.flipY = flip && !isBitmap(pic); this.swap(t, pic, from); };
     t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : '';
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = aniso ? this.maxAniso : 1; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.source.hwFamily = [t]; t.source.hwEager = /^tex\//.test(path); if (/^(tex|sky)\//.test(path) && !/walls_nor/.test(path)) this.pack(t, /_nor\./.test(path));
+    t.anisotropy = aniso ? this.sideways(path) : 1; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.source.hwFamily = [t]; t.source.hwEager = /^tex\//.test(path); if (/^(tex|sky)\//.test(path) && !/walls_nor/.test(path)) this.pack(t, /_nor\./.test(path));
     // which file first, and which one afterwards
     const weak = FILES[small] && small !== path && (hw ? cap || /^(sky|misc)\//.test(path) || !hwRich() : cap && cap <= 1024), first = FILES[small] && small !== path && (this.patient || weak) ? small : path, last = weak ? small : path, late = this.patient && LATER_TEX.includes(path);
     const again = (p) => () => load(p), nor = /_nor\./.test(path), get = async (p, rank) => { const pic = await load(p, rank); return () => { show(pic, again(p)); if (hw && this.live) this.squeeze(t, nor); }; };

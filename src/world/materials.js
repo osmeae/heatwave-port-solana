@@ -16,13 +16,15 @@ export class Materials {
     return t;
   }
 
-  async pbr(name, { ground = -1, scale = 2, color = 0xffffff, rough = 1, normalScale = 1, metal = 0 } = {}) {
+  async pbr(name, { ground = -1, scale = 2, color = 0xffffff, rough = 1, normalScale = 1, metal = 0, worn = 0 } = {}) {
     const [d, n, a] = await Promise.all([this.tex(name, 'diff'), this.tex(name, 'nor'), this.tex(name, 'arm')]);
     const rep = 1 / scale;
     const mk = (t) => { const c = t.clone(); c.repeat.set(rep, rep); c.needsUpdate = true; return c; };
     const m = new THREE.MeshStandardMaterial({ map: mk(d), normalMap: mk(n), roughnessMap: mk(a), metalnessMap: mk(a), aoMap: mk(a), aoMapIntensity: 0.8, color, roughness: rough, metalness: metal ? 1 : 0, normalScale: new THREE.Vector2(normalScale, normalScale) });
     if (!metal) m.metalnessMap = null;
+    m.defines.HW_ARM = ''; // shade, gloss and metal are three colours of one picture: read once (world/leanlight.js)
     if (ground >= 0) groundMaterial(m, ground, this.world, await this.assets.texture('tex/grime.webp', { srgb: false }), ground ? null : await this.assets.texture('tex/asphalt_02_diff.webp'));
+    if (worn) weather(m, await this.assets.texture('tex/grime.webp', { srgb: false }), { key: 'worn', amount: 1.5, rust: worn }); // sheds, hangars and containers stand by the salt water
     this.world.setupMaterial(m);
     return m;
   }
@@ -73,6 +75,7 @@ export class Materials {
           }),
           P('corrugated_iron', {
             scale: 1.2,
+            worn: 0.75,
           }),
         ]);
     Object.assign(this.m, {

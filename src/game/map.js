@@ -89,7 +89,7 @@ export class Maps {
   // ---------------- where to go ----------------
   // the player's own marker first, then the goal of the running job, then the first goal of a new player
   target() {
-    if (this.mark) return this.mark; const M = this.g.missions;
+    if (HWX.goal) return HWX.goal; if (this.mark) return this.mark; const M = this.g.missions; // HWX.goal: the next flag of a race (features/rivals)
     if (M.active || M.hwAct) { const l = this.all || this.g.hud.blips(), t = l.find((b) => b.kind === 'checkpoint') || l.find((b) => b.kind === 'car'); return t || null; }
     return this.hud.goal || null;
   }

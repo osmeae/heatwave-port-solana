@@ -5,6 +5,7 @@
 // A design says what to draw (cardesign.js); every opening with a picture gets its own rectangle here.
 import { outline } from './carsurface.js';
 import { DESIGNS, TYPES } from './cardesign.js';
+import { SERVICE_PICS } from './carservice.js';
 
 const REACH = 0.24, ROW = 64, LW = 512; // distances up to +-12 cm are stored
 const PARTS = { side: [0, 256], top: [256, 128], nose: [384, 64], tail: [448, 64] };
@@ -72,6 +73,7 @@ const SHARED = { // name: [width, height in pixels, painter in pixels from the l
   parcel: [640, 292, (g) => { g.fillStyle = '#eceee9'; g.fillRect(0, 0, 640, 292); fill(g, [[0, 0], [640, 0], [640, 58], [0, 104]], '#e2572b'); fill(g, [[0, 104], [640, 58], [640, 68], [0, 116]], '#f0a43c'); g.text('PELICAN', 330, 204, 'italic 900 92px Arial, sans-serif', '#1c4668'); g.text('PARCEL EXPRESS', 332, 146, 'bold 34px Arial, sans-serif', '#e2572b'); disc(g, 92, 190, 46, '#1c4668'); fill(g, [[62, 186], [120, 212], [106, 184], [78, 168]], '#eceee9'); for (let i = 1; i < 8; i++) line(g, [[i * 80, 0], [i * 80, 292]], 1, 'rgba(40,50,60,.18)'); }],
   route: [384, 56, (g, l) => { g.fillStyle = '#070808'; g.fillRect(0, 0, 384, 56); for (const c of [g, l]) c.text('12  OCEAN BEACH', 192, 29, 'bold 40px Arial, sans-serif', c === g ? '#ffa62b' : '#ff8a1c'); }], routeNo: [96, 40, (g, l) => { g.fillStyle = '#070808'; g.fillRect(0, 0, 96, 40); for (const c of [g, l]) c.text('12', 48, 21, 'bold 34px Arial, sans-serif', c === g ? '#ffa62b' : '#ff8a1c'); }],
   advert: [512, 112, (g) => { const q = g.createLinearGradient(0, 0, 512, 0); q.addColorStop(0, '#f7b23c'); q.addColorStop(0.5, '#ee6f57'); q.addColorStop(1, '#a43d8c'); g.fillStyle = q; g.fillRect(0, 0, 512, 112); disc(g, 78, 40, 44, '#ffe9a8'); g.fillStyle = '#1f7d8c'; g.fillRect(0, 0, 512, 22); g.text('MANGO FIZZ', 310, 72, 'italic 900 52px Arial, sans-serif', '#fff8e6'); g.text('Taste the coast.', 312, 34, 'bold 22px Arial, sans-serif', '#fff8e6'); }],
+  ...SERVICE_PICS,
 };
 export const addShared = (name, w, h, f) => { SHARED[name] = [w, h, f]; };
 

@@ -1926,7 +1926,7 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
   }
   // ---------- boats under way ----------
   function cruise(b, dt, d2) {
-    const A = b.auto, W = A.way, t = W[A.i];
+    const A = b.auto, W = A.way, t = W[A.i]; if (A.steer) return A.steer(b, dt); // somebody else is at the wheel (game/chase/harbour.js)
     let x = t[0] - b.x, z = t[1] - b.z;
     if (Math.hypot(x, z) < (b.len > 9 ? 45 : 22)) { A.i = (A.i + 1) % W.length; return; }
     if (d2 > 250000) return;
@@ -2076,7 +2076,7 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
     for (const b of S.boats) {
       const d2 = (b.x - me.x) ** 2 + (b.z - me.z) ** 2;
       if (b.auto) cruise(b, dt, d2);
-      if (!b.driver && ((b.moored && d2 > 48400) || (b.auto && d2 > 250000))) { // nobody near: it lies still, or just goes its way
+      if (!b.driver && ((b.moored && d2 > 48400) || (b.auto && !b.auto.steer && d2 > 250000))) { // nobody near: it lies still, or just goes its way
         if (b.auto) glide(b, dt);
         else if (!b.asleep) { b.asleep = 1; b.px = b.x; b.pz = b.z; b.py = b.y; b.pyaw = b.yaw; b.ppitch = b.pitch; b.pbank = b.bank; b.vx = b.vz = b.vy = b.yr = 0; }
         continue;
@@ -2298,7 +2298,12 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
         }
       }
     }
-    g.engine.scene.add(c.root);
+    const land = tp && mode !== 'water', hd = b.yaw + (mode === 'deck' ? 0 : (side * Math.PI) / 2);
+    if (land) {
+      p.hopOff(tp, hd);
+    } else {
+      g.engine.scene.add(c.root);
+    }
     if (c.stopGesture) {
       c.stopGesture(0.2);
     }
@@ -2310,7 +2315,9 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
     b.abT = 0;
     p.collider.setEnabled(true);
     p.state = 'foot';
-    p.teleport(tp, b.yaw + (mode === 'deck' ? 0 : (side * Math.PI) / 2));
+    if (!land) {
+      p.teleport(tp, hd);
+    }
     p.vel.set(0, 0, 0);
     if (mode === 'water') {
       const sw = HX.swim;
@@ -2447,8 +2454,10 @@ export const SEA = { x0: -2250, x1: 1520, z0: -1480, z1: 1480 };
       c.root.rotation.y = p.heading;
       c.heading = p.heading;
       c.speed = S.enterT < 0.4 ? 2.4 : 0;
-      if (S.enterT >= 0.55) {
+      if (S.enterT >= 0.3) {
+        // the last step: over the side and into the seat (game/player.js), while the boat already answers
         S.seatC = null;
+        p.settleIn(b.group, 0.4);
       } else {
         return true;
       }

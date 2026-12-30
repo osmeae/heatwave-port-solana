@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { smooth, clamp, damp } from '../core/utils.js';
-import { rotWorld, Character } from '../entities/characters.js';
+import { rotWorld, solveTwoBone, Character, LAYERS } from '../entities/characters.js';
 import { GROUPS } from '../world/physics.js';
 import { HWX } from '../core/hooks.js';
 import { MAP } from '../world/citygen.js';
@@ -407,9 +407,10 @@ const HWFALL = (globalThis.HWFALL = (() => {
     ],
     KF = [
       [0, -1.5, -0.1, 0, 0.1, 0.05, 0.1, 0.05, 0.1, 0, 0, 0.5, 0.35, 0.3, 0.5, 0.35, 0.3],
-      [0.28, -1.2, -0.1, 0.3, 0.35, 0.15, 0.35, 0.2, 0.4, 0, 0, 1.25, 0.3, 0.12, 1.25, 0.3, 0.12],
-      [0.52, -0.95, -0.14, -0.05, 0.2, 1.45, 1.9, 1.15, 1.75, 0.5, 0.3, 0.95, 0.2, 0.1, 0.95, 0.2, 0.1],
-      [0.76, -0.42, -0.05, -0.25, 0.12, 1.4, 1.6, 1.3, 1.5, 0.9, 0.9, 0.5, 0.15, 0.4, 0.45, 0.2, 0.35],
+      [0.24, -1.3, -0.1, 0.22, 0.35, 0.15, 0.3, 0.3, 0.6, 0, 0, 1.3, 0.2, 0.15, 1.3, 0.2, 0.15],
+      [0.44, -1.24, -0.16, -0.1, 0.3, 1.3, 1.75, 1.7, 2.1, 0.5, 0.4, 1.3, 0.15, 0.1, 1.3, 0.15, 0.1],
+      [0.62, -0.8, -0.12, -0.3, 0.25, 1.9, 2.1, 1.6, 1.8, 0.9, 0.7, 0.8, 0.15, 0.3, 1, 0.15, 0.2],
+      [0.8, -0.38, -0.05, -0.25, 0.12, 1.4, 1.6, 1.3, 1.5, 0.9, 0.9, 0.5, 0.15, 0.4, 0.45, 0.2, 0.35],
       [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ];
   function keyAt(K, u, out) {
@@ -576,11 +577,26 @@ const HWFALL = (globalThis.HWFALL = (() => {
       }
     }
     c.root.updateMatrixWorld(true);
+    props(c, b, u, gy);
     c.lookW = 0;
     c._pw = 0;
     c.dip = 0;
     c.air = 0;
     c._sw = 0;
+  }
+  // Nobody gets up without his hands: they stay where they were put on the ground until the arm is too short. From the front both of them, from the back the right one, behind him
+  const mX = V(), mY = V(), mZ = V(), mP = V(), mT = V(), mM = new THREE.Matrix4();
+  function props(c, b, u, gy) {
+    for (let i = b.back ? 1 : 0; i < 2; i++) {
+      const w = b.back ? sm(0.08, 0.17, u) * (1 - sm(0.36, 0.5, u)) : sm(0.08, 0.2, u) * (1 - sm(i ? 0.56 : 0.46, i ? 0.7 : 0.6, u)),
+        up = i ? c.bones.rup : c.bones.lup, fore = i ? c.bones.rfore : c.bones.lfore, hand = i ? c.bones.rhand : c.bones.lhand, s = i ? 1 : -1;
+      if (w < 0.01 || !up || !fore || !hand) continue;
+      const H = b.hands || (b.hands = [null, null]); up.getWorldPosition(mP);
+      if (!H[i]) { H[i] = b.back ? c.bones.pelvis.getWorldPosition(V()).addScaledVector(vA, 0.3).addScaledVector(vF, -0.3) : mP.clone().addScaledVector(vA, 0.07 * s).addScaledVector(vF, 0.1); H[i].y = gy + 0.07; }
+      mX.copy(vF).multiplyScalar(b.back ? -0.6 : 1).addScaledVector(vA, b.back ? 0.8 : -0.25 * s).normalize(); mY.set(0, -1, 0); mZ.crossVectors(mX, mY); mM.makeBasis(mX, mY, mZ); mT.copy(H[i]).addScaledVector(mX, -0.06); // (the wrist is behind the middle of the palm)
+      mP.addScaledVector(vA, 0.35 * s).addScaledVector(vF, -0.4); solveTwoBone(up, fore, hand, mT, mP, w); c.root.updateMatrixWorld(true);
+      hand.parent.getWorldQuaternion(qD).invert(); hand.quaternion.slerp(qD.multiply(qC.setFromRotationMatrix(mM)), w); hand.updateMatrixWorld(true);
+    }
   }
   function legFloor(c, gy, wt) {
     if (wt < 0.01) {
@@ -781,12 +797,11 @@ const HWFALL = (globalThis.HWFALL = (() => {
   };
   P.update = function (e, t) {
     oU.call(this, e, t);
-    if (this.ragdoll) {
-      if (F.on) {
-        ragFeet(this, e);
-      }
-      return;
-    }
+    if (this.ragdoll && F.on) ragFeet(this, e);
+  };
+  // falls, landings, getting up: on top of the finished pose, before it is softened (entities/characters.js)
+  LAYERS.push((c, e) => falling.call(c, e));
+  function falling(e) {
     if (F.on && !this.blend && !this.drive) {
       faxCache(this);
     }
@@ -828,7 +843,7 @@ const HWFALL = (globalThis.HWFALL = (() => {
     if (ch) {
       this.root.updateMatrixWorld(true);
     }
-  };
+  }
   const water = (x, z) => {
     try {
       let W = HWX.water;
@@ -1149,7 +1164,8 @@ const HWFALL = (globalThis.HWFALL = (() => {
           t: 0.45,
         };
         if (k > 0.5 && q.role === 'civ' && q.flee) {
-          q.flee(R.clone(), 5);
+          if (HWX.notice) HWX.notice.bump(q, k);
+          else q.flee(R.clone(), 5);
         }
         F.stumble(p.c, p.vel.x, p.vel.z, 0.25 + 0.3 * k, 0.5);
         p._lock = 0.18;

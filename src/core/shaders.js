@@ -63,7 +63,7 @@ export async function warmUpShaders(game, boot, views, quick = false) {
     boot.mark('vertex data'); for (const view of views) { view(); await pause(); } if (quick) back = putOff(game); await uploadMeshes(R, quick ? seen(eng.scene, eng.camera) : meshesIn(eng.scene), { on: (k, n) => boot.part('textures', (0.4 * k) / n) }); if (!quick) await tidyUp();
     boot.mark('start shaders'); setGate('dry');
     for (const [i, view] of views.entries()) {
-      eng.tryVariant(i); view(); do { gate.until = performance.now() + 14; eng.render(0); await pause(); tidySoon(); } while (gate.held && !lost());
+      eng.tryVariant(i); view(); do { gate.until = performance.now() + 14; gate.free = 3; /* a few start in every dry picture, however long that picture takes: on a slow or busy computer the 14 ms were over before the first new one was reached, and the game stood here for ever */ eng.render(0); await pause(); tidySoon(); } while (gate.held && !lost());
     }
     setGate('off'); for (const m of gate.seen) texturesOf(m, R, textures);
     boot.part('shaders', 0.15); log.programs = gate.started.size;

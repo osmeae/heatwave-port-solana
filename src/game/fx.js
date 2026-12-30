@@ -152,7 +152,7 @@ export class FX {
       },
       vertexShader:
         'attribute float alpha; uniform float uT; varying float vA; void main(){ float b = floor(alpha); vA = (alpha - b) * clamp(1.0 - (uT - b - 25.0) / 20.0, 0.0, 1.0); gl_Position = vA < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.02, 0.02, 0.02, vA); }',
+      fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.0, 0.0, 0.0, vA * 0.93); }',
       transparent: true,
       depthWrite: false,
       polygonOffset: true,

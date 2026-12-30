@@ -61,7 +61,7 @@ export class AudioSys {
   // name: see audio/cues.js. o: { pos, vol, mine: fired or done by the player, ... }
   play(name, o = {}) { if (!this.ctx || this.paused || !this.mix) return; try { if (!this.cues.play(name, o.pos, o.vol ?? 1, o) && this.bank.count(name)) this.mix.shot(name, { g: 0.4 * (o.vol ?? 1), pos: o.pos }); } catch (e) { this.bad(e); } }
   bad(e) { if (!this.err) { this.err = String((e && e.stack) || e).slice(0, 400); console.error('[game] sound:', e); } }
-  horn(v) { if (this.ctx && !this.paused && v && v.group) try { this.traffic.horn(v); } catch (e) { this.bad(e); } }
+  horn(v, how) { if (this.ctx && !this.paused && v && v.group) try { this.traffic.horn(v, how); } catch (e) { this.bad(e); } }
   get engine() { return this.own; } // .rpm and .gear of the car being driven
   isMine(p) { const v = this.car; if (!v || !p) return false; const q = v.group.position; return (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 14; }
   behindWall(p, d) { const P = this.g.physics, m = this.mix; if (!P || d < 5 || d > 420) return false; const k = 1 / d, h = P.ray(m.lx, m.ly, m.lz, (p.x - m.lx) * k, (Math.max(p.y, 1) + 0.4 - m.ly) * k, (p.z - m.lz) * k, d - 2.5, GROUPS.STATIC); return !!h && (!h.user || h.user.kind === 'building'); }

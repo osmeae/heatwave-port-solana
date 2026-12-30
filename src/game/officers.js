@@ -3,6 +3,7 @@ import { HWX } from '../core/hooks.js';
 import { GROUPS, membership } from '../world/physics.js';
 import { angDamp, clamp, damp, lerp, smooth } from '../core/utils.js';
 import { Nav, BELOW } from './nav.js';
+import { job, peek, peekAt } from './chase/jobs.js';
 
 // Officers on foot: they order you to stop and arrest you, shoot when the level or your behaviour allows it, look for you where
 // they last saw you, and get back into their car when you drive off.
@@ -16,6 +17,7 @@ const SAY = {
   water: ['Come out of the water!', 'Swim back to shore!'],
   search: ['Check that alley!', 'They can’t be far.', 'Anything?', 'Look behind the cars!'],
   give: ['Easy. Keep your hands up.', 'Good. Don’t move.'],
+  empty: ['Empty.', 'Nobody in here.', 'Only a sandwich.', 'Clear. Next one.'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -50,7 +52,7 @@ export class Officers {
     else if (cop.duty && !HWX.army.hot) m = 'beat'; // guards of the army base stay there
     else if (!P.wanted) m = cop.beat ? 'beat' : 'leave';
     else if (p.state === 'dead' || p.state === 'busted') m = 'stand';
-    else if (P.seen || cop.los) m = car && ((moving && sp > 7 && cop.d > 28) || (cop.d > 80 && !P.nearest(u))) ? 'leave' : P.surrendering ? 'arrest' : P.lethal() ? 'fight' : 'arrest';
+    else if (P.seen || (cop.los && (!P.search.hidden || P.search.recog > 0.25))) m = car && ((moving && sp > 7 && cop.d > 28) || (cop.d > 80 && !P.nearest(u))) ? 'leave' : P.surrendering ? 'arrest' : P.lethal() ? 'fight' : 'arrest';
     else { cop.lostT = was !== 'search' || cop.first ? 0 : (cop.lostT || 0) + 0.25; m = car && cop.lostT > 17 ? 'leave' : 'search'; } // the clock starts when they have looked at the place itself
     if (m !== was) { cop.mode = m; cop.path = null; cop.pathT = 0; cop.goalT = 0; cop.cover = null; if (m === 'fight') { cop.aimT = 0; cop.fireT = 0.9 + Math.random() * 0.8; } }
   }
@@ -129,10 +131,12 @@ export class Officers {
 
   brain(cop, dt) {
     const P = this.P, p = this.g.player, c = cop.c, me = P.body();
+    if (cop.job) { if (cop.hopT > 0) cop.hopT -= dt; job(this, cop, dt); return; } // the sergeant with his hand up, spikes: chase/jobs.js
     if ((cop.thinkT = (cop.thinkT ?? Math.random() * 0.25) - dt) <= 0) { cop.thinkT = 0.25; this.think(cop); }
     if (cop.hopT > 0) cop.hopT -= dt;
     const still = P.speed() < 0.8, gun = P.wanted >= 2 || P.threatened;
     let aim = false, face = true;
+    if ((cop.mode === 'arrest' || cop.mode === 'fight') && cop.d < 40 && P.feet.think(cop, dt)) { if (cop.taseT > 0) this.g.weapons.placeGun(cop, c, c.aim, true); return; } // a dive, or the stun gun: chase/onfoot.js
     switch (cop.mode) {
       case 'arrest': aim = this.arrest(cop, dt, me, still) && gun; break;
       case 'door': face = false; P.pull.brain(cop, dt); break;
@@ -162,7 +166,8 @@ export class Officers {
     if (!off && d < reach + 0.35 && (still || P.surrendering) && (inCar || p.state === 'craft' || P.search.clear(cop.pos, 1.1, me, 1.1))) { cop.speed = damp(cop.speed, 0, 10, dt); P.cuffN++; return cop.rank !== 0; }
     if (cop.rank > 1 && still && d < 5) { cop.speed = damp(cop.speed, 0, 8, dt); return true; } // two are enough, the others cover them
     if (high && d < 9) { cop.speed = damp(cop.speed, 0, 8, dt); return true; }
-    this.moveTo(cop, x, z, d > 8 || !still ? 5.5 : d > 3 ? 3 : 1.7, dt, me.y);
+    const fast = !still && P.feet.aim(cop, me, _t); if (fast) { x = _t.x; z = _t.z; } // cutting him off instead of all running in one line
+    this.moveTo(cop, x, z, fast || (d > 8 || !still ? 5.5 : d > 3 ? 3 : 1.7), dt, me.y);
     return still && d < 9;
   }
 
@@ -180,10 +185,16 @@ export class Officers {
         cop.cover = { x: vp.x + f.z * s * w + f.x * e, z: vp.z - f.x * s * w + f.z * e };
         cop.cover = this.nav.spot(cop.cover.x, cop.cover.z);
       }
-      if (!cop.cover) { const a = Math.atan2(cop.pos.x - me.x, cop.pos.z - me.z) + (Math.random() - 0.5) * 0.7, r = clamp(cop.d, sw ? 9 : 12, sw ? 20 : 26); cop.cover = this.nav.spot(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r); }
+      if (!cop.cover && !(cop.shyT > cop.t)) cop.cover = this.behind(cop, me);
+      if (!cop.cover) { const a = Math.atan2(cop.pos.x - me.x, cop.pos.z - me.z) + (Math.random() - 0.5) * 0.7 + (cop.role2 === 'left' ? 0.55 : cop.role2 === 'right' ? -0.55 : 0), r = clamp(cop.d, sw ? 9 : 12, sw ? 20 : 26); cop.cover = this.nav.spot(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r); }
     }
     const k = cop.cover, d = k ? Math.hypot(k.x - cop.pos.x, k.z - cop.pos.z) : 0;
     if (d > 0.7) this.moveTo(cop, k.x, k.z, cop.d < 7 ? 3.4 : d > 5 && !cop.token ? 4.4 : 2.1, dt); else cop.speed = damp(cop.speed, 0, 8, dt);
+  }
+  // the far side of a parked car between him and you
+  behind(cop, me) {
+    let b = null, bd = 11; for (const v of this.g.vehicles.list) { if (v.stowed || v.dead || v.driver || v.T.H > 1.95 || Math.abs(v.speed || 0) > 0.4 || (v.ai && v.ai.path)) continue; const o = v.group.position, d = flat(o, cop.pos), m = flat(o, me); if (d > bd || m < 6 || m > 34 || m > cop.d + 2) continue; if (this.P.cops.some((c) => c !== cop && c.coverV === v)) continue; bd = d; b = v; }
+    cop.coverV = b; if (!b) return null; const o = b.group.position, dx = o.x - me.x, dz = o.z - me.z, l = Math.hypot(dx, dz) || 1, r = b.T.W / 2 + 0.75 + (b.T.L - b.T.W) * 0.5 * Math.abs((dx * b.forward().x + dz * b.forward().z) / l); return this.nav.spot(o.x + (dx / l) * r, o.z + (dz / l) * r);
   }
   shoot(cop, dt) {
     const P = this.P, g = this.g, p = g.player, c = cop.c, W = g.weapons;
@@ -214,7 +225,9 @@ export class Officers {
     const P = this.P, G = P.lastKnown, key = P.search.key;
     // first to the very place where you were last seen, then all around it
     if (cop.key !== key) { cop.key = key; cop.first = flat(G, cop.pos) < 380 ? 1 : 0; cop.goalT = 90; cop.left0 = 99; cop.gx = G.x; cop.gz = G.z; if (cop.door === -1) { const a = Math.atan2(cop.pos.x - G.x, cop.pos.z - G.z); cop.gx += Math.sin(a) * 3; cop.gz += Math.cos(a) * 3; } }
+    if (cop.peek && peek(this, cop, dt)) return;
     if ((cop.goalT = (cop.goalT || 0) - dt) <= 0 || cop.left0 < 1.2 || (cop.first && cop.noWay)) {
+      if (!cop.first && Math.random() < 0.65 && (cop.peek = peekAt(this, cop))) return;
       const r = 5 + Math.random() * 17, a = Math.random() * 6.28, bx = flat(G, cop.pos) < 45 ? G.x : cop.pos.x, bz = flat(G, cop.pos) < 45 ? G.z : cop.pos.z;
       if (cop.first && flat(G, cop.pos) < 25) P.search.there = true; // they have looked, and you are not there
       cop.first = 0; cop.gx = bx + Math.sin(a) * r; cop.gz = bz + Math.cos(a) * r; cop.goalT = 5 + Math.random() * 3; cop.left0 = 99;

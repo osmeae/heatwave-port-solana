@@ -5,7 +5,7 @@ import { GROUPS } from '../world/physics.js';
 import { MAP } from '../world/citygen.js';
 import { hwCS } from '../core/camshake.js';
 import { damp, clamp, smooth } from '../core/utils.js';
-import { rotWorld, Character } from '../entities/characters.js';
+import { rotWorld, LAYERS } from '../entities/characters.js';
 import { Ped } from '../game/peds.js';
 import { hwPh } from '../core/vendor-hooks.js';
 
@@ -1573,21 +1573,11 @@ const HWC = (HWX.cb = (() => {
       d = p && HWW.W[p.weapon];
     return !!d && d.kind === 'melee' && p.state === 'foot';
   }
-  function react(ped, dmg, dir, pt, hs, melee) {
-    if (ped.state === 'down' || ped.state === 'dead' || !ped.c || ped.c.ragdoll) {
-      return;
-    }
-    C.n.fl++;
-    const part = hs ? 2 : pt && pt.y < ped.pos.y + 0.92 ? 1 : 0,
-      amp = clamp(dmg / 30, 0.35, 1.25) * (melee ? 1.3 : 1);
-    let dx = dir ? dir.x : Math.sin(ped.heading),
-      dz = dir ? dir.z : Math.cos(ped.heading);
-    const l = Math.hypot(dx, dz) || 1;
-    dx /= l;
-    dz /= l;
+  /* somebody is hit: part 0 = body, 1 = leg, 2 = head; (dx, dz) = the way of the blow. Every body takes it, the player's too */
+  function flinch(c, dx, dz, amp, part) {
     const F =
-      ped.c.hwFl ||
-      (ped.c.hwFl = {
+      c.hwFl ||
+      (c.hwFl = {
         t: 9,
         dur: 0,
         amp: 0,
@@ -1603,7 +1593,25 @@ const HWC = (HWX.cb = (() => {
     F.part = part;
     F.dx = dx;
     F.dz = dz;
-    F.sd = rnd() < 0.5 ? -1 : 1;
+    // the shoulder that is turned towards it gives way
+    F.sd = dx * Math.cos(c.heading) - dz * Math.sin(c.heading) < 0 ? 1 : -1;
+    c.snap = Math.max(c.snap || 0, 1.2);
+    c.jolt(dx, dz, (part === 2 ? 1.4 : 2.6) * amp, F.sd * 1.8 * amp);
+  }
+  C.flinch = flinch;
+  function react(ped, dmg, dir, pt, hs, melee) {
+    if (ped.state === 'down' || ped.state === 'dead' || !ped.c || ped.c.ragdoll) {
+      return;
+    }
+    C.n.fl++;
+    const part = hs ? 2 : pt && pt.y < ped.pos.y + 0.92 ? 1 : 0,
+      amp = clamp(dmg / 30, 0.35, 1.25) * (melee ? 1.3 : 1);
+    let dx = dir ? dir.x : Math.sin(ped.heading),
+      dz = dir ? dir.z : Math.cos(ped.heading);
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l;
+    dz /= l;
+    flinch(ped.c, dx, dz, amp, part);
     if (amp > 0.5 || melee) {
       const s =
           ped.hwSt ||
@@ -2105,17 +2113,15 @@ const HWC = (HWX.cb = (() => {
       }
       return st0.call(this, e, t, n, r, i);
     };
-    const u0 = Character.prototype.update;
-    Character.prototype.update = function (e, t) {
-      u0.call(this, e, t);
-      if (((this.hwFl && this.hwFl.t < this.hwFl.dur) || this.hwLimp > 0) && !this.ragdoll && C.on) {
+    LAYERS.push((c, e) => {
+      if (((c.hwFl && c.hwFl.t < c.hwFl.dur) || c.hwLimp > 0) && C.on) {
         try {
-          flinchPose(this, e);
+          flinchPose(c, e);
         } catch (x) {
           fail(x);
         }
       }
-    };
+    });
     /* player shots: profile the flash/tracer, then recoil, recovery bookkeeping and ammo cues */
     const a0 = HWW.attack;
     HWW.attack = function (p, dt, inp, cam) {

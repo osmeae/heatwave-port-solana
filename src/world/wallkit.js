@@ -66,10 +66,11 @@ export function makeSignMaterial(tex, world) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform float uTime; flat varying float vGlow;')
       // thin railing bars must not vanish in the small mip levels
       .replace('#include <alphatest_fragment>', 'if (vGlow >= 5.0) { vec2 g = fwidth(vMapUv) * 2048.0; diffuseColor.a = clamp(diffuseColor.a * (1.0 + 0.55 * max(0.0, log2(max(g.x, 0.5)))), 0.0, 1.0); }\n#include <alphatest_fragment>')
-      .replace('#include <emissivemap_fragment>', `{ int k = int(vGlow); float s = fract(vGlow); vec3 t = diffuseColor.rgb; float l = dot(t, vec3(0.3, 0.55, 0.15)); float on = uNight;
+      .replace('#include <emissivemap_fragment>', `{ int k = int(vGlow); if (!gl_FrontFacing && k < 4) { diffuseColor.rgb = vec3(0.09, 0.088, 0.084); k = 9; } // the back of a sign is bare metal, not its writing the wrong way round
+  float s = fract(vGlow); vec3 t = diffuseColor.rgb; float l = dot(t, vec3(0.3, 0.55, 0.15)); float on = uNight;
   if (k == 0) totalEmissiveRadiance += t * vec3(1.0, 0.82, 0.6) * 0.1 * on; else if (k == 1) totalEmissiveRadiance += t * 0.42 * on; else if (k == 2) totalEmissiveRadiance += t * (0.05 + 0.85 * smoothstep(0.12, 0.4, l)) * on;
   else if (k == 3) { float f = s > 0.965 ? 0.35 + 0.65 * step(0.3, fract(sin(floor(uTime * 9.0) * 12.99 + s * 99.0) * 43758.5)) : 1.0; float m = max(t.r, max(t.g, t.b)); totalEmissiveRadiance += t * smoothstep(0.1, 0.5, m) * (0.2 + 1.7 * on) * f; }
   else if (k == 4) { totalEmissiveRadiance += t * directionalLights[0].color * max(dot(-normal, directionalLights[0].direction), 0.0) * 0.11; } }`);
   }];
-  m.customProgramCacheKey = () => 'signs-v2'; world.setupMaterial(m); return m;
+  m.customProgramCacheKey = () => 'signs-v3'; world.setupMaterial(m); return m;
 }

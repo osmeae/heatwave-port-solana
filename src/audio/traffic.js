@@ -19,9 +19,9 @@ class Passing {
     const v = this.v, mx = this.mx, n = this.n, q = v.group.position, p = mx.place(q.x, q.y + 0.6, q.z, 5, 130, this.p), w = velOf(v, this.w), sp = Math.hypot(w.x, w.z), K = this.K, k = this.first ? 0.02 : 0.07; this.first = false;
     if (v.dead || v.stowed) { mx.put(n.out.gain, 0, 0.1); return; } const dop = mx.doppler(p, w.x, w.y, w.z), acc = clamp((sp - this.sp) / Math.max(dt, 0.01), -8, 8); this.sp = soft(this.sp, sp, 8, dt);
     if (!v.kinematic && v.rpm && v.dyn) { this.y = soft(this.y, clamp((v.rpm - 850) / (v.T.fast ? 6550 : 5150), 0, 1), 9, dt); this.gas = soft(this.gas, v.dyn.gas, 9, dt); }
-    else { let g = 0; while (sp > TOP[g]) g++; const lo = g ? TOP[g - 1] * 0.55 : 0; this.y = soft(this.y, sp < 0.4 ? 0 : 0.12 + 0.24 * clamp((sp - lo) / (TOP[g] - lo), 0, 1) + clamp(acc, 0, 3) * 0.05, 4, dt); this.gas = soft(this.gas, clamp(0.16 + acc * 0.28 + sp * 0.006, 0.03, 1), 5, dt); }
+    else { let g = 0; while (sp > TOP[g]) g++; const lo = g ? TOP[g - 1] * 0.55 : 0; this.y = soft(this.y, sp < 0.4 ? 0 : 0.12 + 0.24 * clamp((sp - lo) / (TOP[g] - lo), 0, 1) + clamp(acc, 0, 3) * 0.05 + (v.revT > 0 ? 0.55 : 0), v.revT > 0 ? 9 : 4, dt); this.gas = soft(this.gas, clamp(0.16 + acc * 0.28 + sp * 0.006, 0.03, 1), 5, dt); }
     // police and racers slide too; heavy cars let the air out of their brakes when they stop
-    const S = v.kinematic ? null : v.dyn; let sl = 0; if (S && S.slide) for (let i = 0; i < 4; i++) if (S.touch[i] && S.rho[i] > 0.9 && S.surf[i] !== 'grass' && S.surf[i] !== 'sand') sl = Math.max(sl, S.slide[i]); this.sl = soft(this.sl || 0, sl, sl > (this.sl || 0) ? 12 : 7, dt);
+    const S = v.kinematic ? null : v.dyn; let sl = v.kinematic && v.peel > 0 ? 6 : 0; if (S && S.slide) for (let i = 0; i < 4; i++) if (S.touch[i] && S.rho[i] > 0.9 && S.surf[i] !== 'grass' && S.surf[i] !== 'sand') sl = Math.max(sl, S.slide[i]); this.sl = soft(this.sl || 0, sl, sl > (this.sl || 0) ? 12 : 7, dt);
     if (this.sl > 1.2 || this.sq) { const L = (this.sq ||= mx.loop('squeal', { filter: true, place: true, send: 0.3 })); L.set(ss(1.5, 7, this.sl) * 0.5 * p.g * (this.wall ? 0.4 : 1), (0.84 + 0.012 * Math.min(12, this.sl)) * dop, p.lp, 0.05); L.at(p, 0.05); if (!L.on && this.sl < 0.3) { L.end(); this.sq = null; } }
     if (K.heavy) { if (sp > 3) this.roll = true; else if (sp < 0.4 && this.roll) { this.roll = false; mx.shot('airbrake', { pos: q, g: 0.4, ref: 7, far: 110, send: 0.15 }); } }
     if (n.s1) {
@@ -60,8 +60,8 @@ export class Traffic {
     this.odd = !this.odd; for (let i = this.odd ? 1 : 0; i < this.voices.length; i += 2) if (this.voices[i].n) this.voices[i].update(dt * 2); // every other frame is enough
     for (const s of this.sirens) s.update(dt, s.v === own, s.wall);
   }
-  // somebody leans on the horn: once, twice, or long
-  horn(v) {
-    const mx = this.mx, q = v.group.position, name = hornOf(v), r = Math.random(), kin = r < 0.45 ? [0.32] : r < 0.75 ? [0.14, 0.3] : [0.75 + Math.random() * 0.5], rate = 0.97 + ((v._hr ??= Math.random()) * 0.07); let t = 0; for (const len of kin) { mx.shot(name, { bus: 'world', g: 0.75, pos: q, ref: 9, far: 260, send: 0.35, rate, len, wait: t, soft: 0.012, out: 0.04, prio: 1, v: 0 }); t += len + 0.09; }
+  // somebody leans on the horn: once, twice, or long. `how`: seconds of each blow, else it is left to chance
+  horn(v, how) {
+    const mx = this.mx, q = v.group.position, name = hornOf(v), r = Math.random(), kin = how || (r < 0.45 ? [0.32] : r < 0.75 ? [0.14, 0.3] : [0.75 + Math.random() * 0.5]), rate = 0.97 + ((v._hr ??= Math.random()) * 0.07); let t = 0; for (const len of kin) { mx.shot(name, { bus: 'world', g: 0.75, pos: q, ref: 9, far: 260, send: 0.35, rate, len, wait: t, soft: 0.012, out: 0.04, prio: 1, v: 0 }); t += len + 0.09; }
   }
 }

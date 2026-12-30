@@ -11,7 +11,7 @@ const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 
 class Shape {
   constructor(lod) { this.id = 0; this.lod = lod; this.p = []; this.n = []; this.uv = []; this.leaf = []; this.axis = []; this.i = []; this.at = [0, 0]; }
-  v(p, n, u, v, shade, sway, flut, kind) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.uv.push(u, v); this.leaf.push(sat(shade), sat(sway), sat(flut), kind === 1 ? 1 + this.id : kind); this.axis.push(this.at[0], this.at[1], this.lod); return this.p.length / 3 - 1; }
+  v(p, n, u, v, shade, sway, flut, kind) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.uv.push(u, v); this.leaf.push(sat(shade), sat(sway), flut < 0 ? Math.max(-1, flut) : sat(flut), kind === 1 ? 1 + this.id : kind); this.axis.push(this.at[0], this.at[1], this.lod); return this.p.length / 3 - 1; }
   next() { this.k = ((this.k || 0) + 0.618034) % 1; this.id = this.k * 0.4; } // the next leaf (numbers spread evenly between 0 and 0.4)
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   // grid of points f(i, j) -> vertex index
@@ -114,7 +114,7 @@ function bush(kind, lod) {
 function hedge(lod) {
   const m = new Shape(lod), r = rand(77), H = 1.5, D = 0.4, hub = [0, 0.7, 0], q = UV('dark', 0.5, 0.5); const face = (a, b, c, d, n) => m.quad(...[a, b, c, d].map((p) => m.v(p, n, q[0], q[1], p[1] < 0.1 ? 0.4 : 0.75, p[1] * 0.1, 0, 0)));
   const x = 1, y = H - 0.1, z = D - 0.09; face([-x, 0, z], [x, 0, z], [x, y, z], [-x, y, z], [0, 0.2, 1]); face([x, 0, -z], [-x, 0, -z], [-x, y, -z], [x, y, -z], [0, 0.2, -1]); face([-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z], [0, 1, 0]); face([x, 0, z], [x, 0, -z], [x, y, -z], [x, y, z], [1, 0, 0]); face([-x, 0, -z], [-x, 0, z], [-x, y, z], [-x, y, -z], [-1, 0, 0]);
-  const put = (p, n, s) => { const a = r() * TAU, w = n[1] ? [cos(a), 0.15, sin(a)] : n[2] ? [cos(a), sin(a), n[2] * 0.25] : [n[0] * 0.25, sin(a), cos(a)], d = norm(w); const side = norm(cross(d, n)), up = n; m.sheet(1, 1, (u, v) => { const c = add(add(add(p, d, (u - 0.5) * s), side, (v - 0.5) * s), n, 0.05 + 0.13 * u), t = UV('broad', 0.06 + 0.88 * v, 1 - 0.94 * u); return m.v(c, norm(add([up[0], up[1] + 0.35, up[2]], d, 0.25)), t[0], t[1], mix(0.7, 1, sat(c[1] / H)) * mix(0.8, 1, u), c[1] * 0.12, 0.5 * u, 1); }); };
+  const put = (p, n, s) => { const a = r() * TAU, w = n[1] ? [cos(a), 0.15, sin(a)] : n[2] ? [cos(a), sin(a), n[2] * 0.25] : [n[0] * 0.25, sin(a), cos(a)], d = norm(w); const side = norm(cross(d, n)), up = n; m.sheet(1, 1, (u, v) => { const c = add(add(add(p, d, (u - 0.5) * s), side, (v - 0.5) * s), n, 0.05 + 0.13 * u), t = UV('broad', 0.06 + 0.88 * v, 1 - 0.94 * u); return m.v(c, norm(add([up[0], up[1] + 0.35, up[2]], d, 0.25)), t[0], t[1], mix(0.7, 1, sat(c[1] / H)) * mix(0.8, 1, u), c[1] * 0.12, -0.02 - 0.5 * u, 1); }); }; // (less than nothing: no light comes through from behind, a hedge is dense)
   const nx = lod ? 4 : 6, s = lod ? 0.95 : 0.8; for (const sd of [-1, 1]) for (let j = 0; j < (lod ? 2 : 4); j++) for (let i = 0; i < nx; i++) put([mix(-x, x, (i + 0.5 + r.r(-0.25, 0.25)) / nx), lod ? 0.38 + j * 0.68 : 0.22 + j * 0.36 + r.r(-0.08, 0.08), sd * z], [0, 0, sd], s * r.r(0.9, 1.15)); for (let j = 0; j < (lod ? 1 : 2); j++) for (let i = 0; i < nx; i++) put([mix(-x, x, (i + 0.5) / nx), y, (lod ? 0 : j - 0.5) * 0.4 + r.r(-0.1, 0.1)], [0, 1, 0], s * r.r(1, 1.2)); for (const sd of [-1, 1]) for (let j = 0; j < (lod ? 1 : 2); j++) put([sd * x, 0.45 + j * 0.65, 0], [sd, 0, 0], s);
   void hub; return m;
 }

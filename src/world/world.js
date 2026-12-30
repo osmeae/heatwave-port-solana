@@ -214,14 +214,12 @@ gl_FragColor.rgb *= uNeon * vThin;`,
       // a thin square tube, good enough at street distance with bloom
       const w = t.w || 0.032;
       const up = Math.abs(dy) > 0.9 * L;
-      const ox = up ? w : 0, oz = up ? 0 : w, oy = up ? 0 : w;
-      g.quad([t.a[0] - ox, t.a[1] - oy, t.a[2] - oz], [t.b[0] - ox, t.b[1] - oy, t.b[2] - oz], [t.b[0] + ox, t.b[1] + oy, t.b[2] + oz], [t.a[0] + ox, t.a[1] + oy, t.a[2] + oz], [0, 0, 1, 0, 1, 1, 0, 1], c);
-      g.quad([t.a[0] + ox, t.a[1] + oy, t.a[2] + oz], [t.b[0] + ox, t.b[1] + oy, t.b[2] + oz], [t.b[0] - ox, t.b[1] - oy, t.b[2] - oz], [t.a[0] - ox, t.a[1] - oy, t.a[2] - oz], [0, 0, 1, 0, 1, 1, 0, 1], c);
-      const ox2 = up ? 0 : 0, oz2 = up ? w : 0, oy2 = up ? 0 : 0;
-      if (up) {
-        g.quad([t.a[0], t.a[1], t.a[2] - w], [t.b[0], t.b[1], t.b[2] - w], [t.b[0], t.b[1], t.b[2] + w], [t.a[0], t.a[1], t.a[2] + w], [0, 0, 1, 0, 1, 1, 0, 1], c);
-        g.quad([t.a[0], t.a[1], t.a[2] + w], [t.b[0], t.b[1], t.b[2] + w], [t.b[0], t.b[1], t.b[2] - w], [t.a[0], t.a[1], t.a[2] - w], [0, 0, 1, 0, 1, 1, 0, 1], c);
-      }
+      // flat ribbons, seen from both sides; an upright tube is two of them crossed. Their "normal" points to the edge, not out of the plane: neonMat widens a tube along it
+      const ribbon = (ox, oy, oz) => {
+        const v = g.vc, k = 1 / Math.hypot(ox, oy, oz); for (const [p, q] of [[t.a, -1], [t.b, -1], [t.b, 1], [t.a, 1]]) g.vert(p[0] + ox * q, p[1] + oy * q, p[2] + oz * q, ox * k * q, oy * k * q, oz * k * q, 0, 0, c);
+        g.idx.push(v, v + 1, v + 2, v, v + 2, v + 3, v, v + 2, v + 1, v, v + 3, v + 2);
+      };
+      if (up) { ribbon(w, 0, 0); ribbon(0, 0, w); } else ribbon(0, w, w);
     }
     // beach and cafe umbrellas
     for (const u of P.umbrellas) if (!u.own) umbrella(cb.get(u.x, u.z, 'vcolor'), u);
@@ -255,10 +253,10 @@ gl_FragColor.rgb *= uNeon * vThin;`,
   update(dt, camPos) {
     this.uniforms.uTime.value += dt;
     const sky = this.sky, on = sky.lamps;
-    this.uniforms.uNight.value = Math.max(sky.night, on * 0.9);
+    this.uniforms.uNight.value = Math.max(sky.night, on * 0.9) * (1 - 0.97 * sky.cut);
     this.uniforms.uDay.value = Math.min(1, sky.lum * 1.2);
     this.uniforms.uHour.value = sky.hour;
-    this.uniforms.uNeon.value = 0.12 + on * 0.66;
+    this.uniforms.uNeon.value = (0.12 + on * 0.66) * (1 - 0.9 * sky.cut);
     for (const q of this.sandLife || []) { const d = Math.hypot(q.c.x - camPos.x, q.c.y - camPos.y, q.c.z - camPos.z) - q.r; q.m.visible = d < 330 * this.engine.q.drawDist; q.m.castShadow = d < 12; }
     if (this.nature) this.nature.update(dt, camPos);
     this.light.update(dt, sky);

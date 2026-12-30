@@ -13,8 +13,8 @@ import { Screens } from './screens.js';
 import { Later } from './later.js';
 
 // phones: what stands in the column beside the map, and in the one under the buttons (from top to bottom; the order is set in hud-style.js)
-const BESIDE = ['.hud-br', '.hwc-sc', '.hws-hud', '.hwc-pop', '.hwc-meter'], UNDER = ['.hud-radio', '#hwcs'];
-const TEXT = [0.88, 1, 1.18, 1.38], RANK = { use: 3, enter: 2, mouse: 1 };
+const BESIDE = ['.hud-br', '.hwv', '.hwr', '.hwc-sc', '.hws-hud', '.hwc-pop', '.hwc-meter'], UNDER = ['.hud-radio', '#hwcs'];
+const TEXT = [0.88, 1, 1.18, 1.38], RANK = { offer: 4, use: 3, enter: 2, mouse: 1 };
 // plain text with <b>...</b> allowed, nothing else
 const rich = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/&lt;(\/?)b&gt;/g, '<$1b>').replace(/&lt;(\/?)b>/g, '<$1b>');
 const SIGN = [[/police|cop|officer|arrest|bail|fine\b|record/i, 'shield'], [/hospital|patched|health|doctor|apartment/i, 'heart'], [/ammo|rounds|gun|pistol|weapon|grenade/i, 'gun'], [/\$|cash|bought|parcel/i, 'bag'], [/tyre|car\b|paint|garage/i, 'car'], [/save|game|device|tab\b/i, 'clock'], [/helicopter|rotor/i, 'heli'], [/plane|propeller|gear|landing/i, 'plane'], [/token/i, 'sun'], [/jump|stunt/i, 'ramp']];

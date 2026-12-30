@@ -15,7 +15,7 @@ attribute vec4 aLeaf; attribute vec4 aAxis; uniform float uTime; uniform vec3 uE
 varying vec4 vLeaf; varying vec3 vFade; vec3 plP = vec3(0.0), plN = vec3(0.0, 1.0, 0.0); vec2 plUv = vec2(0.0);
 void plant(vec3 pos, vec3 nor, vec2 tuv) {
   mat4 m = instanceMatrix; float q = m[0][3]; vec3 root = m[3].xyz, ax = m[0].xyz, ay = m[1].xyz, az = m[2].xyz; float size = length(ay), d = distance(root, uEye), e0 = aAxis.z * uLodK, e1 = aAxis.w * uLodK; vLeaf = aLeaf; plUv = tuv;
-  float sway = aLeaf.y, flut = aLeaf.z; if (aAxis.z < -0.5) { e0 = 0.0; pos.y *= 1.0 - smoothstep(0.5 * e1, e1, d); } // lawn: blades get shorter with the distance
+  float sway = aLeaf.y, flut = abs(aLeaf.z); if (aAxis.z < -0.5) { e0 = 0.0; pos.y *= 1.0 - smoothstep(0.5 * e1, e1, d); } // lawn: blades get shorter with the distance
   if (aLeaf.w > 1.5) { // far picture: a side view that faces the eye (or the sun, for shadows) and a view from above
     int k = int(m[2][3] + 0.5); vec4 A = uFarA[k]; vec3 C = uFarC[k]; e0 = C.z * uLodK; float up = (q - 1.0) * C.x; vec3 r = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]) + vec3(1e-5, 0.0, 0.0)), dir = normalize(vec3(ax.x, 0.0, ax.z)); sway = 0.7; flut = 0.0;
     if (pos.y < 2.5) { float y = pos.y < 0.5 ? 0.0 : pos.y < 1.5 ? A.z : A.y, v = y / A.y, lean = (dot(dir, r) - 1.0 + (q - 1.0) * dot(dir, r)) * C.y * min(1.0, y / max(A.z, 0.1)); plP = root + r * (pos.x * A.x + lean) * size + vec3(0.0, (y + (pos.y > 0.5 ? up : 0.0)) * size, 0.0); plUv = uFarS[k].xy + uFarS[k].zw * vec2(pos.x * 0.5 + 0.5, v); plN = normalize(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * 0.45 + r * pos.x * 0.7 + vec3(0.0, 0.35 + 0.35 * step(1.5, pos.y), 0.0)); sway *= step(0.5, pos.y); }
@@ -34,8 +34,8 @@ const COVER = `vec2 d1 = dFdx(vMapUv) * ${LEAF_SIZE}.0, d2 = dFdy(vMapUv) * ${LE
 const FRAG = `
 { vec4 tx = texture2D(map, vMapUv, -0.6); ${COVER}
   gLeafK = step(0.5, vLeaf.w); float n = vLeaf.w > 1.9 || vFade.z > 120.0 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) : gLeafK > 0.5 ? (vLeaf.w - 1.0) * 2.5 : 0.5; if (n >= vFade.y + 0.001 || n < 1.0 - vFade.x) discard; // levels of detail are exchanged leaf by leaf, far away pixel by pixel
-  float t = vLeaf.y, lum = dot(tx.rgb, vec3(0.3, 0.6, 0.1)), green = smoothstep(0.0, 0.06, tx.g - max(tx.r * 0.92, tx.b)) * gLeafK; tx.rgb *= mix(vec3(1.0), mix(vec3(0.84, 0.93, 0.88), vec3(1.2, 1.08, 0.78), t), green); // no two plants have the same green
-  tx.rgb *= mix(1.0, 0.9 + 0.2 * fract(t * 7.0), 1.0); diffuseColor = vec4(tx.rgb * vLeaf.x, tx.a); gThru = tx.rgb * mix(vec3(1.0), vec3(1.35, 1.5, 0.5), green) * gLeafK * mix(0.5, 1.0, vLeaf.x); gShine = gLeafK * vLeaf.x * smoothstep(0.02, 0.2, lum); }`;
+  float t = vLeaf.y, lum = dot(tx.rgb, vec3(0.3, 0.6, 0.1)), green = smoothstep(0.0, 0.06, tx.g - max(tx.r * 0.92, tx.b)) * gLeafK; tx.rgb *= mix(vec3(1.0), mix(vec3(0.84, 0.93, 0.88), vec3(1.2, 1.08, 0.78), t), green); tx.rgb = mix(tx.rgb, vec3(lum) * vec3(1.04, 1.0, 0.86), 0.16 * green); // no two plants have the same green, and none is as green as paint
+  tx.rgb *= mix(1.0, 0.9 + 0.2 * fract(t * 7.0), 1.0); diffuseColor = vec4(tx.rgb * vLeaf.x, tx.a); gThru = tx.rgb * mix(vec3(1.0), vec3(1.35, 1.5, 0.5), green) * gLeafK * mix(0.5, 1.0, vLeaf.x) * (vLeaf.z < 0.0 ? 0.2 : 1.0); gShine = gLeafK * vLeaf.x * smoothstep(0.02, 0.2, lum); }`;
 const FRAG_PARS = `
 varying vec4 vLeaf; varying vec3 vFade; float gLeafK = 0.0, gShine = 0.0; vec3 gThru = vec3(0.0);`;
 // a leaf in the light: soft on the side towards the sun, glowing on the other side, brightest when one looks through it at the sun
@@ -75,7 +75,7 @@ const CELL = 48;
 export function plantGeometry(shape, d0, d1) {
   const g = new THREE.BufferGeometry(), n = shape.p.length / 3, ax = new Float32Array(n * 4), lf = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { ax[i * 4] = shape.axis[i * 3]; ax[i * 4 + 1] = shape.axis[i * 3 + 1]; ax[i * 4 + 2] = d0; ax[i * 4 + 3] = d1; for (let k = 0; k < 4; k++) lf[i * 4 + k] = Math.round(shape.leaf[i * 4 + k] * (k < 3 ? 255 : 1)); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(shape.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(shape.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(shape.uv, 2)); g.setAttribute('aAxis', new THREE.BufferAttribute(ax, 4));
-  const L = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) L[i] = i % 4 < 3 ? lf[i] / 255 : lf[i]; g.setAttribute('aLeaf', new THREE.BufferAttribute(L, 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(shape.i), 1)); return g;
+  const L = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) L[i] = i % 4 < 3 ? (shape.leaf[i] < 0 ? shape.leaf[i] : lf[i] / 255) : lf[i]; g.setAttribute('aLeaf', new THREE.BufferAttribute(L, 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(shape.i), 1)); return g;
 }
 function farGeometry() { // rows: ground, lower edge of the crown, top; then the view from above
   const P = [], I = [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4, 6, 8, 7, 6, 9, 8]; for (const y of [0, 1, 2]) P.push(-1, y, 0, 1, y, 0); P.push(-1, 3, -1, 1, 3, -1, 1, 3, 1, -1, 3, 1); const g = new THREE.BufferGeometry(), n = 10, L = new Float32Array(n * 4); for (let i = 0; i < n; i++) L[i * 4 + 3] = 2;

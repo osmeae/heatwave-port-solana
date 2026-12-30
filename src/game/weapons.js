@@ -56,7 +56,7 @@ export class Weapons {
     at.addScaledVector(X, 0.078).addScaledVector(_y.set(0, 1, 0).applyQuaternion(q), 0.034);
     const dir = _v.copy(X).multiplyScalar(TILT_C).addScaledVector(Z, TILT_S), top = _y.copy(Z).multiplyScalar(TILT_C).addScaledVector(X, -TILT_S); // (a pistol grip leans back)
     if (aimPoint && c.aimW > 0.3) { const w = clamp((c.aimW - 0.3) / 0.5, 0, 1) * (1 - (owner.hwRlK || 0)); // (not while he changes the magazine)
-      _b.copy(aimPoint).sub(at).normalize(); dir.lerp(_b, w).normalize(); top.lerp(UP, w); if (Math.abs(top.dot(dir)) > 0.95) top.set(Math.sin(c.heading), 0.2, Math.cos(c.heading)); }
+      _b.copy(aimPoint).sub(at).normalize(); dir.lerp(_b, w); if (c.kick) dir.addScaledVector(UP, c.kick * 0.2); dir.normalize(); top.lerp(UP, w); if (Math.abs(top.dot(dir)) > 0.95) top.set(Math.sin(c.heading), 0.2, Math.cos(c.heading)); }
     const z = _z.crossVectors(dir, top).normalize(); top.crossVectors(z, dir).normalize();
     m.matrix.makeBasis(dir, top, z).setPosition(at); m.matrixWorldNeedsUpdate = true;
   }
@@ -83,6 +83,7 @@ export class Weapons {
       isPlayer = shooter === g.player,
       dir = target.clone().sub(muzzle).normalize(),
       sp = opts.spread || 0;
+    if (!isPlayer && shooter.c && shooter.c.recoil) shooter.c.recoil(0.8);
     dir.x += (Math.random() - 0.5) * sp * 2;
     dir.y += (Math.random() - 0.5) * sp * 2;
     dir.z += (Math.random() - 0.5) * sp * 2;
@@ -160,23 +161,25 @@ export class Weapons {
     };
   }
 
-  punch(p) {
+  // a fist or a foot lands (K: which one, entities/strikes.js)
+  punch(p, K) {
     const g = this.g;
     const f = new THREE.Vector3(Math.sin(p.heading), 0, Math.cos(p.heading));
-    const target = g.peds.nearest(p.renderPos, 1.6, (q) => { const d = q.pos.clone().sub(p.renderPos); d.y = 0; return d.normalize().dot(f) > 0.45 && q.state !== 'down'; });
+    const target = g.peds.nearest(p.renderPos, K.leg ? 1.75 : 1.6, (q) => { const d = q.pos.clone().sub(p.renderPos); d.y = 0; return d.normalize().dot(f) > 0.45 && q.state !== 'down'; });
     if (!target) return;
-    const dir = target.pos.clone().sub(p.renderPos).setY(0).normalize();
+    const dir = target.pos.clone().sub(p.renderPos).setY(0).normalize().applyAxisAngle(UP, K.side); // a hook pushes the head to the side
     g.audio.play('punch', { pos: target.pos });
-    target.damage(22, p, dir, null);
-    if (target.alive && (target.health < 45 || Math.random() < 0.3)) target.knockDown(dir.clone().multiplyScalar(2.5).add(new THREE.Vector3(0, 1.5, 0)), dir.clone().multiplyScalar(35));
+    target.damage(K.dmg, p, dir, null);
+    const last = K.leg || K.under; // a kick or an uppercut ends the row: whoever is weak goes down
+    if (target.alive && (target.health < 40 || Math.random() < (last ? 0.6 : 0.12))) target.knockDown(dir.clone().multiplyScalar(K.leg ? 3.2 : 2.5).add(new THREE.Vector3(0, K.under ? 2.2 : 1.4, 0)), dir.clone().multiplyScalar(K.leg ? 48 : 35));
     if (target.role === 'cop') g.police.crime('assaultcop', target.pos);
     else g.police.crime('assault', target.pos);
-    g.cam.shake(0.15);
+    g.cam.shake(last ? 0.22 : 0.13);
   }
 
   update(dt) {
     const g = this.g, p = g.player;
-    const show = p.weapon === 'pistol' && (p.state === 'foot' || (p.state === 'enter' && !p.entry?.tank)); // both hands are needed on a tank
+    const show = p.weapon === 'pistol' && !(p.hwAway && p.hwDraw) && (p.state === 'foot' || (p.state === 'enter' && !p.entry?.tank)); // both hands are needed on a tank
     this.placeGun(p, p.c, p.c.aim, show);
   }
 }

@@ -391,7 +391,7 @@ export class Vehicle {
     this.hwPv0 = this.kinYaw = undefined;
     this.kinYawRate = 0;
     this.parked = !!opts.parked;
-    this.mission = this.police = false; this.isPolice = this.type === 'police'; this.hwL = 0; this.hwW = this.lastShooter = null; // cars are used again for others: nothing of the last life may stay
+    this.mission = this.police = false; this.wheelman = null; this.isPolice = this.type === 'police'; this.hwL = 0; this.hwW = this.lastShooter = null; // cars are used again for others: nothing of the last life may stay
     this.slip = 0;
     this.grounded = true;
     this.lastImpact = null;
@@ -539,7 +539,7 @@ export class Vehicle {
     if (this.kinematic && f > this.T.mass * 12 && !(this.ai && other && other === this.ai.pv && !other.driver)) { this.makeDynamic(); if (other && !other.kinematic && other.lastVel) this.shareHit(other); } // (pv: an empty car it shoves aside, see traffic.js)
     if (this.parked && f > 1500) this.parked = false;
     if (other && other.T && other.T.armour && !this.T.armour && this.flatT === undefined && (!this.dead || other.T.tank)) this.crushed(other);
-    this.contactT = 2; this.contactWith = other || null;
+    if (other || !(this.contactT > 0)) this.contactWith = other || null; /* a car that was hit is not forgotten because a wheel touched the kerb in the same moment */ this.contactT = 2;
   }
 
   // run over by a tank: every push folds more of the car
@@ -718,7 +718,7 @@ export class Vehicle {
     if (L2) {
       let sky = this.sys.game.sky,
         dark = sky.night > 0.3 || sky.lum < 0.25,
-        occupied = this.driver || (this.ai && !this.ai.crashed);
+        occupied = this.driver || this.wheelman || (this.ai && !this.ai.crashed); // (wheelman: somebody of a street event at the wheel, features/events)
       L2.head.emissiveIntensity =
         this.dead || this.health < 300
           ? 0

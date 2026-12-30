@@ -201,7 +201,7 @@ export class Law {
     return w;
   }
   act(w, dt) {
-    const q = w.ped, sys = this.g.peds, me = this.P.body();
+    const q = w.ped, sys = this.g.peds, me = this.P.body(); if (q.act) HWX.acts.stop(q); // (whatever he was looking at: now he makes the call)
     if (w.phase === 'away' || q.onRoad) { if (w.phase === 'away') { q.fleeT = 3; if (!q.onRoad && q.state !== 'flee') q.flee(me, 6); } else if (q.state !== 'cross' && q.state !== 'wait') q.state = 'cross'; sys.civBrain(q, dt); return; }
     q.speed = damp(q.speed, 0, 7, dt);
     q.heading = angDamp(q.heading, Math.atan2(w.at.x - q.pos.x, w.at.z - q.pos.z), 4, dt);

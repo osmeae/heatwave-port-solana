@@ -44,7 +44,7 @@ export class CarFleet extends FarCars {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(S.I), 1)); try { r.shad = lodChain(g, [0.09, 0.22], { minTris: 60 }); } catch { r.shad = [{ geo: g, error: 0 }]; } r.shad[0].error = 0.03; r.ready = true;
   }
 
-  begin() { super.begin(); this.tick++; this.now = performance.now(); this.st.near = this.st.mid = this.st.far = 0; this.fx.begin(); const g = this.g, sky = g.sky, L = g.world.light; this.gloom = sky.lamps ?? sky.night; this.wet = L && L.u.clWet ? L.u.clWet.value.x : 0; this.sun = sky.sunUp ? Math.min(1, sky.sunIntensity / 12) : 0; this.quality(); }
+  begin() { super.begin(); this.tick++; this.now = performance.now(); this.st.near = this.st.mid = this.st.far = 0; this.fx.begin(); const g = this.g, sky = g.sky, L = g.world.light; this.gloom = sky.dusk ?? sky.lamps ?? sky.night; this.wet = L && L.u.clWet ? L.u.clWet.value.x : 0; this.sun = sky.sunUp ? Math.min(1, sky.sunIntensity / 12) : 0; this.quality(); }
   end() { super.end(); for (const b of this.sets.values()) if (b.n || b.mesh.visible) b.end(); this.fx.end(); this.mirror.update(); }
 
   // one car: true when it was dealt with here. d: distance to the camera, see: inside the picture and not hidden, px: size of a pixel at 1 m

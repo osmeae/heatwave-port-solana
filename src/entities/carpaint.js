@@ -84,7 +84,7 @@ function share(m, key, glass) {
     else f = f.replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = cRough;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = cMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( cFlake > 0.05 && cPix < 0.004 ) normal = normalize( normal + ( cHash( floor( cvPos * 700.0 ) ) - 0.5 ) * 0.34 * cFlake * ( 1.0 - smoothstep( 0.0012, 0.004, cPix ) ) ); // metal flakes, seen close up')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + LAMPS)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat = cCoat; material.clearcoatF0 = vec3( 0.05 ); material.clearcoatRoughness = 0.045 + 0.16 * cAge * cAge + 0.1 * cvB.a;\n#else\nif ( cCoat > 0.0 ) { material.roughness = mix( material.roughness, 0.16, cCoat * 0.8 ); }\n#endif')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat = cCoat; material.clearcoatF0 = vec3( 0.065 ); material.clearcoatRoughness = 0.045 + 0.16 * cAge * cAge + 0.1 * cvB.a;\n#else\nif ( cCoat > 0.0 ) { material.roughness = mix( material.roughness, 0.16, cCoat * 0.8 ); }\n#endif')
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= cAo; reflectedLight.indirectSpecular *= cAo;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= 0.4 + 0.6 * cAo;\n#endif');
     s.fragmentShader = f;
   }]; m.customProgramCacheKey = () => key; return m;
@@ -101,7 +101,7 @@ export function makeCarMaterials(world, lean) {
 const MIX = [['#eceae4', 17, 0.05], ['#e2e3e2', 7, 0.3], ['#0b0c0e', 15, 0.3], ['#15171b', 6, 0.55], ['#4a4e54', 9, 0.6], ['#2f3338', 7, 0.6], ['#6f757c', 5, 0.65], ['#a9aeb3', 9, 0.72], ['#8e959b', 4, 0.72], ['#16284a', 5, 0.55], ['#27456f', 3, 0.5], ['#8c1519', 4, 0.35], ['#5c1018', 2, 0.5], ['#23392e', 1.5, 0.5], ['#6c6450', 1.5, 0.55], ['#b9ac93', 1.5, 0.6], ['#5b2f1a', 1, 0.55], ['#a7480f', 1, 0.45], ['#3d6b86', 1.5, 0.5]];
 const WORK = [['#eceae4', 70, 0.02], ['#a9aeb3', 8, 0.6], ['#0b0c0e', 6, 0.2], ['#16284a', 7, 0.3], ['#4a4e54', 6, 0.5], ['#8c1519', 3, 0.1]], FAST = [['#9e1216', 20, 0.3], ['#0b0c0e', 13, 0.3], ['#eceae4', 11, 0.1], ['#c2460c', 9, 0.4], ['#d0a10e', 9, 0.25], ['#4a4e54', 10, 0.6], ['#a9aeb3', 8, 0.72], ['#123a7a', 9, 0.5], ['#0f5c66', 5, 0.5], ['#2f6b2c', 4, 0.4]];
 const PASTEL = [['#5fb0a8', 5, 0], ['#d9828a', 4, 0], ['#7fa6c9', 4, 0], ['#d8c07a', 3, 0], ['#0b0c0e', 3, 0], ['#8c1519', 4, 0], ['#c9d3c0', 2, 0]];
-const ONLY = { taxi: '#f7b500', police: '#eceae4', swat: '#12161d', bus: '#e6e6e2', jeep: '#4c5237', mtruck: '#474d33', tank: '#4e5438' }, POOL = { van: WORK, truck: WORK, muscle: FAST, coupe: FAST, ferrari: FAST, concept: FAST, classic: PASTEL };
+const ONLY = { ambulance: '#f2f2ee', fireengine: '#a8141a', sweeper: '#e07a18', taxi: '#f7b500', police: '#eceae4', swat: '#12161d', bus: '#e6e6e2', jeep: '#4c5237', mtruck: '#474d33', tank: '#4e5438' }, POOL = { van: WORK, truck: WORK, muscle: FAST, coupe: FAST, ferrari: FAST, concept: FAST, classic: PASTEL };
 const ARMY = Object.fromEntries(['jeep', 'mtruck', 'tank'].map((t) => [t, new THREE.Color(ONLY[t]).getHex()]));
 const draw = (list, r = Math.random()) => { let s = 0; for (const c of list) s += c[1]; r *= s; for (const c of list) if ((r -= c[1]) <= 0) return c[0]; return list[0][0]; };
 export const pickPaint = (type) => ONLY[type] || draw(POOL[type] || MIX);
@@ -120,7 +120,7 @@ export class CarPaint {
 }
 // how old and how dirty: most cars are fairly clean, a few have dull paint and dusty sills
 export function wear(p, type) {
-  const own = type === 'police' || type === 'taxi' || type === 'swat' || type === 'bus', q = Math.random(), a = own ? q * 0.3 : q < 0.6 ? q * 0.35 : q, d = own ? Math.random() * 0.18 : Math.random() < 0.4 ? 0.02 : 0.08 + Math.random() * Math.random() * 0.75;
+  const own = type === 'police' || type === 'taxi' || type === 'swat' || type === 'bus' || type === 'ambulance' || type === 'fireengine', q = Math.random(), a = own ? q * 0.3 : q < 0.6 ? q * 0.35 : q, d = own ? Math.random() * 0.18 : Math.random() < 0.4 ? 0.02 : 0.08 + Math.random() * Math.random() * 0.75;
   p.userData.hwDU = { value: type === 'van' || type === 'truck' || type === 'pickup' ? Math.min(0.85, d * 1.4) : d }; p.userData.hwAg = a; p.userData.hwB = 0; if (type === 'jeep' || type === 'mtruck' || type === 'tank') { p.userData.hwAg = 1; p.userData.hwDU.value = 0.35 + 0.3 * Math.random(); } // flat army paint, dusty
   p.clearcoat = 1;
 }

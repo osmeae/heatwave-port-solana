@@ -99,7 +99,7 @@ function units(dt) {
 
 // ---------------------------------------------------------------- in the air: radar here, the fighters in fighters.js, the airspace over the base in airspace.js
 function air(dt) {
-  const p = g.player, c = p.state === 'craft' ? p.craft : null, up = !!c && !c.isBoat && p.renderPos.y > 22, me = p.renderPos, vel = P.pace(V()); if (c && c.vel) vel.copy(c.vel); else if (c && c.body) vel.copy(c.body.linvel()); const hunt = up && P.wanted >= 5; airT = hunt ? airT + dt : 0;
+  const p = g.player, c = p.state === 'craft' ? p.craft : null, up = !!c && !c.isBoat && p.renderPos.y > 22, me = p.renderPos, vel = P.pace(V()); if (c && c.vel) vel.copy(c.vel); else if (c && c.body) vel.copy(c.body.linvel()); const hunt = !!c && !c.isBoat && P.wanted >= 5 && (up || (airT > 0 && (c.agl ?? 0) > 2.5)); /* (low over the beach it goes on) */ airT = hunt ? airT + dt : 0;
   // radar: whoever flies high is seen by everybody at four and five stars; low between the houses it loses you
   if (up && P.wanted >= 4 && P.search) { const low = p.renderPos.y < 42; radarT = low ? 0 : radarT + dt; if (radarT > 2.5) { radarT = 1.5; if (!P.seen) { P.search.sight(); if (!A.radar) { A.radar = 1; g.hud.subtitle('Their radar sees you. Fly low, under 40 m, to get out of it.', 6); } } else { P.search.lostT = 0; P.lastKnown.copy(p.renderPos); } } } else if (!up) radarT = 0;
   fighters(dt, me, vel, hunt, airT, up);

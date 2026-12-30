@@ -16,7 +16,7 @@ function charge(stars, why, more = 0) { if (P.wanted < stars) HWX.army.alarmNow(
 
 // something was hit by a gun, rocket or shell of the player. what: a vehicle, helicopter, plane, person or null for the ground and houses
 S.struck = (what, at, big) => {
-  if (!g || HWX.missionPass) return; const base = inFort(at.x, at.z, 4), T = what && what.T, army = !!what && ((T && (T.army || what.army)) || (what.isPlane && what.S.army && !what.bot) || (what.home && what.home.home === 'army' && !what.dead) || (what.soldier && !what.isPlayer)), mine = what && (what.hwMine || what.driver === g.player || what.mine);
+  if (!g || HWX.missionPass || (HWX.airPass && at.y > 25)) return; const base = inFort(at.x, at.z, 4), T = what && what.T, army = !!what && ((T && (T.army || what.army)) || (what.isPlane && what.S.army && !what.bot) || (what.home && what.home.home === 'army' && !what.dead) || (what.soldier && !what.isPlayer)), mine = what && (what.hwMine || what.driver === g.player || what.mine);
   if (T && what.isPolice && !mine) P.crime(big || what.dead || what.health <= 0 ? 'copwreck' : 'copshot', at, what);
   if ((!base && !(army && !mine)) || S.hitT > P.law.t) return; S.hitT = P.law.t + 0.5; charge(base ? 4 : 3, 'armyattack', big ? 32 : 4);
 };
@@ -24,7 +24,7 @@ S.struck = (what, at, big) => {
 HWX.boot.push((G) => { g = G; P = g.police; });
 HWX.tick.push((G, dt) => {
   if (!g || G.state !== 'play' || G.paused || !P.law || !HWX.army) return; const c = aircraft(g.player), me = g.player.renderPos, h = c ? height(c) : 0, up = !!c && h > 1.6, was = S.air; S.air = !c ? 0 : up ? S.air + dt : S.air; S.leaving = Math.max(0, (S.leaving || 0) - dt);
-  const over = !!c && !HWX.missionPass && inFort(me.x, me.z, up ? EDGE : -2) && me.y < TOP; S.over = over && up;
+  const over = !!c && !HWX.missionPass && !HWX.airPass && inFort(me.x, me.z, up ? EDGE : -2) && me.y < TOP; S.over = over && up;
   if (!over) { S.warn = Math.max(0, S.warn - dt * 0.8); S.told = -1; S.stay = 0; if (!c || h > 30) S.landed = false; return; }
   if (!up) { if (was > 4 && !S.landed && (c.isPlane || h < 0.6)) { S.landed = true; charge(3, 'airspace', 40); g.hud.subtitle('You have landed on an army base. The soldiers are coming.', 5); } if (was) S.air = c.isPlane || h < 0.6 ? 0 : S.air; return; }
   if (c.hwArmy && P.wanted < 4) { charge(4, 'airspace'); g.hud.subtitle('They know that this aircraft is stolen.', 5); }

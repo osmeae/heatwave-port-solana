@@ -1,0 +1,25 @@
+// Sounds of the rush: the note that climbs with the chain, banking, losing it, a new toy, and what the toys themselves sound like.
+import { TAU, mk, noise, filt, env, add, burst, thump, thud, metal, norm, fade, loopify, drift } from './kit.js';
+import { drive } from './dsp.js';
+
+// a glassy pluck: one sample, played faster for every step of the chain (features/rush.js picks the step)
+const pluck = (d, sr, t, f, g, len) => { const o = Math.round(t * sr), n = Math.min(d.length - o, Math.round(len * 4 * sr)); for (let i = 0; i < n; i++) { const x = i / sr, e = Math.min(1, x / 0.002) * Math.exp(-x / len); d[o + i] += g * e * (Math.sin(TAU * f * x + 1.4 * Math.exp(-x / 0.03) * Math.sin(TAU * f * 3.01 * x)) + 0.28 * Math.exp(-x / 0.05) * Math.sin(TAU * f * 2 * x)); } return d; };
+const midi = (m) => 440 * Math.pow(2, (m - 69) / 12), end = (d, sr, o = 0.04) => [norm(fade(d, sr, 0, o))];
+
+export const RUSH = {
+  rush_note: { make: (R, sr) => { const d = mk(0.9, sr); pluck(d, sr, 0, midi(64), 1, 0.16); pluck(d, sr, 0.012, midi(71), 0.35, 0.1); return end(d, sr); } },
+  rush_bank: { make: (R, sr) => { const d = mk(1.5, sr); [64, 68, 71, 76, 80].forEach((m, i) => pluck(d, sr, i * 0.055, midi(m), 0.75, 0.2 + i * 0.05)); burst(d, sr, R, 0.05, { type: 'hp', f: 6000, att: 0.1, tau: 0.12, g: 0.12 }); return end(d, sr, 0.1); } },
+  rush_lost: { make: (R, sr) => { const d = mk(0.9, sr); let p = 0; for (let i = 0; i < d.length; i++) { const t = i / sr, f = 330 * Math.pow(2, -t * 2.1); p += (TAU * f) / sr; d[i] = (Math.sin(p) + 0.35 * Math.sin(2.02 * p)) * Math.min(1, t / 0.006) * Math.exp(-t / 0.22); } thump(d, sr, 0, 120, 52, 0.09, 0.8); return end(d, sr); } },
+  toy_new: { make: (R, sr) => { const d = mk(3, sr); burst(d, sr, R, 0, { type: 'bp', f: [500, 7000], q: 0.8, att: 0.42, tau: 0.12, g: 0.8 }); [[52, 0.5, 0.9], [64, 0.5, 0.8], [68, 0.5, 0.7], [71, 0.5, 0.7], [76, 0.62, 0.6], [80, 0.72, 0.5], [83, 0.82, 0.5], [88, 0.94, 0.55]].forEach(([m, t, g]) => pluck(d, sr, t, midi(m), g, 0.55)); thump(d, sr, 0.5, 150, 46, 0.2, 1.2); return end(d, sr, 0.2); } },
+  // gas and flame: a hiss with a rough, low flutter in it
+  nitro: { loop: 1, sr: 0.8, make: (R, sr) => { const a = noise(Math.round(2.5 * sr), R, 'pink'), b = noise(a.length, R); filt(a, sr, 'bp', 420, 0.5); filt(b, sr, 'bp', 3300, 0.6); const w = drift(a.length, sr, R, 38); for (let i = 0; i < a.length; i++) a[i] = a[i] * (0.55 + 1.1 * w[i]) * 2.2 + b[i] * 0.42; drive(a, 1.4); return [norm(loopify(a, sr, 0.5))]; } },
+  nitro_go: { n: 2, make: (R, sr) => { const d = mk(1, sr); burst(d, sr, R, 0, { type: 'bp', f: [5200, 700], q: 0.6, att: 0.012, tau: 0.16, slow: 0.3, share: 0.3, g: 1.2 }); thump(d, sr, 0.004, 130, 44, 0.11, 1.1); return end(d, sr, 0.1); } },
+  nitro_end: { n: 2, make: (R, sr) => { const d = mk(0.8, sr); for (const [t, g] of [[0, 1], [0.09, 0.6], [0.2, 0.42]]) { const at = t * R.in(0.9, 1.2); burst(d, sr, R, at, { type: 'lp', f: [2600, 300], att: 0.0008, tau: 0.02, g }); thump(d, sr, at, 170, 80, 0.025, g * 0.8); } return end(d, sr); } },
+  spring: { n: 2, make: (R, sr) => { const d = mk(1.2, sr); burst(d, sr, R, 0, { type: 'bp', f: [900, 4600], q: 0.7, att: 0.006, tau: 0.12, g: 1 }); thud(d, sr, R, 0, 70, 0.05, 1.4, 0.7); metal(d, sr, R, 0.005, 210, 0.35, 0.35, 7); return end(d, sr); } },
+  shock: { n: 2, make: (R, sr) => { const d = mk(1.7, sr); let p = 0; for (let i = 0; i < d.length; i++) { const t = i / sr, f = 98 + 26 * Math.exp(-t / 0.06); p += f / sr; const q = p % 1; d[i] = ((q < 0.42 ? 1 : -0.7) + (2 * ((p * 1.26) % 1) - 1) * 0.7) * Math.min(1, t / 0.006) * (t < 0.42 ? 1 : Math.exp(-(t - 0.42) / 0.07)); } filt(d, sr, 'lp', 2600, 0.8); drive(d, 1.6); thump(d, sr, 0, 110, 32, 0.3, 1.3); burst(d, sr, R, 0, { type: 'lp', f: [3000, 160], att: 0.002, tau: 0.16, slow: 0.4, share: 0.3, g: 1.2 }); return end(d, sr, 0.15); } },
+  oil: { n: 2, make: (R, sr) => { const d = mk(1, sr); for (let i = 0; i < 9; i++) burst(d, sr, R, i * R.in(0.05, 0.085), { type: 'bp', f: [R.in(300, 700), 180], q: 1.6, att: 0.01, tau: 0.035, g: R.in(0.5, 1) }); burst(d, sr, R, 0, { type: 'bp', f: 1500, q: 0.6, att: 0.05, tau: 0.18, g: 0.3 }); return end(d, sr); } },
+  tacks: { n: 2, make: (R, sr) => { const d = mk(1.1, sr); for (let i = 0; i < 22; i++) metal(d, sr, R, R() * R() * 0.7, R.in(1700, 3900), 0.05, R.in(0.2, 0.7), 5, 0.2); return end(d, sr); } },
+  jam: { make: (R, sr) => { const d = mk(1.5, sr); let p = 0; for (let i = 0; i < d.length; i++) { const t = i / sr, f = 1500 + 1100 * Math.sin(TAU * 9 * t) * Math.exp(-t * 1.2); p += (TAU * f) / sr; d[i] = Math.sin(p) * 0.4 * (Math.sin(TAU * 31 * t) > 0 ? 1 : 0.15) * Math.exp(-t / 0.5); } add(d, filt(env(noise(d.length, R), sr, (t) => 0.5 * Math.exp(-t / 0.3)), sr, 'bp', 2800, 0.7)); return end(d, sr, 0.1); } },
+  plates: { make: (R, sr) => { const d = mk(0.9, sr); metal(d, sr, R, 0, 620, 0.12, 0.8, 8); burst(d, sr, R, 0.1, { type: 'hp', f: 3500, att: 0.04, tau: 0.16, g: 0.5 }); metal(d, sr, R, 0.42, 820, 0.1, 0.9, 8); return end(d, sr); } },
+};
+

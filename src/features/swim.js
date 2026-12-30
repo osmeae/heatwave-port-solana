@@ -505,7 +505,6 @@ import { rotateBoneWorld, solveTwoBone } from '../entities/characters.js';
     p.grounded = false;
     p.aiming = false;
     p.fireHold = 0;
-    p.punchClock = -1;
     p.reloadT = 0;
     c.punchT = 0;
     c.aimW = 0;

@@ -7,14 +7,18 @@ import { HWX } from '../core/hooks.js';
 import { LightBake, LIGHT_MAX, OFF_MAX, HIGH_MAX, TOP_MAX } from './citylight-bake.js';
 import { AREA, fillBake } from './citylight-town.js';
 import { districtOf } from './citygen.js';
+import { smooth } from '../core/utils.js';
+import { LEAN_END, LEAN_MAPS, armOnce, leanBegin, leanPars, leanWet, softShadow } from './leanlight.js';
 
 const PARS = `
 uniform highp sampler2DArray clMap; uniform sampler2D clSun; uniform vec4 clBox; uniform vec4 clK; uniform vec4 clWet;
-uniform vec3 clEnv; uniform vec3 clGrd; uniform vec3 clWal; uniform vec3 clBou; uniform vec3 clIn; uniform float clFill;
+uniform vec3 clEnv; uniform vec3 clGrd; uniform vec3 clWal; uniform vec3 clBou; uniform vec3 clIn; uniform float clFill; uniform vec3 clDrift;
 // every lamp comes on at its own moment while clK.y goes from 0 to 1
 float clLamp( vec2 p ) { float a = 0.5 + 0.5 * sin( p.x * 0.093 + sin( p.y * 0.031 ) * 2.0 ) * sin( p.y * 0.087 + 1.3 ); return smoothstep( a * 0.75, a * 0.75 + 0.2, clK.y ); }
 float clHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float clNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( clHash( i ), clHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( clHash( i + vec2( 0.0, 1.0 ) ), clHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
+// Shadows of the clouds, some hundred metres wide, drifting over town, beach and sea: 1 in the sun, less below a cloud. Three sines instead of a picture. clK.w: how strong
+float clCloud( vec2 p ) { p = p * 0.0074 + clDrift.xy; float c = sin( p.x + 1.7 * sin( p.y * 0.83 ) ) * sin( p.y * 1.13 + 0.4 * p.x ); return 1.0 - clK.w * smoothstep( 0.12, 0.52, c ); }
 // how much of the skyline still stands above height y
 float clAbove( float y, float a ) { return max( 0.0, 1.0 - max( y - 0.4, 0.0 ) * a * a * 0.25 ); }
 // a mirror in the street does not show sky everywhere: below the skyline it shows house walls, below the horizon the ground
@@ -110,7 +114,7 @@ const SUN = `#if defined( USE_SHADOWMAP ) && defined( CSM_FADE )
       #endif
     }
     #pragma unroll_loop_end
-    if ( hwLit > 0.0 ) { directLight.color *= hwLit; RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+    if ( hwLit > 0.0 ) { directLight.color *= hwLit * clCloud( clP.xz ); RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
   }
   `;
 
@@ -132,7 +136,7 @@ export class CityLight {
     const T = (this.map = new THREE.DataArrayTexture(B.data, B.w, B.d, 3)); T.minFilter = T.magFilter = THREE.LinearFilter; T.needsUpdate = true;
     const S = (this.sunMap = new THREE.DataTexture(B.sunData, B.sw, B.sd, THREE.RGFormat)); S.minFilter = S.magFilter = THREE.LinearFilter; S.unpackAlignment = 1; S.needsUpdate = true;
     // clK: sky map faded in, lamps on, sun map there. clWet: wetness, how low the water stands, time, ripples
-    this.u = { clMap: { value: T }, clSun: { value: S }, clBox: { value: new THREE.Vector4(B.x0, B.z0, 1 / (B.w * B.cell), 1 / (B.d * B.cell)) }, clK: { value: new THREE.Vector4(0, 0, 0, 0) }, clWet: { value: new THREE.Vector4(0, 1, 0, 0) }, clEnv: { value: new THREE.Color(0, 0, 0) }, clGrd: { value: new THREE.Color(0, 0, 0) }, clWal: { value: new THREE.Color(0, 0, 0) }, clBou: { value: new THREE.Color(0, 0, 0) }, clIn: { value: new THREE.Color(0, 0, 0) } };
+    this.u = { clMap: { value: T }, clSun: { value: S }, clBox: { value: new THREE.Vector4(B.x0, B.z0, 1 / (B.w * B.cell), 1 / (B.d * B.cell)) }, clK: { value: new THREE.Vector4(0, 0, 0, 0) }, clWet: { value: new THREE.Vector4(0, 1, 0, 0) }, clEnv: { value: new THREE.Color(0, 0, 0) }, clGrd: { value: new THREE.Color(0, 0, 0) }, clWal: { value: new THREE.Color(0, 0, 0) }, clBou: { value: new THREE.Color(0, 0, 0) }, clIn: { value: new THREE.Color(0, 0, 0) }, clDrift: { value: new THREE.Vector3(0, 0, 0) } };
     this.none = { value: 0 }; this.fill = { value: 0.22 }; this.extra = []; // more fixed lights from features: [x, y, z, r, g, b, reach, kind, nx, nz], see citylight-bake.js. Push before the first frame.
     this.job = null; this.sweep = null; this.at = new THREE.Vector3(0, -1, 0); this.next = new THREE.Vector3(); this.seen = 0;
   }
@@ -141,8 +145,12 @@ export class CityLight {
   hook(sh, m) {
     let f = sh.fragmentShader; if (!f.includes('#include <lights_physical_fragment>') || f.includes('clBox')) return;
     Object.assign(sh.uniforms, this.u); sh.uniforms.clFill = m.userData.clFill ? this.fill : this.none;
-    f = f.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + (m.userData.clSea ? '\n#define CL_SEA' : '') + PARS).replace('#include <lights_physical_fragment>', (m.userData.clSea ? '' : WET) + '#include <lights_physical_fragment>')
-      .replace('#include <lights_fragment_begin>', litChunk).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + SHAPE);
+    const E = this.world.engine, low = !!(E.q && E.q.lean), lean = (low || !!E.temporal) && !m.userData.clSea; // a cheaper sum of the same lights (leanlight.js); the full picture takes it where core/temporal.js smooths the change from one shadow map to the next
+    f = f.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + (m.userData.clSea ? '\n#define CL_SEA' : '') + PARS).replace('#include <lights_physical_fragment>', () => (m.userData.clSea ? '' : lean && low ? leanWet(TOP_MAX) : WET) + '#include <lights_physical_fragment>')
+      .replace('#include <shadowmap_pars_fragment>', () => softShadow(THREE.ShaderChunk.shadowmap_pars_fragment) + (lean ? leanPars(low && E.temporal ? 3 : 5) : ''));
+    if (lean) f = f.replace('#include <lights_fragment_begin>', () => leanBegin(LOOKUP, LAMPS)).replace('#include <lights_fragment_end>', () => LEAN_END).replace('#include <lights_fragment_maps>', () => LEAN_MAPS);
+    else f = f.replace('#include <lights_fragment_begin>', litChunk).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + SHAPE);
+    if (m.defines && 'HW_ARM' in m.defines) f = armOnce(f);
     // a mirror-like highlight can be brighter than the picture format holds; one such pixel would turn the whole frame black in the bloom pass
     f = f.replace('#include <opaque_fragment>', 'if ( ! ( max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ) < 60.0 ) ) outgoingLight = vec3( 60.0 );\n#include <opaque_fragment>');
     if (m.userData.clLens) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= max( 0.02, clLamp( ( cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz ).xz ) );');
@@ -175,10 +183,11 @@ export class CityLight {
   update(dt, sky) {
     const play = HWX.g && HWX.g.state === 'play', K = this.u.clK.value; this.work(play ? 3 : 9); this.followSun(sky.sunUp ? sky.sunDir : sky.moonDir, K.z ? 0.7 : 5);
     if (this.bake.ready) this.seen = Math.min(1, this.seen + dt / 1.5); const inside = (HWX.interiors && HWX.interiors.k) || 0; K.x = this.seen * (1 - inside); K.y = this.bake.ready === 2 ? sky.lamps : 0;
+    { const h = sky.hour, D = this.u.clDrift.value; K.w = sky.sunUp ? 0.52 * smooth(8.8, 11.2, h) * (1 - smooth(17.3, 18.2, h)) * (1 - (sky.weather || 0)) * (1 - inside) : 0; D.x += dt * 0.011; D.y -= dt * 0.005; if (D.x > 6283) D.set(0, 0, 0); D.z = this.world.engine.temporal ? (D.z + 0.618034) % 1 : 0; } // z: soft shadows look somewhere else in every picture. As many clouds as the sky pictures of these hours show; about 1.6 m/s
     const s = sky.sunColor, i = sky.sunUp ? sky.sunIntensity / Math.PI / 1.3 : 0, m = sky.mean, n = sky.lamps, U = this.u;
     { const q = inside * (0.7 + 1.1 * sky.night); U.clIn.value.setRGB(1.1 * q, q, 0.84 * q); if (HWX.hall > 0.01) { const h = HWX.hall * (0.62 + 0.5 * sky.night); U.clIn.value.r += 1.12 * h; U.clIn.value.g += h; U.clIn.value.b += 0.82 * h; } } // rooms have lamps of their own
     U.clBou.value.setRGB(s.r * i * 0.88, s.g * i * 0.83, s.b * i * 0.75); U.clEnv.value.copy(sky.envBelow);
-    { const d = 1 + 0.85 * (1 - n); U.clGrd.value.setRGB(m.r * 0.2 * d, m.g * 0.19 * d, m.b * 0.17 * d); U.clWal.value.setRGB(m.r * 0.22 * d + 0.021 * n, m.g * 0.21 * d + 0.0155 * n, m.b * 0.2 * d + 0.0112 * n); } // houses in the shade; at night their lit windows
+    { const d = 1 + 0.85 * (1 - n), l = 0.45 * (0.3 * m.r + 0.6 * m.g + 0.1 * m.b), r = l + 0.55 * m.r, e = l + 0.55 * m.g, b = l + 0.55 * m.b; U.clGrd.value.setRGB(r * 0.2 * d, e * 0.19 * d, b * 0.17 * d); U.clWal.value.setRGB(r * 0.22 * d + 0.036 * n, e * 0.21 * d + 0.029 * n, b * 0.2 * d + 0.0235 * n); } // houses in the shade; at night their lit windows
   }
   // for the camera's exposure: 1 under the open sky, near 0 in a narrow alley or under a roof
   shade(p) { return p.y > 60 || !this.u.clK.value.z ? 0 : this.bake.shadeAt(p.x, p.y, p.z); }

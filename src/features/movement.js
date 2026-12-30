@@ -18,7 +18,7 @@ HWX.pUpd.push((p, e) => {
 const FIDGET = { m: ['m_idle_look_around_02', 'm_idle_shake_leg_01', 'm_idle_scratch_head_01', 'm_idle_stretch_arms_01', 'm_idle_touch_face_01', 'm_idle_look_around_02'], f: ['f_idle_move_leg_01', 'f_idle_touch_hair_01', 'f_idle_touch_face_01', 'f_idle_shake_leg_01', 'f_idle_touch_hair_01'] };
 HWX.tick.push((g, e) => {
   const p = g.player, c = p && p.c; if (!c || p.state !== 'foot' || c.ragdoll) return;
-  const busy = !p.grounded || p.aiming || p.wantSpeed > 0 || c.moveSpeed > 0.2 || (p.weapon !== 'fists' && p.weapon !== undefined) || p.punchClock >= 0 || p._lock > 0;
+  const busy = !p.grounded || p.aiming || p.wantSpeed > 0 || c.moveSpeed > 0.2 || (p.weapon !== 'fists' && p.weapon !== undefined) || c.hit || p._lock > 0;
   if (busy) { p.stillT = 0; if (p.fidget && c.gesture === p.fidget) c.stopGesture(0.18); p.fidget = null; return; }
   p.stillT = (p.stillT || 0) + e; if (p.fidget && c.gesture !== p.fidget) p.fidget = null;
   if (!c.gesture && p.stillT > (p.fidgetAt || 7)) { p.stillT = 0; p.fidgetAt = 6 + Math.random() * 9; const L = FIDGET[c.sex]; p.fidget = c.playGesture(L[Math.floor(Math.random() * L.length)], false, 0.5, false, true); }
@@ -89,7 +89,14 @@ if (typeof Ped < 'u') {
       }
       r *= this._avk || 1;
     }
-    return S.call(this, e, t, n, r, i);
+    if (r > 0.6 && r < 2.1) this.c.pace = r; // which walk suits him (entities/characters.js)
+    // Bodies have weight: nobody spins round from one picture to the next or stands still at once. What the steering wants is reached with a limited push.
+    const h0 = this.heading, v0 = this.speed, d = S.call(this, e, t, n, r, i);
+    if (e > 1e-3 && e < 0.1 && this.alive) {
+      const w = angWrap(this.heading - h0) / e, was = this._tw || 0, more = Math.abs(w) > Math.abs(was) && w * was >= 0, k = (more ? 55 : 130) * e; this._tw = was + clamp(w - was, -k, k); this.heading = angWrap(h0 + this._tw * e); this.c.turnRate = this._tw;
+      this.speed = v0 + clamp(this.speed - v0, -11 * e, 8.5 * e);
+    } else this._tw = 0;
+    return d;
   };
 }
 

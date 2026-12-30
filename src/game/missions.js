@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/utils.js';
 import { hwMis } from './missions2.js';
 import { hwPh } from '../core/vendor-hooks.js';
+import { HWX } from '../core/hooks.js';
 
 // Three jobs around the island, started by walking into a yellow marker.
 export class Missions {
@@ -123,6 +124,7 @@ export class Missions {
   start(d) {
     let g = this.g;
     this.again = null;
+    if (HWX.mis) HWX.mis.again = null;
     this.active = {
       def: d,
       t: 0,
@@ -377,8 +379,10 @@ export class Missions {
       const n = this.defs.find((q) => !this.done.includes(q.id));
       this.next = n ? { d: n, t: 0 } : null;
     }
+    const def = this.active.def;
     this.cleanup(false);
     g.persist();
+    if (HWX.mis && HWX.mis.onEnd) HWX.mis.onEnd(def, true);
   }
 
   fail(reason) {
@@ -388,7 +392,9 @@ export class Missions {
       g.hud.big('MISSION FAILED', reason, false);
       if (g.deathT === undefined) g.audio.play('wasted', { vol: 0.35 });
       g.hud.timer(null);
+      const d = this.active.def;
       this.cleanup(true);
+      if (HWX.mis && HWX.mis.onEnd) HWX.mis.onEnd(d, false, reason);
     }
   }
 

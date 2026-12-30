@@ -38,7 +38,7 @@ const SAND = `
     float foam = mix(smoothstep(1.0 - dens, 1.24 - dens, ff + 0.03), 0.62 * smoothstep(0.15, 1.2, dens), smoothstep(0.25, 1.0, px)); gSl *= 1.0 - 0.94 * max(sheet, shine); gSl += sheet * (texture2D(uSea, p / 1.9 + vec2(uTime * (s.y < 0.33 ? 0.4 : -0.16), 0.0)).xy - 0.5) * 0.12;
     col = mix(col, wet * (1.0 - 0.12 * sheet), damp); gRough = mix(mix(gRough, 0.66, damp), mix(0.1, 0.62, smoothstep(0.02, 0.35, px)), clamp(max(sheet, shine), 0.0, 1.0)); col = mix(col, vec3(0.8, 0.82, 0.81), foam); gRough = mix(gRough, 0.9, foam); }
   else { col = mix(col, wet, damp); gRough = mix(gRough, 0.7, damp); }
-  gSl *= 1.0 - 0.55 * damp; diffuseColor.rgb = col; }`;
+  gSl *= (1.0 - 0.55 * damp) * mix(0.3, 1.0, smoothstep(0.08, 0.62, dot(directionalLights[0].direction, viewMatrix[1].xyz))); diffuseColor.rgb = col; }`;
 
 export async function makeSand(assets, world) {
   const tex = (n) => assets.texture(n, { srgb: false }), [sand, prints, sea, grime] = await Promise.all([tex('misc/sand.jpg'), tex('misc/prints.jpg'), tex('misc/sea.jpg'), tex('tex/grime.webp')]), low = () => world.engine.qualityName === 'low' || hwPlain();

@@ -26,14 +26,14 @@ O.fire = (s) => {
   m.position.copy(o.p); m.quaternion.setFromUnitVectors(Z, _d.copy(o.v).normalize()); g.engine.scene.add(m); O.list.push(o); O.fired = (O.fired || 0) + 1; return o;
 };
 // one hit is enough: it burns, falls and is counted
-O.kill = (w, by) => { if (!w || w.dead) return; w.lastShooter = by; HWX.gunfx.fireball(w.pos || w.group.position, velocityOf(w, _a).clone(), 1); if (w.isPlane) { w.health = 0; w.crash('shot'); } else if (w.explode) w.explode(); else if (w.fall) w.fall(by); };
+O.kill = (w, by) => { if (!w || w.dead) return; w.lastShooter = by; if (w.bot && w.bot.struck) return void w.bot.struck(w, by); /* (the ace takes more than one) */ HWX.gunfx.fireball(w.pos || w.group.position, velocityOf(w, _a).clone(), 1); if (w.isPlane) { w.health = 0; w.crash('shot'); } else if (w.explode) w.explode(); else if (w.fall) w.fall(by); };
 O.boom = (o, P, v, who = null) => {
   const g = HWX.g, me = o.by === g.player; O.hits++; O.last = P.clone();
   if (v) { if (v.kinematic) v.makeDynamic(); v.health -= !v.T ? (me ? 800 : 300) : v.T.armour ? 230 : 800; /* (v can be a helicopter: no T. His own survives one missile, badly damaged, as the jet does) */ if (me) v.lastShooter = g.player; }
   if (me) for (const c of g.vehicles.list) if (!c.stowed && c.group.position.distanceToSquared(P) < 81 * o.power * o.power) c.lastShooter = g.player;
   { const F = HWX.gunfx, W = HWX.water, sea = W && W.isWater && P.y < W.seaY + 1.2 && W.isWater(P.x, P.z), h = !sea && F.floor(P, _n); if (sea) F.burst(_a.set(P.x, W.seaY, P.z), Y, 'water', o.power); else if (h && !v) F.burst(_a.set(P.x, P.y + 0.8 - h.toi, P.z), _n, F.kindAt(P, h.user), o.power); else if (v) F.burst(P, Y, 'metal', o.power * 0.7); } // earth, dust or water goes up with it
   g.onExplosion(P, o.power, o.from || null); if (HWX.boat && HWX.boat.blast) HWX.boat.blast(P, 9 * o.power, 1);
-  if (me) { if (!(o.from && g.player.vehicle === o.from)) g.police.crime('explosion', P); g.peds.panic(P, g.player, 70); }
+  if (me && !(HWX.airPass && P.y > 25)) { if (!(o.from && g.player.vehicle === o.from)) g.police.crime('explosion', P); g.peds.panic(P, g.player, 70); }
   for (const p of HWX.planes || []) if (!p.dead && p !== o.from) { const d = p.pos.distanceTo(P), R = 10 * o.power; if (d < R && !(me && p === who)) { if (me) p.lastShooter = g.player; p.hurt((125 * (1 - d / R) + 12) * (me ? 1 : 0.55), 0.8); } }
   if (me && who && who !== o.from) O.kill(who, g.player); if (me && HWX.airspace) HWX.airspace.struck(who || v, P, true);
   if (me && o.kind === 'missile' && (who || v) && HWX.airarms) HWX.airarms.tell((who || v).dead || (who || v).health <= 0);
@@ -46,7 +46,7 @@ O.clear = () => { while (O.list.length) end(0); };
 
 // things that fly are not in the physics world the rays look at: near enough is a hit
 const flying = [];
-function targets() { flying.length = 0; const g = HWX.g; for (const h of (HWX.heli && HWX.heli.list) || []) if (!h.dead && h.group.visible !== false) flying.push([h, h.group.position, 2.6]); for (const p of HWX.planes || []) if (!p.dead && p.pos) flying.push([p, p.pos, 3.4]); const c = g.police && g.police.heli; if (c && c.on && c.group) flying.push([c, c.group.position, 2.8]); if (HWX.army && HWX.army.air) for (const a of HWX.army.air) if (a.group && !a.dead) flying.push([a, a.group.position, 3]); }
+function targets() { flying.length = 0; const g = HWX.g; for (const h of (HWX.heli && HWX.heli.list) || []) if (!h.dead && h.group.visible !== false) flying.push([h, h.group.position, 2.6]); for (const p of HWX.planes || []) if (!p.dead && p.pos) flying.push([p, p.pos, 3.4]); const c = g.police && g.police.heli; if (c && c.on && c.group) flying.push([c, c.group.position, 2.8]); if (HWX.army && HWX.army.air) for (const a of HWX.army.air) if (a.group && !a.dead) flying.push([a, a.group.position, 3]); for (const a of HWX.airGame || []) if (!a.dead) flying.push([a, a.pos, a.r || 3]); }
 O.targets = () => { targets(); return flying; };
 
 O.step = (dt) => {

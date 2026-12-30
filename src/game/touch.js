@@ -9,8 +9,8 @@ import './thumbaim.js';
 const mask = (n) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill-rule='evenodd' d='${ICONS[n]}'/></svg>`)}")`;
 // on foot, in the water: what lies in front of you; in something: the way out. Texts that name this button use the same word (prompts.js)
 const ENTER = { car: ['GET IN', 'car'], heli: ['GET IN', 'heli'], plane: ['GET IN', 'plane'], boat: ['GET IN', 'boat'], fun: ['RIDE', 'star'], out: ['EXIT', 'exit'] };
-const SIGNS = { rocket: 'rocket', fire: 'fire', aim: 'aim', 'jump,space': 'jump', q: 'swap', enter: 'car', gas: 'gas', brake: 'brake', handbrake: 'hand2', pause: 'menu', map: 'map', radio: 'radio', camera: 'camera', h: 'horn', hwup: 'up', hwdn: 'down', 'plthr+': 'up', 'plthr-': 'down', plbrk: 'brake' };
-const PEDALS = { gas: 1, brake: 1, handbrake: 1 };
+const SIGNS = { rocket: 'rocket', flare: 'star', fire: 'fire', aim: 'aim', 'jump,space': 'jump', q: 'swap', enter: 'car', gas: 'gas', brake: 'brake', handbrake: 'hand2', nitro: 'gas', pause: 'menu', map: 'map', radio: 'radio', camera: 'camera', h: 'horn', hwup: 'up', hwdn: 'down', 'plthr+': 'up', 'plthr-': 'down', plbrk: 'brake' };
+const PEDALS = { gas: 1, brake: 1, handbrake: 1, nitro: 1 };
 // place on the arc: right, bottom, size in em
 const at = (sel, r, b, s) => `.tc-btns>${sel}{right:${r}em;bottom:${b}em;width:${s}em;height:${s}em}`;
 const CSS = `
@@ -35,7 +35,7 @@ ${at('*', 1.6, 24, 6)}${at('[data-k=fire]', 2.2, 2.6, 8.6)}${at('[data-k=aim]', 
 ${at('[data-k=gas]', 2, 2.2, 9)}${at('[data-k=brake]', 12.4, 2, 7.4)}${at('[data-k=handbrake]', 11, 11.2, 6.2)}${at('[data-k=hwup]', 2.2, 2.6, 8.6)}${at('[data-k=hwdn]', 12.2, 2, 7.2)}${at('[data-k="plthr+"]', 2.2, 2.6, 8.6)}${at('[data-k="plthr-"]', 12.2, 2, 7.2)}${at('[data-k=plbrk]', 11, 11, 6.2)}
 .tc:is([data-st=car],[data-st=boat],[data-st=heli],[data-st=plane],[data-st=ride]) .tc-btns>[data-k=enter]{right:2.2em;bottom:13.4em}
 .tc:is([data-st=swim],[data-st=chute]) .tc-btns>[data-k="jump,space"]{right:2.2em;bottom:2.6em;width:8.6em;height:8.6em}
-.tc.guns .tc-btns>[data-k=fire]{right:21em;bottom:2.4em;width:7.6em;height:7.6em}.tc.guns .tc-btns>[data-k=rocket]{right:19.2em;bottom:11.2em;width:7em;height:7em;background:rgba(255,138,38,.5)}
+.tc.guns .tc-btns>[data-k=fire]{right:21em;bottom:2.4em;width:7.6em;height:7.6em}.tc.guns .tc-btns>[data-k=rocket]{right:19.2em;bottom:11.2em;width:7em;height:7em;background:rgba(255,138,38,.5)}.tc.guns .tc-btns>[data-k=flare]{right:27.6em;bottom:10.4em;width:5.6em;height:5.6em}
 .tc-btns>.tc-b.no{display:none!important}
 body .tc .hww-rl{position:absolute;right:calc(max(1em,env(safe-area-inset-right)) + 22.6em);bottom:calc(max(1em,env(safe-area-inset-bottom)) + 1em);width:6.6em!important;height:6.6em!important;font-size:.66em!important}
 body .tc .hwdive{right:calc(max(1em,env(safe-area-inset-right)) + 9.4em)!important;bottom:calc(max(1em,env(safe-area-inset-bottom)) + 1.5em)!important;width:5.2em;height:5.2em;font-size:1em;background:rgba(20,110,170,.5)!important}
@@ -84,7 +84,7 @@ export class Touch {
     const g = this.g, I = g.input, T = I.touch, st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const root = (this.root = document.createElement('div')); root.className = 'tc'; const b = (k, t, c = '') => `<div class="tc-b ${c}" data-k="${k}">${t}</div>`;
     root.innerHTML = `<div class="tc-zone tc-right"></div><div class="tc-zone tc-left"></div><div class="tc-stick"><div class="tc-knob"></div></div>
-      <div class="tc-btns">${b('fire', 'FIRE', 'big')}${b('aim', 'AIM')}${b('jump,space', 'JUMP')}${b('rocket', 'ROCKET')}${b('q', 'WEAPON')}${b('gas', 'GAS', 'big')}${b('brake', 'BRAKE')}${b('handbrake', 'DRIFT')}${b('enter', 'CAR')}</div>
+      <div class="tc-btns">${b('fire', 'FIRE', 'big')}${b('aim', 'AIM')}${b('jump,space', 'JUMP')}${b('rocket', 'ROCKET')}${b('flare', 'FLARES')}${b('q', 'WEAPON')}${b('gas', 'GAS', 'big')}${b('brake', 'BRAKE')}${b('handbrake', 'DRIFT')}${b('nitro', 'NITRO', 'no')}${b('g', 'TOY', 'no')}${b('enter', 'CAR')}</div>
       <div class="tc-top">${b('pause', 'MENU')}${b('map', 'MAP')}${b('radio', 'RADIO')}${b('camera', 'CAM')}${b('h', 'HORN')}</div><div class="tc-turn">Turn your phone sideways to see more</div>`;
     document.body.appendChild(root); const $ = (s) => root.querySelector(s), left = $('.tc-left'), right = $('.tc-right'), stick = (this.stick = $('.tc-stick')), knob = $('.tc-knob'); this.b = {}; for (const e of root.querySelectorAll('.tc-b')) this.b[e.dataset.k] = e;
     const grab = (e, x) => { try { e.setPointerCapture(x); } catch {} };
@@ -129,8 +129,8 @@ export class Touch {
     const T = this.g.input.touch, B = this.b, own = e.dataset.k; let id = null, keys = '';
     const set = (now) => { if (now === keys) return; const was = keys.split(' '), is = now.split(' '); keys = now; for (const k of was) if (k && !is.includes(k)) { T.buttons.delete(k); B[k].classList.remove('on'); } for (const k of is) if (k && !was.includes(k)) { T.buttons.add(k); T.pressed.add(k); B[k].classList.add('on'); vib(8); } };
     const over = (x, y) => { for (const k in PEDALS) { const b = B[k]; if (b.vis === false) continue; const r = b.getBoundingClientRect(); if (Math.hypot(x - r.x - r.width / 2, y - r.y - r.height / 2) < r.width * 0.56) return k; } return ''; };
-    e.addEventListener('pointerdown', (x) => { x.preventDefault(); x.stopPropagation(); if (id !== null) return; id = x.pointerId; set(own); grab(e, id); });
-    e.addEventListener('pointermove', (x) => { if (x.pointerId !== id) return; if (!keys) { id = null; return; } const k = over(x.clientX, x.clientY); if (k) set(k === 'handbrake' && own !== 'handbrake' ? own + ' handbrake' : k); });
+    e.addEventListener('pointerdown', (x) => { x.preventDefault(); x.stopPropagation(); if (id !== null) return; id = x.pointerId; set(own === 'nitro' ? 'gas nitro' : own); grab(e, id); });
+    e.addEventListener('pointermove', (x) => { if (x.pointerId !== id) return; if (!keys) { id = null; return; } const k = over(x.clientX, x.clientY); if (k) set(k === 'handbrake' && own !== 'handbrake' ? own + ' handbrake' : k === 'nitro' ? 'gas nitro' : k); });
     const off = (x) => { if (x.pointerId === id) { id = null; set(''); } }; e.addEventListener('pointerup', off); e.addEventListener('pointercancel', off); (this.lift ||= []).push(() => { id = null; keys = ''; });
   }
   // which buttons make sense right now
@@ -145,7 +145,7 @@ export class Touch {
     { const k = free || over ? (near && near.kind) || 'car' : 'out', [t, i] = ENTER[k] || ENTER.car; this.word = t; say(B.enter, t); if (B.enter.dataset.i !== i) B.enter.dataset.i = i; }
     if (this.aimOn && !(foot && armed)) { this.aimOn = false; g.input.touch.buttons.delete('aim'); B.aim.classList.remove('on'); }
     { const pick = !!(HWX.arsenal && HWX.arsenal.S.pick); if (pick !== this.picking) { this.picking = pick; document.body.classList.toggle('picking', pick); } }
-    vis(B.fire, foot || !!arms); vis(B.aim, foot && !!armed); vis(B.rocket, arms === 'jet' || arms === 'heli'); vis(B['jump,space'], foot || s === 'swim' || (s === 'chute' && !HWX.chute.S.out)); vis(B.q, foot && !!p.hwOwn && p.hwOwn.size > 1); vis(B.gas, wheels); vis(B.brake, wheels); vis(B.handbrake, s === 'car'); vis(B.enter, !over && (!!near || !free));
+    vis(B.fire, foot || !!arms); vis(B.aim, foot && !!armed); vis(B.rocket, arms === 'jet' || arms === 'heli'); vis(B.flare, arms === 'jet' || arms === 'heli'); vis(B['jump,space'], foot || s === 'swim' || (s === 'chute' && !HWX.chute.S.out)); vis(B.q, foot && !!p.hwOwn && p.hwOwn.size > 1); vis(B.gas, wheels); vis(B.brake, wheels); vis(B.handbrake, s === 'car'); vis(B.enter, !over && (!!near || !free));
     vis(B.radio, s === 'car'); vis(B.camera, !free && !over); vis(B.h, wheels || (s === 'plane' && p.craft.S.id === 'kestrel')); if (B.enter.near !== !!near) { B.enter.near = !!near; B.enter.classList.toggle('lit', !!near); }
     { const fist = !armed && !arms; if (B.fire.fist !== fist) { B.fire.fist = fist; B.fire.classList.toggle('fist', fist); B.fire.textContent = fist ? 'HIT' : 'FIRE'; } }
     if (!this.extra || this.extra < 2) { this.extra = 0; for (const e of this.root.querySelectorAll('.tc-top .tc-b:not([data-k])')) { e.dataset.x = /JOBS/.test(e.textContent) ? 'jobs' : 'phone'; this.b[e.dataset.x] = e; this.extra++; } } vis(B.jobs, foot); vis(B.phone, foot);

@@ -96,7 +96,7 @@ export class SaveGame {
     addEventListener('pagehide', hide); document.addEventListener('freeze', hide);
     document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); else if (this.cloud.ref) this.cloud.look(); });
     addEventListener('online', () => this.cloud.kick()); addEventListener('offline', () => this.emit('status'));
-    if (hwLean() && !this.off) { const send = () => this.cloud.note('starts_' + this.device.id, { v: 1, name: this.device.name, list: JSON.stringify(diary.list) }); this.on('status', () => { if (!this.sent && this.cloud.known) send().then((ok) => { this.sent = ok; }); }); setInterval(() => { if (!document.hidden) send(); }, 120000); }
+    if (!this.off) { const send = () => this.cloud.note('starts_' + this.device.id, { v: 1, name: this.device.name, list: JSON.stringify(diary.list) }); this.on('status', () => { if (!this.sent && this.cloud.known) send().then((ok) => { this.sent = ok; }); }); setInterval(() => { if (!document.hidden) send(); }, hwLean() ? 120000 : 61000); }
     addEventListener('storage', (e) => this.otherTab(e));
     HWX.tick.push((G, dt) => { try { this.tick(dt); } catch (e) { if (!this.tickErr) { this.tickErr = 1; console.error(e); } } });
   }
@@ -312,6 +312,7 @@ export class SaveGame {
   // ---------------- another save in the middle of a game ----------------
   clearWorld() { // ends everything that is going on, without banners
     const g = this.g, p = g.player, X = HWX.mis, I = HWX.interiors && HWX.interiors.x, c = p.craft, T = (f) => { try { f(); } catch (e) { console.warn('[game] clearing', e); } };
+    T(() => { if (HWX.offer) HWX.offer.drop(); if (HWX.life && HWX.life.end) HWX.life.end(); if (HWX.jobs) HWX.jobs.way = HWX.jobs.lift = null; if (X) X.again = null; }); // a race, a call, an event of the game before
     T(() => { if (I) { if (I.menu && I.closeMenu) I.closeMenu(); if (I.act) { const s = g.state; g.state = 'title'; for (const f of HWX.tick) if (I.act) f(g, 0.001); g.state = s; } } });
     T(() => { if (X && X.act && X.endAct) X.endAct(false, null); }); T(() => { if (g.missions.active) g.missions.cleanup(true); g.missions.again = g.missions.next = null; /* they belong to the game before */ });
     T(() => g.police.clear()); T(() => { if (g.hud.mapOpen) g.hud.toggleMap(false); });

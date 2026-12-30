@@ -12,6 +12,7 @@ import { detail, bakeMid } from '../entities/peoplelod.js';
 import { FootShade } from '../entities/footshade.js';
 import { HWX } from './hooks.js';
 import { Prepass, helps } from './prepass.js';
+import { Moving } from './movers.js';
 import { hwPh } from './vendor-hooks.js';
 
 const O3 = THREE.Object3D.prototype, BONE = THREE.Bone.prototype, CELLS = 1;
@@ -66,7 +67,7 @@ export class View {
     g.engine.renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.object.hwOrd - b.object.hwOrd || a.material.id - b.material.id || (a.object.isInstancedMesh === true) - (b.object.isInstancedMesh === true) || a.z - b.z || a.id - b.id); // (single and instanced meshes of one material apart: every change between them costs a program lookup)
     if (helps(g.gpu, hwPh())) try { const D = new Prepass(g.engine); this.scene.updateMatrixWorld(true); D.add(W.group, (W.sandLife || []).map((q) => q.m)); for (const o of this.scene.children) if (/^(airport|isla-brava|fort)$/.test(o.name)) D.add(o, [], 72); g.engine.prepass = D; } catch (x) { console.warn('[game] depth first', x); }
     this.scene.matrixWorldAutoUpdate = false; // update() below does it
-    this.ready = true;
+    g.engine.moving = new Moving(this); this.ready = true;
   }
 
   // ---------- questions other modules may ask ----------

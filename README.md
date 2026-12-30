@@ -44,6 +44,7 @@ Press **K** (or **`**), or open *Cheats* in the menu: pick one from the list or 
 ## Good to know
 
 - It needs a current Chrome, Edge, Firefox or Safari with WebGL 2. *Auto* graphics finds the best quality your computer can show smoothly; if it is slow, choose *Low* or *Medium* in the settings.
+- **Intel MacBook Pro with two graphics chips?** Chrome often draws on the slow one. *Settings, Picture* names the chip in use. If it says Intel, quit Chrome completely (Cmd+Q), open the Terminal and run `open -a "Google Chrome" --args --force-high-performance-gpu`.
 - Your game is saved in your browser, on that device only. *Save codes* on the title take it to another device or into the app.
 - Buildings, most cars, aircraft and rides are built by code, not modelled by hand.
 

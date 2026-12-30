@@ -7,6 +7,8 @@ import { Tuner } from './tuner.js';
 import { HWX } from './hooks.js';
 
 const KEY = 'hwTune', NAMES = { ultra: 'Ultra', high: 'High', medium: 'Medium', low: 'Low' };
+// "ANGLE (Intel Inc., ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)" -> "Intel UHD Graphics 630"
+export const chipName = (card) => { let t = String(card || ''); const m = /Renderer: ([^,]+)/.exec(t) || /^ANGLE \([^,]+, ([^,]+)/.exec(t); if (m) t = m[1]; return t.replace(/\((R|TM)\)/gi, '').replace(/\s*(Direct3D|OpenGL|\(0x|vs_|\/).*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 40); };
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 
 // the time the graphics card itself needs for a picture, where the browser tells (Chrome and Edge on computers mostly do). Answers come some frames later.
@@ -26,8 +28,8 @@ export class AutoTune {
   constructor(game) { this.g = game; this.tuner = null; this.clock = null; this.far = null; this.c0 = 0; this.wait = null; HWX.tune = this; }
 
   // Before the engine exists: which kind of picture to load? Only Low has other shaders and smaller textures, everything else is decided while playing.
-  first(card, cores, memory) { this.card = String(card || '').slice(0, 90); this.guess = guessCard(card, cores, memory); this.saved = read()[this.card] || null; const low = this.saved && this.saved.v === 1 ? this.saved.low : this.guess.low; return low ? 'low' : 'high'; }
-  env() { return { w: Math.max(200, innerWidth), h: Math.max(200, innerHeight), dpr: window.devicePixelRatio || 1, lean: !!this.g.engine.q.lean, phone: hwRich() ? 2 : hwPh(), once: helps(this.card || this.g.gpu, hwPh()), full: this.g.settings.sharp === 'full' }; }
+  first(card, cores, memory) { this.card = String(card || '').slice(0, 90); this.guess = guessCard(card, cores, memory); this.saved = read()[this.card] || null; const low = this.saved && this.saved.v === 2 ? this.saved.low : this.guess.low; return low ? 'low' : 'high'; }
+  env() { return { w: Math.max(200, innerWidth), h: Math.max(200, innerHeight), dpr: window.devicePixelRatio || 1, lean: !!this.g.engine.q.lean, phone: hwRich() ? 2 : hwPh(), once: helps(this.card || this.g.gpu, hwPh()), over: !!this.g.engine.temporal, full: this.g.settings.sharp === 'full' }; }
   get auto() { const q = this.g.settings.quality; return !q || q === 'auto'; }
 
   // mode: 'auto' or a quality the player (or a test) has chosen
@@ -37,7 +39,7 @@ export class AutoTune {
 
   // ---------- every animation frame ----------
   due(t) {
-    const g = this.g, T = this.tuner; if (!T) return true; const calm = g.state !== 'play' || g.paused || g.hud.mapOpen; if (calm !== this.calm) { this.calm = calm; T.reset(g.state !== 'play'); } // another kind of picture
+    const g = this.g, T = this.tuner; if (!T) return true; const calm = g.state !== 'play' || g.paused || g.hud.mapOpen; if (calm !== this.calm) { this.calm = calm; if (T.test) { T.test = null; this.apply(); } /* an experiment needs an undisturbed half second */ T.reset(g.state !== 'play'); } // another kind of picture
     let go = T.due(t); if (g.engine.pending) go = true; /* a new size is waiting to be drawn */ if (this.screenT === undefined || t - this.screenT > 1000) { this.screenT = t; const e = T.env, dpr = window.devicePixelRatio || 1; if (Math.abs(e.dpr - dpr) > 0.01) { g.engine.resize(); this.resized(); } } return go; // moved to another monitor
   }
   begin() { this.c0 = performance.now(); this.g.engine.clockId = this.tuner ? this.tuner.id : 0; }
@@ -60,8 +62,13 @@ export class AutoTune {
   }
   keep() { try { const all = read(), s = this.tuner.save(), T = this.tuner; if (!T.sure && T.now < 8) return; s.low = this.lowNext(); all[this.card || ''] = s; const names = Object.keys(all); while (names.length > 6) delete all[names.shift()]; localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* storage is blocked: the next start measures again */ } }
   // would the other kind of picture be right next time? Low when even its cheapest form is too slow, the full one when Low has a lot of room
-  lowNext() { const T = this.tuner, l = T.last, was = read()[this.card]; if (T.mode !== 'auto' || !l) return !!(was || this.guess).low; /* Low by choice or after a broken start says nothing about Auto */ if (T.env.lean) return T.speed.g < (hwLean() ? 0.16 : 0.13) || this.guess.g < 0.03; /* (a phone on the light picture must find its way back too) */ return T.speed.g < 0.085 && T.gi >= T.G.length - 2; }
+  lowNext() { const T = this.tuner, l = T.last, was = read()[this.card]; if (T.mode !== 'auto' || !l) return !!(was || this.guess).low; /* Low by choice or after a broken start says nothing about Auto */ if (T.env.lean) return T.speed.g < (hwLean() ? 0.16 : 0.24) || this.guess.g < 0.03; /* (a phone on the light picture must find its way back too) */ return T.speed.g < 0.16 && T.gi >= T.G.soft; }
 
   // what is going on, in plain words (settings screen)
-  words() { const T = this.tuner; if (!T) return ''; const s = T.say(), low = s.fps < 45 ? ', a steady ' + s.fps + ' pictures a second' : ''; if (hwLean()) return `${this.g.engine.q.lean ? 'light picture' : 'best picture'}, ${s.percent}% sharp, ${Math.round(this.g.fps || 0)} pictures a second${this.g.startTook ? '. This start took ' + this.g.startTook + ' seconds' : ''}`; return `${NAMES[s.name] || s.name}, ${s.percent}% resolution${low}`; }
+  words() { const T = this.tuner; if (!T) return ''; const s = T.say(), low = s.fps < 45 ? ', a steady ' + s.fps + ' pictures a second' : ''; if (hwLean()) return `${this.g.engine.q.lean ? 'light picture' : 'best picture'}, ${s.percent}% sharp, ${Math.round(this.g.fps || 0)} pictures a second${this.g.startTook ? '. This start took ' + this.g.startTook + ' seconds' : ''}`; const over = T.env.over && s.percent < s.shown; return `${T.mode === 'auto' && T.env.lean ? 'Light picture' : NAMES[s.name] || s.name}, ${over ? `${s.shown}% resolution, built from pictures of ${s.percent}%` : s.percent + '% resolution'}${low}${this.chip ? ', on ' + this.chip : ''}`; }
+  get chip() { return chipName(this.card || this.g.gpu); }
+  // A Mac with two graphics chips on which the browser took the slow one: the way to the fast one, as a line for the Terminal (settings screen)
+  get slowChip() { const n = navigator; if (hwLean() || !/Macintosh/.test(n.userAgent) || !/Intel/.test(this.chip) || /Iris|Arc/.test(this.chip)) return ''; const b = /Edg\//.test(n.userAgent) ? 'Microsoft Edge' : n.brave ? 'Brave Browser' : /Chrome\//.test(n.userAgent) ? 'Google Chrome' : ''; return b && `open -a "${b}" --args --force-high-performance-gpu`; }
+  // for the diary of the owner (core/diary.js): what the clocks and the experiments said
+  report() { const T = this.tuner, l = T.last || {}, r = (v, d = 1) => +(v || 0).toFixed(d), s = T.say(); return { is: `${s.name}${T.env.lean ? ' light' : ''} ${s.percent}/${s.shown}% ${s.fps}/${s.hz}`, mode: T.mode, iv: r(l.iv), late: r(l.late, 2), cpu: r(l.cpu), gpu: r(l.gpu), clock: !!(this.clock && this.clock.ext) && T.timer !== false, at: `${T.gi}/${T.G.length - 1} ${T.ci}/${T.C.length - 1}`, drv: r(T.drv, 3), most: T.env.most || 0, why: T.why, tries: T.heardOf, ch: T.changes }; }
 }

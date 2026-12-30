@@ -1,6 +1,6 @@
 // What does the game draw? Counts the work of a frame for six typical views: draw calls, triangles, shadow work per cascade,
 // textures, shader programs, and which kinds of object cause it. GL draws are switched off, so it is a "logic" run:
-//   python3 tests/kit.py js @tests/budget.js --q high                       all six views (random city life differs a bit per run)
+//   hw js @tests/budget.js --draw --q high                                  all six views (random city life differs a bit per run)
 //   python3 tests/perf.py budget --q high [--views start,air] [--detail]    the same with fixed random numbers + CPU time per frame
 // Counts are the average of 8 frames in a row, because the far shadow cascades are only redrawn every few frames.
 const E = g.engine, R = E.renderer, scene = E.scene, CAM = E.camera, OPT = window.__budgetOpt || {};
@@ -8,7 +8,7 @@ const E = g.engine, R = E.renderer, scene = E.scene, CAM = E.camera, OPT = windo
 // ---- GL draws do nothing (unless the driver script already took care of it)
 if (!window.__glOff && !OPT.shots) {
   window.__glOff = 1;
-  const P = WebGL2RenderingContext.prototype;
+  const P = typeof WebGL2RenderingContext === 'undefined' ? R.getContext() : WebGL2RenderingContext.prototype; // (the rig without a browser has only the one context)
   for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'clear', 'blitFramebuffer', 'generateMipmap']) P[k] = () => {};
   const md = R.getContext().getExtension('WEBGL_multi_draw');
   if (md) for (const k of Object.keys(Object.getPrototypeOf(md))) if (/^multiDraw/.test(k)) Object.getPrototypeOf(md)[k] = () => {};

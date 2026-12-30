@@ -1,5 +1,6 @@
 // Do people stand on the ground, and not inside things? hw js @tests/crowd-stand.js --q high --hour 14 [--query only=beach&say]
 // Everybody within 70 m, full persons and cheap ones, at 16 places: height of the ground under them, solid things at hip height, somebody else in the same spot, walking on the spot.
+if (g.engine.qualityName === 'low') { g.engine.setQuality('high'); hour(14); } // (without --q the runner starts at Low and at the hour of the game: hardly anybody is about then, and half of the checks have nobody to look at)
 const PL = { drive: [403, 20], promenade: [420, 60], beach: [500, 60], beachS: [510, 420], beachN: [505, -420], coral: [292, 60], midtown: [152, -60], downtown: [-133, -250], plaza: [-222, -230], havana: [-215, 47], houses: [-60, 471], park: [38, 200], funland: [-946, 330], terminal: [-1260, 150], stand: [-1220, 262], airport: [-826, 10] };
 const V = g.player.pos.constructor, C = HWX.crowd, K = g.peds, Q = new URLSearchParams(location.search), only = (Q.get('only') || '').split(',').filter(Boolean), out = [], S = { n: 0, high: 0, deep: 0, wall: 0, pair: 0, spot: 0 }, ex = [], ph = g.physics, D8 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 g.player.damage = () => {}; for (const n in PL) {

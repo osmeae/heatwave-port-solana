@@ -13,9 +13,9 @@ const V = THREE.Vector3, WAY = ['b', 'o', 'ci', 'dir', 'lx', 'ldir', 'sd', 'cr',
 
 // X: what crowd.js lends: C (its state), setAgent, freeAgent, scare
 export function makeSwap(X) {
-  const { C, setAgent, freeAgent } = X, ahead = new V(), fast = [], S = { t: 0, slice: 0, real: 0 };
+  const { C, setAgent, freeAgent } = X, ahead = new V(), side = { x: 0, z: 0 }, fast = [], S = { t: 0, slice: 0, real: 0 };
   // somebody of the ordinary public: not in a job, a street event or an arrest
-  const plain = (p) => p.role === 'civ' && p.alive && !p.brain && !p.onRemove && !p.onDeath && p.state !== 'down';
+  const plain = (p) => p.role === 'civ' && p.alive && !p.brain && !p.act && !p.onRemove && !p.onDeath && p.state !== 'down' && !p.bolt && (!p.ring || p.state === 'cross' || p.onRoad || HWX.g.peds.runner.on(p)); // (in a garden or on a square he has to find his way back himself: a cheap one walks straight to the next corner)
   const follows = (p) => (p.hw && p.hw.k === 'f' && p.hw.L.alive ? p.hw.L : null);
 
   // ---------------- cheap -> full ----------------
@@ -33,13 +33,15 @@ export function makeSwap(X) {
     p.pos.set(a.x, a.y, a.z); p.y = a.y; p.heading = a.h; p.speed = a.v || 0; p.want = a.v0 || a.vw; p.acc = 0; if (a.lk && a.tn === p.c.T.name) p.c.dress(a.lk);
     if (a.k === 0) p.ring = { b: a.b, o: a.o, ci: a.ci, dir: a.dir }; else if (a.k === 1) p.line = { x: a.lx, dir: a.ldir, beach: !!a.beach }; else { p.seg = { k: 'seg', ax: a.ax, az: a.az, bx: a.bx, bz: a.bz, sd: a.sd, y: a.y }; p.hw = p.seg; }
     if (a.cr) { p.cross = a.cr; p.state = a.crGo ? 'cross' : 'wait'; p.onRoad = !!a.crGo; p.crossY = a.crGo ? a.y : undefined; } else if (a.fl > 0) { p.state = 'flee'; p.fleeT = a.fl; p.fleeFrom = new V(a.fx, 0, a.fz); } else if (a.st > 0) stand(K, p, a);
+    if (a.umb) { p.umb = a.umb; p.rainD = a.rainD; }
     if (a.jump > 0) { p.aside = { t: a.jump, x: a.jx, z: a.jz }; }
+    if (a.wa > C.T && a.ws && HWX.acts) { p.want0 = { x: a.ws.x, y: 0, z: a.ws.z }; p.ht = p.t + 12; p.hv = a.hv; }
     if (C.zoom < 0.7) p.keep = C.T + 2; going(p, a);
   }
   function one(K, a) {
     const gen = a.gen, names = a.tn ? [a.tn] : C.vr[a.vi].f ? K.civF : K.civM; a.pend = 1; let gone = false;
     return K.spawnPed(names, (p) => { gone = a.gen !== gen || !a.on; become(K, p, a); if (!gone) { a.on = a.pend = 0; a.lead = null; } }, a).then((p) => {
-      if (gone) { K.removePed(p); return null; } p.c.heading = p.heading; try { p.c.update(0); } catch { /* the first real update makes the pose */ } return p; // (posed before he is drawn for the first time)
+      if (gone) { K.removePed(p); return null; } p.c.heading = p.heading; try { p.c.update(0); } catch { /* the first real update makes the pose */ } if (p.want0) { if (p.state === 'walk') HWX.acts.start(p, 'watch', { at: p.want0, sec: 2 + Math.random() * 2 }); p.want0 = null; } return p; // (posed before he is drawn for the first time)
     }).catch((e) => { if (a.gen === gen) { a.pend = 0; a.no = C.T + 4; } console.warn('[crowd] nobody came', e); return null; });
   }
   // the whole group that `a` belongs to; returns how many
@@ -55,6 +57,7 @@ export function makeSwap(X) {
     const h = p.hw, seg = p.seg; if (!p.ring && !p.line && !seg) K.assignNearestRing(p); const spec = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, f = p.c.g === 'f', name = p.c.T.name;
     if (p.ring) Object.assign(spec, { k: 0, b: p.ring.b, o: p.ring.o, ci: p.ring.ci, dir: p.ring.dir, d: p.ring.b.district }); else if (p.line) Object.assign(spec, { k: 1, lx: p.line.x, ldir: p.line.dir, beach: p.line.beach ? 1 : 0, d: p.line.beach ? 'beach' : 'deco' }); else if (seg) Object.assign(spec, { k: 2, ax: seg.ax, az: seg.az, bx: seg.bx, bz: seg.bz, sd: seg.sd, d: 'air' }); else return false;
     let vi = C.vr.findIndex((v) => v.B.name === name); if (vi < 0) vi = C.vr.findIndex((v) => v.f === f); if (vi < 0) vi = 0; setAgent(a, spec, vi, { tn: name, lk: p.c.outfit }); // (no new clothes)
+    a.umb = p.umb || 0; a.rainD = p.rainD; a.rainG = a.gen;
     a.h = p.heading; a.v = p.speed; a.ph = p.c.phase || 0; a.v0 = a.vw = clamp(p.want || 1.3, 0.9, 3.4); a.m0 = a.mode = a.v0 > 2.2 ? 1 : 0; a.dd = a.cl = 0;
     if (p.state === 'flee') { a.fl = Math.max(1, p.fleeT || 5); a.mode = 1; a.vw = 4.4; a.fx = p.fleeFrom ? p.fleeFrom.x : a.x; a.fz = p.fleeFrom ? p.fleeFrom.z : a.z; }
     else if ((p.state === 'wait' || p.state === 'cross') && p.cross && p.ring) { a.cr = p.cross; a.crGo = p.state === 'cross' ? 1 : 0; }
@@ -88,20 +91,28 @@ export function makeSwap(X) {
 
   // ---------------- what cheap people notice ----------------
   function react(g, dt) {
-    const pp = g.player.renderPos, A = C.ag, N = 6; fast.length = 0; for (const v of g.vehicles.list) { if (v.stowed || !v.T) continue; const q = v.group.position; if (Math.abs(q.x - pp.x) > 110 || Math.abs(q.z - pp.z) > 110) continue; const w = v.velocity(), s = Math.hypot(w.x, w.z); if (s > 5) fast.push(q.x, q.z, w.x / s, w.z / s, s, q.y, v.T.L / 2, v.T.W / 2); }
+    const pp = g.player.renderPos, A = C.ag, N = 6; fast.length = 0; for (const m of g.peds.mov) if (m.s > 5 && Math.abs(m.x - pp.x) < 110 && Math.abs(m.z - pp.z) < 110) fast.push(m.x, m.z, m.vx / m.s, m.vz / m.s, m.s, m.y, m.v.T.L / 2, m.v.T.W / 2);
     S.slice = (S.slice + 1) % N; const h = dt * N;
     for (let i = S.slice; i < A.length; i += N) {
       const a = A[i]; if (!a.on || a.cl > 120) continue; if (a.k === 1 && a.beach) a.y = beachHeight(a.x, a.z); // (the sand rises and falls along the way)
-      if (a.dd > 75) continue; if (a.k === 0 && !a.cr && !a.lead) a.y = g.peds.kerbY(a.x, a.z, a.b);
+      if (a.dd > 95) continue; if (a.k === 0 && !a.cr && !a.lead) a.y = g.peds.kerbY(a.x, a.z, a.b);
       for (let j = 0; j < fast.length; j += 8) {
         const dx = a.x - fast[j], dz = a.z - fast[j + 1]; if (dx * dx + dz * dz > 900 || Math.abs(a.y - fast[j + 5]) > 3) continue; // (3: a bridge above him, a plane)
         const ux = fast[j + 2], uz = fast[j + 3], s = fast[j + 4], along = dx * ux + dz * uz; if (along < -2 || along > 6 + s * 0.55) continue; const lat = dx * uz - dz * ux, wide = fast[j + 7]; if (Math.abs(lat) > wide + 1.35) continue;
         if (Math.abs(lat) < wide + 0.3 && along < fast[j + 6] + s * h + 0.3 && now(g.peds, a)) break; // too late to jump: he needs a body, the car hits him
         a.hot = C.T + 0.8; if (a.cr && !a.crGo) a.cr = null; if (a.jump > 0) break; const k = lat < 0 ? -1 : 1; a.jump = 0.45; a.jx = uz * k * 4.2; a.jz = -ux * k * 4.2; X.scare(a, fast[j], fast[j + 1], 5 + Math.random() * 4); break;
       }
-      if (a.cl < 38 && !a.jump) apart(g, a, h);
+      if (a.dd < 95 && !(a.st > 0) && !a.lead && !(a.wa > C.T) && a.v > 0.2 && HWX.props && HWX.props.ready) { const o = HWX.props.around(a.x, a.z, a.y, Math.sin(a.h), Math.cos(a.h), a.v, side); a.sx = o.x; a.sz = o.z; } else a.sx = a.sz = 0; // round lamps, bins and benches: they used to walk through them
+      if (a.lead && a.cl < 45 && !a.out && a.v > 0.3 && (a.pq = (a.pq || 0) + 1) % 3 === 0 && (post(g, a.x, a.y, a.z, a.h, a.v) || beside(a.lead.x, a.lead.z, a.y, a.lead.h, a.side, a.back, a.v))) a.tuck = C.T + 1.3; // a post in his way: he drops back behind his friend for a moment
+      if (a.cl < 38 && !a.jump) { apart(g, a, h); inside(a); }
     }
   }
+  // the posts that hold awnings and galleries stand 3 m from the kerb, just where the second one of a couple walks
+  const post = (g, x, y, z, h, v) => !!g.physics.ray(x, y + 0.9, z, Math.sin(h), 0, Math.cos(h), 0.7 + v * 0.6, 1);
+  // the same for a bench or a planter: is his place beside the friend at (x, z) taken, now or in a moment?
+  const beside = (x, z, y, h, side, back, v) => { const P = HWX.props; if (!P || !P.ready) return false; const fx = Math.sin(h), fz = Math.cos(h), X = x + fz * side - fx * back, Z = z - fx * side - fz * back; for (let k = 0; k < 3; k++) { const m = k * (0.45 + v * 0.3); if (P.blocked(X + fx * m, Z + fz * m, 0.28, y)) return true; } return false; };
+  // not into the houses behind the pavement, whoever pushes
+  const inside = (a) => { if (a.k !== 0 || (a.cr && a.crGo)) return; const b = a.b, m = 3.5; if (a.x > b.x0 + m && a.x < b.x1 - m && a.z > b.z0 + m && a.z < b.z1 - m) { const l = a.x - b.x0, r = b.x1 - a.x, n = a.z - b.z0, s = b.z1 - a.z, k = Math.min(l, r, n, s); if (k === l) a.x = b.x0 + m; else if (k === r) a.x = b.x1 - m; else if (k === n) a.z = b.z0 + m; else a.z = b.z1 - m; } };
   // nobody stands inside somebody else (friends side by side are 0.6 m apart on purpose)
   function apart(g, a, h) {
     const push = (x, z, r) => { const dx = a.x - x, dz = a.z - z, d2 = dx * dx + dz * dz; if (d2 >= r * r || d2 < 1e-6) return; const d = Math.sqrt(d2), m = Math.min((r - d) * 0.6, h * 1.1); a.x += (dx / d + Math.cos(a.h) * 0.4) * m; a.z += (dz / d - Math.sin(a.h) * 0.4) * m; };
@@ -124,5 +135,5 @@ export function makeSwap(X) {
     let n = 0; for (const a of C.ag) { if (!a.on || n > 9) continue; const d = Math.hypot(a.x - pos.x, a.y + 0.9 - pos.y, a.z - pos.z); if (d >= R) continue; const k = 1 - d / R, dir = new V(a.x - pos.x, 0, a.z - pos.z).normalize().multiplyScalar(12 * k), p = now(K, a); if (!p) continue; n++; dir.y = 7 * k; p.health -= 160 * k; if (p.health <= 0) p.die(null, null, dir); else p.knockDown(dir); }
   }
   function tick(g, dt) { react(g, dt); if ((S.t -= dt) <= 0) { S.t = 0.05; balance(g.peds, 0.05); } }
-  return { raise, lower, balance, tick, blast, ray, away, plain, follows, S };
+  return { raise, lower, balance, tick, blast, ray, away, plain, follows, inside, post, beside, S };
 }

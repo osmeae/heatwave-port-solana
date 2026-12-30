@@ -14,10 +14,20 @@ import { Patrol, seat } from './patrol.js';
 import { Pullout } from './pullout.js';
 import { solveTwoBone } from '../entities/characters.js';
 import { WantedUI } from './wanted-ui.js';
+import { Commander } from './chase/commander.js';
+import { Drivers } from './chase/drivers.js';
+import { Nemesis } from './chase/nemesis.js';
+import { Aftermath } from './chase/aftermath.js';
+import { Strips, beaconTick } from './chase/props.js';
+import { torches } from './chase/torches.js';
+import { Footwork } from './chase/onfoot.js';
+import { Harbour } from './chase/harbour.js';
+import { junction, pullOut, stand } from './chase/kit.js';
 
 // The police: star level and what each level brings, cruisers and their crews, arrests.
 // crime.js decides what counts as a crime and who noticed it, search.js what the police know, officers.js how they behave on
-// foot, patrol.js the police in everyday life, chase.js car tactics, roadblocks and the helicopter, wanted-ui.js what you see.
+// foot, patrol.js the police in everyday life, chase.js car tactics and the helicopter, chase/ the commander, his plans, the drivers and the detective,
+// wanted-ui.js what you see.
 const COPS = ['Police_Male_03', 'Police_Male_06', 'Police_Male_07'];
 const SWAT = ['Police_Male_02', 'Police_Female_01'];
 
@@ -32,6 +42,9 @@ const RESPONSE = [
   { cars: 5, wait: [2, 7], guns: 4, near: 11, foot: 8, hurt: 14, heli: 1, block: 1, truck: 1 },
   { cars: 8, wait: [1.2, 3.4], guns: 7, near: 14, foot: 13, hurt: 27, heli: 1, block: 2, truck: 1 }, // the army is there as well, see army.js
 ];
+// who caught you (chase/crew.js), as the first sentence of the verdict
+const CAUGHT = { bellamy: 'Sergeant Bellamy caught you. He says thank you for stopping.', pim: 'Pim caught you. Nobody is more surprised than Pim.', ortega: 'Ortega caught you. Quietly.', brandt: 'Brandt caught you and wants a photo.', lind: 'The Linds caught you. Both of them.', okoro: 'Okoro caught you.', tate: 'Tate caught you. With a truck.', varela: 'Detective Varela caught you. She is smiling.' };
+const PLAIN = { pace: 1, corner: 1, back: 7, ram: 1, err: 0 }; // a driver nobody knows
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const _p = new THREE.Vector3(), _q = new THREE.Vector3();
 
@@ -50,6 +63,7 @@ export class Police {
     } catch (x) {
       console.error(x);
     }
+    const C = HWX.chase; C.strips = new Strips(this.g, C); this.drivers = new Drivers(this, C); this.chief = new Commander(this, C); this.nemesis = new Nemesis(this); this.after = new Aftermath(this); this.feet = new Footwork(this); this.sea = new Harbour(this);
     for (const n of [...(q.hwPh ? COPS.slice(1) : COPS), ...(low ? [] : SWAT)]) this.g.lib.template(n);
     HWX.boot.push(() => this.boot());
   }
@@ -83,7 +97,7 @@ export class Police {
     });
     HWX.pPost.push((pl, dt) => { this.handsUp(pl, dt); this.pull.pose(pl); });
     if (this.swatOk) { try { const v = this.g.vehicles.spawn('swat', 0, -60, -900, 0, { paint: '#16191e' }); this.g.vehicles.remove(v); } catch (x) { console.error(x); } } // build the truck now, not in the middle of a chase
-    this.ui.mount();
+    this.ui.mount(); this.nemesis.boot();
   }
 
   // ---------------- small helpers other modules use ----------------
@@ -94,7 +108,7 @@ export class Police {
   pace(out) { const p = this.g.player, c = p.craft; if (p.state === 'car' && p.vehicle) { const l = p.vehicle.body.linvel(); return out.set(l.x, 0, l.z); } if (p.state === 'craft' && c) return c.vel ? out.set(c.vel.x || 0, 0, c.vel.z || 0) : out.set(c.vx || 0, 0, c.vz || 0); return p.state === 'swim' && HWX.swim ? out.copy(HWX.swim.vel) : out.set(p.vel.x, 0, p.vel.z); }
   speed() { this.pace(_p); return Math.hypot(_p.x, _p.z); }
   inView(pos) { const c = this.g.engine.camera.position; return pos.distanceTo(c) < 190 && this.g.traffic.hwSeen(pos.x, pos.z, (pos.y || 0) + 1.2); }
-  liveUnits() { let n = 0; for (const u of this.units) if (!u.v.dead && !u.rb && !u.empty && !u.v.driver) n++; return n; }
+  liveUnits() { let n = 0; for (const u of this.units) if (!u.v.dead && !u.rb && !u.empty && !u.out && !u.v.driver) n++; return n; }
   lineOfSight(from, to) { return this.search.clear(from, 1.6, to, 1.2); }
   searchRadius() { return this.search.radius(); }
   loseSight() { this.search.lose(); }
@@ -122,13 +136,12 @@ export class Police {
     this.g.audio.play('menu', { vol: 0.4 });
   }
   escape() {
-    this.law.record.escaped++; this.wanted = 0;
-    this.g.hud.notify('You got away.'); this.g.audio.play('lost', {});
+    this.law.record.escaped++; this.after.won(); this.wanted = 0; this.g.audio.play('lost', {});
     this.clear(); requestSave('escaped the police');
   }
   // the case is closed: cars nobody is looking at vanish, the others switch off the siren and drive away
   clear() {
-    this.pull.drop(); this.ended = this.wanted ? 'clear' : this.ended; this.wanted = 0; this.seen = false; this.bustT = 0; this.threatT = -99; this.surrender(false); this.gaveUp = false; this.law.close(); this.search.reset();
+    this.after.gone(); this.chief.reset(); HWX.chase.strips.clear(); this.pull.drop(); this.ended = this.wanted ? 'clear' : this.ended; this.wanted = 0; this.seen = false; this.bustT = 0; this.threatT = -99; this.surrender(false); this.gaveUp = false; this.law.close(); this.search.reset();
     for (const u of [...this.units]) { if (u.v.dead || !this.inView(u.v.group.position)) this.removeUnit(u); else { u.leave = 1; u.exit = null; u.v.siren = false; } }
   }
   reset() { this.pull.drop(); this.law.close(); this.search.reset(); this.patrol.clear(); this.exits.length = 0; }
@@ -140,12 +153,21 @@ export class Police {
     if (!u.v.driver) this.g.vehicles.remove(u.v);
   }
   makeUnit(v, crew = 2) {
-    const u = { v, route: [], ri: 0, routeT: 0, stuckT: 0, revT: 0, crew, deployed: false, losT: 0, los: false, stucks: 0, bestD: Infinity, progT: 0, outN: 0, aboard: 0 };
-    v.crew = []; this.units.push(u); return u;
+    const u = { v, route: [], ri: 0, routeT: 0, stuckT: 0, revT: 0, crew, deployed: false, losT: 0, los: false, stucks: 0, bestD: Infinity, progT: 0, outN: 0, aboard: 0, order: null, out: 0, hull: 100 };
+    v.crew = []; this.units.push(u); if (this.wanted && !v.army) this.drivers.seat(u); return u;
   }
 
   // a cruiser sets off on a real lane, out of sight, some hundred metres away, facing the right way
+  // Somebody already waits in a side street that you are about to pass. He lets you go by, then the lights go on in your mirror. (A car that starts two hundred metres
+  // behind you never arrives: at 100 km/h nobody saw a policeman for a whole chase of three stars.)
+  // (27, 38, 50, 64: where the houses stand back from the corner he waits further inside the street)
+  lurk() {
+    const D = this.chief, W = D.ahead.way(9); if (!W || (!this.seen && this.searchT > 14 && D.phase !== 'open') || this.g.player.state !== 'car') return null; let q = null; for (const back of [27, 38, 50, 64]) if ((q = junction({ W, D }, 2.6, 8.5, 1, back))) break; if (!q) return null;
+    const p = q.s[Math.floor(Math.random() * q.s.length)], s = q.j.d; let t = 0;
+    return D.put(p, p.yaw, (u, h) => { t += h; const a = D.ahead.gone(W, this.body()), on = D.ahead.on(W, this.body(), 12); if (!u.go && a < s - 3 - this.speed() * 0.45 && on && t < 14) return stand(u.v); if (!u.go) { u.go = 1; u.v.siren = true; u.v.brake = 0; t = 0; } if (!on || t > 9 || pullOut(D, W, s, p, u, h)) { u.order = null; u.routeT = 0; } });
+  }
   spawnUnit() {
+    if (!(HWX.army && this.wanted > 4 && Math.random() < 0.5) && Math.random() < 0.85) { const u = this.lurk(); if (u) return u; }
     const g = this.g, T = g.traffic, me = this.body(), ref = this.seen ? me : this.lastKnown, R = this.response, C = [], v0 = this.pace(_q), sp = Math.hypot(v0.x, v0.z), near = this.lean ? 90 : 105, far = this.lean ? 180 : 225;
     for (const l of T.lanes) for (const k of [0.2, 0.5, 0.8]) {
       const x = l.ax + l.ux * l.len * k, z = l.az + l.uz * l.len * k, dx = x - ref.x, dz = z - ref.z, d = Math.hypot(dx, dz);
@@ -203,12 +225,12 @@ export class Police {
   async deployCops(u) {
     if (u.deployed) return;
     u.deployed = true; u.outN = 0; u.aboard = 0;
-    const g = this.g, names = u.army && this.swatOk ? HWX.army.NAMES : u.swat || (this.wanted >= 4 && this.swatOk) ? SWAT : this.lean ? COPS.slice(1) : COPS, n = u.crew;
+    const g = this.g, names = u.nemesis && this.swatOk ? ['Police_Female_01'] : u.army && this.swatOk ? HWX.army.NAMES : u.swat || (this.wanted >= 4 && this.swatOk) ? SWAT : this.lean ? COPS.slice(1) : COPS, n = u.crew;
     for (let i = 0; i < n; i++) {
       const c = await g.lib.spawn(names[Math.floor(this.r() * names.length)]);
       if (!this.units.includes(u) || this.wanted === 0) { c.dispose2(); if (!u.outN && !this.exits.some((q) => q.o.unit === u)) u.deployed = false; return; }
       this.patrol.unseat(u.v);
-      const cop = this.officer(c, u), k = i % 2 ? -1 : 1; if (u.army) { cop.soldier = 1; cop.health = 170; HWX.army.uniform(c); } cop.door = k; cop.heading = u.v.yaw();
+      const cop = this.officer(c, u), k = i % 2 ? -1 : 1; if (u.nemesis) { cop.health = 200; cop.swat = false; c.dress({ plain: 1, id: 7991, c: [[0.018, 0.018, 0.022], [0.016, 0.016, 0.02], [0.03, 0.02, 0.014]], skin: [0.95, 0.9, 0.86] }); } if (u.army) { cop.soldier = 1; cop.health = 170; HWX.army.uniform(c); } cop.door = k; cop.heading = u.v.yaw();
       seat(c, u.v, k);
       this.exits.push({ o: cop, v: u.v, s: k, t: 0.45 + i * (n > 2 ? 0.55 : 0.3) });
     }
@@ -230,13 +252,16 @@ export class Police {
   }
   keepDistance(u, pos, dist, want) {
     const p = this.g.player; if (u.tank && !u.leave) return u.los && dist < 46 ? 0 : Math.min(want, 15); // stays back and shoots
-    if (u.leave || !this.seen || p.state !== 'car' || dist > 28) return want;
-    const v = this.pace(_p), me = this.body(), dx = me.x - pos.x, dz = me.z - pos.z, d = Math.hypot(dx, dz) || 1, along = Math.max(0, (v.x * dx + v.z * dz) / d);
-    return Math.min(want, this.wanted === 1 ? Math.max(0, along + (d - 9) * 0.6) : along + this.response.near);
+    const hang = this.chief.hang && this.speed() > 5, quiet = this.chief.quietT; if (u.leave || !this.seen || p.state !== 'car' || dist > (quiet ? 90 : hang ? 45 : 28)) return want;
+    const v = this.pace(_p), me = this.body(), dx = me.x - pos.x, dz = me.z - pos.z, d = Math.hypot(dx, dz) || 1, along = Math.max(0, (v.x * dx + v.z * dz) / d), who = u.who || PLAIN;
+    if (quiet || hang) return Math.min(want, Math.max(0, along + (d - (quiet ? 62 : 24 + who.back)) * 0.5)); // a breather: they stay in sight and leave you alone
+    if (this.wanted === 1) return Math.min(want, Math.max(0, along + (d - 2 - who.back) * 0.6));
+    if (u.backT > 0) return Math.min(want, Math.max(0, along + (d - 14) * 0.5)); // has just hit you: nobody pushes a car down the street for minutes
+    return Math.min(want, along + (d < 7.5 ? Math.min(this.response.near, 2 + 5 * who.ram) : this.response.near));
   }
   // time to get out of the car?
   mayGetOut(u, dist, spd, want) {
-    if (u.leave || u.tank || Math.abs(spd) > 2.5 || this.cops.filter((c) => c.alive && !c.duty).length + this.exits.length + u.crew > this.response.foot) return false;
+    if (u.leave || u.tank || u.order || Math.abs(spd) > 2.5 || this.cops.filter((c) => c.alive && !c.duty).length + this.exits.length + u.crew > this.response.foot) return false;
     const p = this.g.player;
     if (!this.seen) { // look around on foot where somebody on foot was last seen, or a car left the road
       const k = this.search.key; if (u.footK === k || !u.first || !u.walk || this.searchT > 80 || !(u.parked || dist < 26 || (dist < (this.ways.beach(this.lastKnown) ? 240 : 90) && u.stucks >= 2))) return false;
@@ -258,13 +283,15 @@ export class Police {
       if (v.dead || v.driver || v.stowed) {
         continue;
       }
-      if (u2.deployed || u2.empty || (this.wanted === 0 && !u2.leave)) {
+      if (u2.deployed || u2.empty || u2.out || (this.wanted === 0 && !u2.leave)) {
         v.throttle = 0;
         v.brake = 1;
         v.steer = 0;
-        v.siren = this.wanted > 0;
+        v.siren = this.wanted > 0 && !u2.out;
         continue;
       }
+      if (u2.order && !u2.leave) { u2.order(u2, h2); continue; } // the commander's plan drives this one (chase/plans.js)
+      const who = u2.who || PLAIN;
       let tgt =
           this.aimFor(u2), // you, the place they last heard of, or somewhere in the search area
         pos = v.group.position,
@@ -315,7 +342,7 @@ export class Police {
             turn = Math.acos(clamp((ax * bx + az * bz) / (la * lb), -1, 1));
           if (turn > 0.35 || n2.slow) {
             let vt = turn > 2.4 || n2.slow ? 4.5 : turn > 1.2 ? (ax * bz - az * bx > 0 ? 7.5 : 10.5) : 15.5; // right turns are the tight ones; 4.5 = a U-turn
-            u2.cornerCap = Math.sqrt(vt * vt + 17 * Math.max(0, la - 7));
+            u2.cornerCap = Math.sqrt(vt * vt + 17 * Math.max(0, la - 7)) * (dist < 160 ? who.corner : 1); // (each driver has their own idea of how fast a bend can be taken)
           }
         }
       } else {
@@ -330,7 +357,7 @@ export class Police {
         ang = Math.atan2(lx, lz),
         spd = v.speed,
         onFoot = p2.state !== 'car' || !this.seen,
-        vDes = (u2.leave ? 8 : this.wanted >= 3 ? (onFoot ? 24 : 34) : onFoot ? 20 : 27) * (1 - Math.min(Math.abs(ang), 1.3) / 1.7) + 5;
+        vDes = (u2.leave ? 8 : (this.wanted >= 3 ? (onFoot ? 24 : u2.fast ? 50 : 36) : onFoot ? 20 : 30) * who.pace) * (1 - Math.min(Math.abs(ang), 1.3) / 1.7) + 5;
       if ((onFoot && (vDes = Math.min(vDes, Math.sqrt(13 * Math.max(0, dist - 11)))), (u2.avT = (u2.avT || 0) - h2), u2.avT <= 0)) {
         u2.avT = 0.12;
         u2.avoid = 0;
@@ -369,7 +396,7 @@ export class Police {
         vDes = 0;
       }
       vDes = this.keepDistance(u2, pos, dist, vDes); // 1 star: stay behind; above: how hard they may ram
-      if (Math.abs(ang) > 1.7) {
+      if (Math.abs(ang) > 1.7 && !(u2.spinT > 0)) {
         vDes = Math.min(vDes, 3);
       }
       if (Math.abs(ang) > 2.1 && Math.abs(spd) < 4.5 && u2.revT <= 0 && (u2.tpT = (u2.tpT || 0) - h2) <= 0) {
@@ -378,27 +405,31 @@ export class Police {
       }
       if (u2.revT > 0) {
         u2.revT -= h2;
+        u2.spinT = 0;
+        v.handbrake = false; // (it stayed on from the last bend, and they pulled against it for ten seconds)
         v.throttle = -1;
         v.steer = u2.revS || -Math.sign(ang);
         v.brake = 0;
       } else {
         u2.revS = 0;
-        v.steer = clamp(ang * 2.2 + (u2.avoid || 0) * 0.7, -1, 1);
-        v.throttle = clamp((vDes - spd) * 0.35, -1, 1);
+        v.steer = u2.slipT > 0 ? u2.slipS * 0.75 : clamp(ang * 2.2 + (u2.avoid || 0) * 0.7, -1, 1);
+        v.throttle = clamp((vDes - spd) * (vDes < spd - 1 ? 0.8 : 0.35), -1, 1); // (braking has to be meant: with a gentle foot they slid past every corner and into the post behind it)
         v.brake = 0;
         v.handbrake = Math.abs(ang) > 1.2 && spd > 12;
+        // he is behind them now: a handbrake turn instead of three careful ones
+        if (u2.spinT > 0) { u2.spinT -= h2; if (Math.abs(ang) < 0.7 || spd < 2.5) u2.spinT = 0; v.steer = u2.spinS; v.handbrake = true; v.throttle = 0.35; }
+        else if (Math.abs(ang) > 2 && spd > 6.5 && spd < 17 && dist > 12 && !(u2.spinCd > this.law.t)) { u2.spinT = 1.5; u2.spinCd = this.law.t + 5; u2.spinS = Math.sign(ang) || 1; }
         // wants to drive but gets nowhere: measured by the way made, because a car pushing against a post jumps about
         if (v.throttle > 0.35 && vDes > 1.5) {
-          if ((u2.stuckT += h2) > 1.6) {
+          if (Math.hypot(pos.x - (u2.stX ?? 1e9), pos.z - (u2.stZ ?? 1e9)) > 1.6) { u2.stX = pos.x; u2.stZ = pos.z; u2.stuckT = 0; }
+          if ((u2.stuckT += h2) > 1.3) {
             u2.stuckT = 0;
-            if (Math.hypot(pos.x - (u2.stX ?? 1e9), pos.z - (u2.stZ ?? 1e9)) < 1.6) {
-              // again at the same place: further back, and the other way round, or it runs into the same post for minutes
-              u2.jam = Math.hypot(pos.x - (u2.jamX ?? 1e9), pos.z - (u2.jamZ ?? 1e9)) < 9 ? (u2.jam || 0) + 1 : 0; if (!u2.jam) { u2.jamX = pos.x; u2.jamZ = pos.z; }
-              u2.revT = 1.3 + 0.5 * Math.min(u2.jam, 4);
-              u2.revS = u2.jam ? (u2.jam % 2 ? 1 : -1) * (Math.sign(ang) || 1) * (u2.jam > 4 ? 0.4 : 1) : 0;
-              u2.stucks++;
-              u2.laneT = 5;
-            }
+            // again at the same place: further back, and the other way round, or it runs into the same post for minutes
+            u2.jam = Math.hypot(pos.x - (u2.jamX ?? 1e9), pos.z - (u2.jamZ ?? 1e9)) < 9 ? (u2.jam || 0) + 1 : 0; if (!u2.jam) { u2.jamX = pos.x; u2.jamZ = pos.z; }
+            u2.revT = 1.3 + 0.5 * Math.min(u2.jam, 4);
+            u2.revS = u2.jam ? (u2.jam % 2 ? 1 : -1) * (Math.sign(ang) || 1) * (u2.jam > 4 ? 0.4 : 1) : 0;
+            u2.stucks++;
+            u2.laneT = 5;
             u2.stX = pos.x;
             u2.stZ = pos.z;
           }
@@ -406,7 +437,7 @@ export class Police {
           u2.stuckT = Math.max(0, u2.stuckT - h2);
         }
       }
-      v.siren = !u2.leave;
+      v.siren = !u2.leave && !this.chief.quietT;
       if (this.mayGetOut(u2, dist, spd, vDes)) {
         this.deployCops(u2);
       }
@@ -422,12 +453,13 @@ export class Police {
     if ((this.tidyT -= dt) <= 0) { this.tidyT = 0.25; this.tidy(0.25); this.gunAtOfficer(); }
     if (this.wanted) this.reinforce(dt);
     this.arrest(dt);
+    this.feet.tick(dt); this.sea.tick(dt); this.drivers.tick(dt); this.chief.tick(dt); this.after.tick(dt); HWX.chase.strips.tick(dt); beaconTick(this.law.t); torches(this.g, this);
     this.ui.tick(dt);
   }
   reinforce(dt) {
-    if ((this.spawnT -= dt) > 0) return;
-    const R = this.response, state = this.g.player.state;
-    if (state === 'dead' || state === 'busted' || this.liveUnits() >= R.cars || this.units.length >= R.cars + 4) { this.spawnT = 1; return; }
+    if ((this.spawnT -= dt) > 0 || (this.chief.hold && this.liveUnits() > 1)) return; // in a breather and during a plan nobody new sets off
+    const R = this.response, state = this.g.player.state, most = state !== 'car' || this.wanted > 4 ? R.cars : Math.max(1, R.cars - 1); // against a car one place stays free for the plans of the commander
+    if (state === 'dead' || state === 'busted' || this.liveUnits() >= most || this.units.length >= R.cars + 4) { this.spawnT = 1; return; }
     this.spawnT = this.spawnUnit() ? R.wait[1] * (0.8 + Math.random() * 0.5) : 1;
   }
   // wrecks, empty cars and officers who are out of the picture go; cars that get nowhere are replaced
@@ -438,7 +470,8 @@ export class Police {
       if (v.stowed) { this.units.splice(this.units.indexOf(u), 1); continue; }
       const crew = u.deployed && u.outN > 0 && !this.exits.some((q) => q.o.unit === u) && !this.cops.some((c) => c.unit === u && c.alive);
       if (crew) { if (u.aboard) { u.crew = u.aboard; u.aboard = 0; u.deployed = false; } else u.empty = 1; }
-      if (!u.empty && !v.dead && !v.driver) this.closest = Math.min(this.closest, d);
+      if (!u.empty && !u.out && !v.dead && !v.driver) this.closest = Math.min(this.closest, d);
+      if (u.out && !v.driver) { u.emptyT = (u.emptyT || 0) + h; if ((!this.inView(o) && (d > 45 || u.emptyT > 25)) || d > 210) this.removeUnit(u); else if (!u.deployed && u.outT > 2.5 && d < 32 && u.crew > 0 && this.speed() < 6 && this.wanted) this.deployCops(u); if (!this.wanted || !u.deployed) continue; }
       const seen = this.inView(o);
       if (v.driver) { if (d > 60 || !this.wanted) { this.units.splice(this.units.indexOf(u), 1); } continue; }
       if (v.dead) { if ((d > 60 && !seen) || d > 170) this.removeUnit(u); continue; }
@@ -446,7 +479,7 @@ export class Police {
       if (!this.wanted) { if ((!seen && d > 30) || d > 170) this.removeUnit(u); else if (u.deployed && !u.outN && !this.exits.length) u.deployed = false; continue; }
       const far = Math.max(340, (u.d0 || 0) + 80);
       if (d > far && flat(o, this.lastKnown) > far - 40) { this.removeUnit(u); continue; }
-      if (u.deployed || u.rb || u.parked) { u.progT = u.idle = 0; continue; }
+      if (u.deployed || u.rb || u.parked || u.order) { u.progT = u.idle = 0; continue; }
       // is it getting anywhere?
       if ((u.mvT = (u.mvT || 0) + h) >= 3) { const m = u.mvP ? flat(u.mvP, o) : 99; (u.mvP ||= new THREE.Vector3()).copy(o); u.mvT = 0; u.idle = m < 3 && d > 30 ? (u.idle || 0) + 1 : 0; }
       if (this.seen && d < u.bestD - 6) { u.bestD = d; u.progT = 0; } else u.progT = this.seen ? u.progT + h : 0;
@@ -457,7 +490,7 @@ export class Police {
       let d = c.pos.distanceTo(me); if (c.state !== 'down') this.closest = Math.min(this.closest, d);
       if (this.wanted && !this.seen) d = Math.min(d, flat(c.pos, this.lastKnown)); // they search where they think you are
       // whoever is sent on foot because no road leads closer is not called back for being far away
-      const far = c.duty ? 560 : c.beat ? 145 : this.wanted ? (c.first || (d > 130 && c.unit && this.nearest(c.unit)) ? 400 : 130) : 48; if (d > far && !this.inView(c.pos)) { if (c.unit && !c.beat) this.officers.aboard(c, true); else this.g.peds.removePed(c); }
+      const far = c.duty ? 560 : c.job || (c.unit && c.unit.rb) ? 430 : c.beat ? 145 : this.wanted ? (c.first || (d > 130 && c.unit && this.nearest(c.unit)) ? 400 : 130) : 48; if (d > far && !this.inView(c.pos)) { if (c.unit && !c.beat) this.officers.aboard(c, true); else this.g.peds.removePed(c); }
     }
   }
   // pointing a gun at an officer who can see it
@@ -494,8 +527,9 @@ export class Police {
   // called by game.bust(): what you are charged with and what it costs
   booked() {
     const L = this.law, p = this.g.player, gave = this.surrendering || !!this.gaveUp /* (hands up in the car: pullout.js) */, fee = L.fine(p.money, gave), what = L.chargeText();
-    this.sentence = { fee, text: (what ? `Charged with ${what[0].toLowerCase()}${what.slice(1)}. ` : '') + (fee ? `Fine: −$${fee.toLocaleString('en-US')}${gave ? ', less for giving up' : ''}.` : 'No money for a fine, so you get off with a warning.') };
-    L.record.busted++; L.record.fines += fee; this.surrendering = this.gaveUp = false; this.hadWeapon = null; requestSave('arrested');
+    const by = this.pull.cop && this.pull.cop.unit, who = by && by.nemesis ? 'varela' : by && by.id, line = CAUGHT[who] || '';
+    this.sentence = { fee, text: (line ? line + ' ' : '') + (what ? `Charged with ${what[0].toLowerCase()}${what.slice(1)}. ` : '') + (fee ? `Fine: −$${fee.toLocaleString('en-US')}${gave ? ', less for giving up' : ''}.` : 'No money for a fine, so you get off with a warning.') };
+    this.after.lost(); L.record.busted++; L.record.fines += fee; this.surrendering = this.gaveUp = false; this.hadWeapon = null; requestSave('arrested');
     return what;
   }
   // nothing but bad driving: a ticket on the spot

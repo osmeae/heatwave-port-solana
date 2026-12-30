@@ -1,74 +1,62 @@
-// The fighters of the army: they hunt whoever flies at five stars.
-//   waves    two at a time (one on phones). When both are down there is a pause with a message, then the next two. After the third wave nobody comes any more until he has
-//            lost his stars and earned them again. Lands he, they fly home; takes he off again, those that were left come back.
-//   flying   one attacks while the other waits its turn far out in front of him. An attack: turn in from 700 to 1200 m, one missile, a burst of the gun, break off early,
-//            then fly on ahead of him for some seconds, where he can see it, turn and shoot (`show`); then back to waiting. A pause, and the other one's turn.
-//            They steer round him: nobody comes closer than about 200 m on purpose, and nobody sits on his tail.
+// The fighters of the army: who comes, when, and whose turn it is. How they fly is in airmoves.js and airpilot.js, who they are in aircrew.js.
+//   waves    five stars bring three pairs: two beginners, a pair that works together (one lets him chase, the other comes from behind), and the Major with his wingman.
+//            Two at a time, a break between the pairs, then nobody until he has lost his stars and earned them again. Lands he, they fly home; takes he off again, those that were left come back.
+//   turns    one is in front of him where he can hunt it, the other flies beside or comes round to attack. Nobody stays on his tail for more than some seconds: a hard turn or the brakes, and the one behind
+//            him shoots past and is in front of his guns.
+//   guests   HWX.fighters.add(who, { pos, dir, squad, ... }) puts one into the air for somebody else (the ace, raiders); the waves wait while HWX.fighters.busy is set.
 import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
 import { clamp, angWrap } from '../core/utils.js';
+import { fly, start, mapFrom } from './airpilot.js';
+import { begin, newPicture, pick, picture, think } from './airmoves.js';
+import { CREW, WAVES, THANKS, TOWER, say, talk, tick as radioTick, forget } from './aircrew.js';
+import { lose } from '../features/seeker.js';
 
-const V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _to = V(), _dir = V(), _g = V(), _n = V(), _v = V(), _r = V(), _u = V(), _s = V(), _q = new THREE.Quaternion(), rnd = Math.random, NEAR = 215, FAST = 0.47;
-const WAVES = 3, PAUSE = [62, 86], bots = [], M = { h: 0, on: false }; // M.h: which way he flies, but it turns at most as fast as they can fly round him: whoever goes in circles does not whirl them about
+const V = () => new THREE.Vector3(), _a = V(), _s = V(), _v = V(), rnd = Math.random, PAUSE = [38, 48], bots = [], K = newPicture(), last = { v: V(), n: 0 }; // K: the fight as one of them sees it, filled in for each in turn
 const PILOT = { role: 'cop', soldier: 1, pos: V(), renderPos: V(), c: null };
-const F = (HWX.fighters = { bots, wave: 0, due: 0, pause: 0, turn: null, rest: 0, said: 0, stat: { came: [], down: 0, runs: 0, missiles: 0 } });
-const size = (g) => (g.police.lean ? 1 : 2), text = (n, one, two) => (n === 1 ? one : two);
+const F = (HWX.fighters = { bots, crew: CREW, wave: 0, due: 0, pause: 0, prey: null, turn: null, rest: 0, said: 0, busy: null, list: [], K, stat: { came: [], down: 0, runs: 0, missiles: 0, moves: {} } });
+const text = (n, one, two) => (n === 1 ? one : two), size = (g) => (g.police.lean ? 1 : 2);
 
 // ---------- coming and going ----------
-function send(g, me, vel) {
-  const J = (HWX.planes || []).filter((p) => p.S.id === 'razor' && !p.pilot && !p.bot && !p.dead && p.mode === 'park' && p.pos.distanceTo(me) > 160); if (!J.length) return false; const p = J[(rnd() * J.length) | 0], side = bots.length && bots[0].bot ? -bots[0].bot.side : rnd() < 0.5 ? 1 : -1;
-  // out of the haze ahead of him, on the side where the other one is not; over the sea or the hills when the map ends there
-  let best = -1; for (let i = 0; i < 9; i++) { const a = M.h + side * (0.45 + i * 0.35), x = clamp(me.x + Math.sin(a) * 1750, -3600, 2900), z = clamp(me.z + Math.cos(a) * 1750, -3100, 3100), d = Math.hypot(x - me.x, z - me.z); if (d > best + 60) { best = d; p.pos.set(x, 0, z); } if (d > 1500) break; }
-  p.pos.y = clamp(me.y + 90 + rnd() * 60, 210, 620); const y = Math.atan2(me.x - p.pos.x, me.z - p.pos.z) + side * 0.5, v0 = clamp(vel.length() + 40, 130, 220); p.q.setFromAxisAngle(UP, y); p.vel.set(Math.sin(y) * v0, 0, Math.cos(y) * v0); p.w.set(0, 0, 0); p.pPos.copy(p.pos); p.pQ.copy(p.q); p.health = 100; p.lastShooter = null; p.ctl.thr = 0.8; p.airborne();
-  p.bot = { t: 0, mode: 'hold', mt: 0, side, gun: 0, burst: 0, shot: 0, ahead: 0, up: 0, see: 0, aim: V().copy(p.vel).normalize(), way: V() }; bots.push(p); F.stat.came.push(g.police.law.t); return true;
+const parked = () => (HWX.planes || []).filter((p) => p.S.id === 'razor' && !p.pilot && !p.bot && !p.dead && !p.mine && p.mode === 'park'), spare = (me) => { const J = parked().filter((p) => p.pos.distanceTo(me) > 160); return J.length ? J[(rnd() * J.length) | 0] : null; };
+function step(p, dt) { fly(p, p.bot, dt); }
+// o: pos, dir, speed, squad ('army'), move (what it begins with), plane (one of its own), down(p) and struck(p) for whoever sent it
+F.add = (who, o) => {
+  const c = typeof who === 'string' ? CREW[who] : who, p = o.plane || spare(K.me); if (!p || !c) return null; p.pos.copy(o.pos); p.pPos.copy(p.pos); p.health = 100; p.tough = (c.hp / 100) * (K.slow ? 1.8 : 1); p.lastShooter = null; p.ctl.thr = 0.8; p.airborne();
+  const B = (p.bot = { who: c, name: c.name, t: 0, mt: 0, age: 0, side: rnd() < 0.5 ? 1 : -1, squad: o.squad || 'army', step, big: 1, gap: c.gap, quick: c.quick, moves: c.moves, easy: c.easy, flares: c.flares, rockets: c.rockets || 0, hunted: 0, gunT: 0, burst: 0, hp: 100, down: o.down, struck: o.struck, aimAt: o.aimAt || null, cool: 2, quiet: !!o.quiet, floor: o.floor }); start(p, B, o.dir, o.speed || 130); p.pQ.copy(p.q); p.aim = null; p.mode = 'air'; if (p.look.root) { p.look.root.position.copy(p.pos); p.look.root.quaternion.copy(p.q); } /* (its guns are there at once, not where it was parked) */
+  if (p.wear) p.wear(c.coat); begin(p, o.move || 'merge', K); bots.push(p); return p;
+};
+F.free = () => parked().length; // how many an event could still ask for
+F.drop = (p) => { const i = bots.indexOf(p); if (i >= 0) bots.splice(i, 1); if (F.turn === p) { F.turn = null; F.rest = 3; } if (F.prey === p) F.prey = null; };
+const leave = (p) => { F.drop(p); p.bot = null; p.reset(); };
+function send(g, me) { // out of the haze in front of him, where he sees them come
+  const who = F.list[0]; if (!who) return false; const mate = bots.find((b) => b.bot.squad === 'army'), side = mate ? -mate.bot.side : rnd() < 0.5 ? 1 : -1; let a = K.h + side * 0.3; if (mate) _a.copy(mate.pos).addScaledVector(_s.set(mate.bot.dir.z, 0, -mate.bot.dir.x), 70 * side); else { for (let i = 0; i < 7; i++) { a = K.h + side * (0.25 + i * 0.4) * (i % 2 ? -1 : 1); _a.set(me.x + Math.sin(a) * 1350, 0, me.z + Math.cos(a) * 1350); if (_a.x > -2500 && _a.x < 1800 && Math.abs(_a.z) < 2100) break; } _a.y = clamp(me.y + 45, 110, 520); }
+  const p = F.add(who, { pos: _a, dir: _v.copy(me).sub(_a).normalize(), quiet: !!mate }); if (!p) return false; p.bot.side = side; F.list.shift(); F.stat.came.push(g.police.law.t); if (HWX.rescue && HWX.rescue.saved[p.bot.name]) { p.bot.thanks = 11; begin(p, 'wing', K); talk(p.bot.name, THANKS[p.bot.name] || THANKS.Dobbs, 4.5); } else if (!mate) say(p.bot.who, 'hello', true); else p.bot.greet = 5; if (F.wave === 3 && HWX.ace && HWX.ace.friend() && !F.helped) { F.helped = 1; F.helpT = 9; } return true;
 }
-function drop(p) { const i = bots.indexOf(p); if (i >= 0) bots.splice(i, 1); if (F.turn === p) { F.turn = null; F.rest = 3; } }
 
-// ---------- one of them flies ----------
-// the way to a place ahead of him that moves along with him: `far` metres in front, swinging `wide` metres to both sides, `high` up. Fills _dir, returns the speed
-function slot(p, me, vm, hx, hz, far, wide, high) {
-  const B = p.bot, x = p.pos.x - me.x, z = p.pos.z - me.z, along = x * hx + z * hz, lat = x * hz - z * hx; if (along < 160) wide = Math.max(wide, vm > 90 ? 640 : 450); /* overtaking: well out to the side, where he sees it, not over his tail */ else if (lat * B.side > wide * 0.75) B.side *= -1; let f = vm + clamp((far - along) * 0.14, -45, 95), q = clamp((B.side * wide - lat) * 0.3, -95, 95); const l = Math.hypot(f, q); if (l < 92) { const m = Math.sqrt(Math.max(0, 8464 - f * f)); q = (q < 0 ? -1 : 1) * m; } /* a jet cannot hover: what is too much goes to the side */
-  _dir.set(hx * f + hz * q, clamp((high - p.pos.y) * 0.25, -45, 45), hz * f - hx * q); const v = _dir.length(); _dir.divideScalar(v || 1); return clamp(v, 90, 265);
-}
-// bends _dir round something that would come nearer than R within five seconds, on the side where it already is
-function round(p, w, wv, R, side) {
-  _r.copy(w).sub(p.pos); const x = _r.x, z = _r.z; _u.copy(wv).sub(p.vel); const t = clamp(-_r.dot(_u) / (_u.lengthSq() || 1), 0, 5), q = _r.addScaledVector(_u, t).length(); if (q > R) return 0;
-  _r.y *= 0.5; if (q < 12) _r.set(z, -40, -x).multiplyScalar(side); _dir.addScaledVector(_r.normalize(), -(1.6 - q / R) * (t < 2 ? 1.5 : 1)).normalize(); return 1;
-}
-const to = (B, m) => { B.mode = m; B.mt = 0; B.ahead = 0; B.shot = m === 'run' ? 0 : B.shot; };
-function fly(g, p, dt, me, vel, hunt) {
-  const B = p.bot, P = g.police, s = p.vel.length() || 1, d = _to.copy(me).sub(p.pos).length() || 1, vm = vel.length(); B.t += dt; B.mt += dt; p.ctl.brake = 0; p.engineOn = p.engineK > 0; p.arms = B.shot ? 3 : 4;
-  if (!hunt) { B.aim.set(p.pos.x - me.x, 0.12 * d + 60, p.pos.z - me.z).normalize(); p.ctl.thr = 1; p.aim = B.aim; if (d > 1900 || B.gone > 25) { drop(p); p.bot = null; p.reset(); } B.gone = (B.gone || 0) + dt; return; } B.gone = 0;
-  _to.divideScalar(d); const hx = Math.sin(M.h), hz = Math.cos(M.h), ahead = -(_to.x * hx + _to.z * hz), nose = _n.set(0, 0, 1).applyQuaternion(p.q), k = nose.dot(_to), flat = me.y < 420 ? Math.max(150, me.y) : Math.max(420, me.y - 220); /* (height they fly at. Above 420 m they stay lower than he is, or whoever chases them climbs with them for ever) */ // ahead: 1 = right in front of him, -1 = behind him
-  let v = 140, sharp = 0.3;
-  if (B.mode === 'hold') { // to and fro across his way, about a kilometre ahead of him
-    v = slot(p, me, vm, hx, hz, vm > 90 ? 1450 : 1220, 480, flat + 70); sharp = 0.4;
-    if (!F.turn && F.rest <= 0 && B.t > 4 && B.mt > 2 && d > (ahead > 0.4 ? 1000 : 700) && d < 2300 && P.lethal()) { to(B, 'run'); F.turn = p; F.stat.runs++; }
-  } else if (B.mode === 'run') { // straight at the place where he will be
-    _dir.copy(_to).multiplyScalar(d).addScaledVector(vel, Math.min(d / 300, 3) * 0.8).normalize(); v = k < 0.9 ? 165 : clamp(vm + 70, 125, 235); /* (it turns tightest at 160 m/s) */ sharp = 0.6; const close = -_to.dot(_v.copy(vel).sub(p.vel)), off = clamp(close * 1.8 + 190, ahead < -0.3 ? 560 : 340, 850); /* (behind him it turns off early: nobody hangs on his tail) */
-    if (B.mt > 8 && k < 0.1 && ahead > 0.3) { to(B, 'show'); F.rest = 0; F.turn = null; } // he is right behind it and it cannot get round: on ahead, the other one's turn
-    else if ((d < off && (k > 0.85 || vm < 90)) || (B.shot && d < off + 130) || B.mt > 17) { // away: to the side where he is going, never over or through him
-      _s.crossVectors(UP, _to).normalize(); if (_s.x * hx + _s.z * hz < 0) _s.negate(); if (ahead > 0.25) B.way.set(hx, 0, hz).multiplyScalar(0.9).add(_s); else B.way.set(me.x + hx * 1100 + _s.x * 330, flat + 60, me.z + hz * 1100 + _s.z * 330).sub(p.pos).normalize().addScaledVector(_s, 0.35); B.way.y = 0.16; B.way.normalize(); B.side = _s.x * hz - _s.z * hx > 0 ? 1 : -1; to(B, 'break');
-    }
-  } else if (B.mode === 'break') { _dir.copy(B.way); v = clamp(vm + 80, 140, 240); sharp = 0.5; if (B.mt > 2.6) to(B, 'show'); }
-  else { // 'show': calmly ahead of him, a little faster than he is, so that he can turn to it and shoot
-    v = slot(p, me, vm, hx, hz, Math.min(1000, 420 + B.ahead * 80), 130, flat + 25); if (ahead > 0.8 && d < 1500) B.ahead += dt;
-    if (B.ahead > 7.5 || B.mt > 15) { to(B, 'hold'); if (F.turn === p) { F.turn = null; F.rest = 1.5 + rnd() * 3; } }
+// ---------- whose turn is it ----------
+const PREY = { straight: 1, weave: 1, breaks: 1, zigzag: 1, barrel: 1, climb: 1, dive: 1, loop: 1, brake: 1, route: 1, flee: 1, dazed: 1 }, HUNT = { swing: 1, stalk: 1, gun: 1, over: 1, joust: 1 };
+function go(p, name) { const B = p.bot; if (name === 'pick') name = K.slow ? 'cross' : pick(p, K); if (p.tough < 100) p.tough = (B.who.hp / 100) * (K.slow ? 1.8 : 1); /* a helicopter turns on the spot and holds its guns on them: they would last three seconds */ begin(p, name, K); F.stat.moves[name] = (F.stat.moves[name] || 0) + 1; if (name === 'gun') { F.stat.runs++; say(B.who, 'hunting'); } if (name === 'dazed') say(B.who, 'over', true); if (name === 'front' && F.turn === p) { F.turn = null; F.rest = 2.5 + rnd() * 2.5; B.cool = 9; } }
+function turns(g, dt) {
+  F.rest -= dt; const team = bots.filter((p) => !p.bot.lead && !p.bot.thanks && p.bot.squad !== 'gone' && p.bot.squad !== 'friend'); if (!team.length) { F.turn = F.prey = null; return; } const ok = g.police.lethal() || team[0].bot.squad !== 'army';
+  if (!F.prey || !bots.includes(F.prey)) F.prey = team.find((p) => p !== F.turn && p.bot.who.bait) || team.find((p) => p !== F.turn) || team[0];
+  for (const p of team) {
+    const B = p.bot; B.cool -= dt; if (B.move === 'home' || B.move === 'merge') continue; const mine = F.prey === p, eager = B.who.nerve && ok && F.rest <= 0 && !F.turn && B.cool <= 0; picture(K, p);
+    if (K.slow) { if (B.move !== 'cross' && B.move !== 'pass' && B.move !== 'front') go(p, 'cross'); if (B.move === 'pass' && !F.turn) F.turn = p; if (B.move === 'pass' && F.turn !== p) go(p, 'cross'); if (B.move === 'cross' && F.turn === p) { F.turn = null; F.rest = 3; } continue; }
+    if (B.move === 'cross' || B.move === 'pass') go(p, 'front');
+    if (F.turn === p) { if (B.move === 'dazed' || PREY[B.move]) { F.turn = null; F.rest = 4 + rnd() * 3; B.cool = 8; F.prey = p; } continue; }
+    if (mine) { if (B.move === 'wing') go(p, 'front'); if (K.d > 620 && PREY[B.move] && B.move !== 'loop' && !B.low) go(p, 'front'); /* he does not follow: back to him */ B.idle = K.ahead < 0.8 ? (B.idle || 0) + dt : 0; if (B.idle > (B.who.lazy || 1.6) && PREY[B.move] && !B.low && B.move !== 'loop') { B.idle = 0; go(p, 'front'); } B.calm = B.hunted > 0.5 ? 0 : (B.calm || 0) + dt; if (eager && team.length === 1 && (B.hunted > Math.min(5, B.who.nerve) || B.calm > 8)) { F.turn = p; B.hunted = B.calm = 0; go(p, rnd() < 0.55 ? 'swing' : 'joust'); } }
+    else if (eager && F.prey.bot.t > B.who.nerve) { F.turn = p; go(p, rnd() < 0.75 ? 'swing' : 'joust'); } else if (!HUNT[B.move] && B.move !== 'wing' && B.move !== 'dazed') go(p, 'wing');
   }
-  // would it come too close to him or to its friend within the next seconds? Then round him, on the side where it already is
-  if (B.mode !== 'run' || d < 420 || k < 0.85) { const o = bots.length > 1 ? bots[bots[0] === p ? 1 : 0] : null; if (round(p, me, vel, NEAR + 35, B.side) | (o ? round(p, o.pos, o.vel, 90, B.side) : 0)) sharp = 0.55; }
-  // the ground and the houses: look along the way, now and then
-  if ((B.see -= dt) <= 0) { B.see = 0.2; const l = s * 3.2, h = p.ray(p.pos.x, p.pos.y, p.pos.z, p.vel.x / s, p.vel.y / s, p.vel.z / s, l) || p.ray(p.pos.x, p.pos.y, p.pos.z, _dir.x, Math.min(_dir.y, 0), _dir.z, s * 2); B.up = h ? 1 : p.pos.y + p.vel.y * 2.5 < 95 || (p.gnd && p.agl < 70) ? 0.6 : 0; } if (B.up) { if (B.up === 1 || p.vel.y < -25) _dir.set(p.vel.x, 0, p.vel.z).normalize(); _dir.y = Math.max(_dir.y, 0.6 * B.up); _dir.normalize(); sharp = 0.6; /* (first up, then round) */ } if (p.pos.y > 1500) _dir.y = Math.min(_dir.y, -0.1);
-  // turn as fast as a jet turns: the wanted direction stays a little ahead of the way it flies
-  _v.copy(p.vel).divideScalar(s); const w = Math.acos(clamp(_v.dot(_dir), -1, 1)); if (w > sharp) { if (w > 2.9) _dir.addScaledVector(_s.crossVectors(UP, _v), 0.4 * B.side).normalize(); const n = Math.sin(w) || 1, q = sharp / w; _v.multiplyScalar(Math.sin((1 - q) * w) / n).addScaledVector(_dir, Math.sin(q * w) / n); B.aim.lerp(_v.normalize(), Math.min(1, dt * 6)).normalize(); } else B.aim.lerp(_dir, Math.min(1, dt * 5)).normalize();
-  // the autopilot of the flight model turns gently (15 degrees a second). Banked over, a fighter does 27: the rest is added here
-  const y0 = Math.atan2(p.vel.x, p.vel.z), e = angWrap(Math.atan2(_dir.x, _dir.z) - y0), is = angWrap(y0 - (B.y0 ?? y0)) / (dt || 1); B.y0 = y0; const over = -Math.sign(e) * p.attitude().bank, add = clamp(clamp(e * 1.3, -FAST, FAST) - is, -0.3, 0.3); if (over > 0.7 && add * e > 0) { _q.setFromAxisAngle(UP, add * dt); p.vel.applyQuaternion(_q); p.q.premultiply(_q); B.y0 += add * dt; }
-  p.aim = B.aim; p.ctl.thr = clamp(0.45 + (v - s) * 0.045, 0.12, 1); if (B.mode !== 'run' || (!P.seen && d > 900)) return;
-  if (!B.shot && B.mt > 0.8 && d < Math.max(1200, 4.4 * -_to.dot(_v.copy(vel).sub(p.vel))) && k > 0.93 && missile(p)) { B.shot = 1; F.stat.missiles++; }
-  PILOT.pos.copy(p.pos); PILOT.renderPos.copy(p.pos); B.gun -= dt; if (B.gun > 0 || k < 0.993 || d > 640) return; if (!B.burst) B.burst = 10; B.gun = --B.burst > 0 ? 0.075 : 1.6 + rnd(); const c = g.player.craft, from = p.look.world(p.look.A.gun, V()), dir = V().copy(me).addScaledVector(vel, d / 900).sub(from).normalize(), miss = 0.006 + 0.00001 * d + Math.min(0.02, (Math.abs(p.n - 1) + (c && c.n ? Math.abs(c.n - 1) : 0.6)) * 0.0028), A = HWX.army.stat;
-  dir.x += (rnd() - 0.5) * miss; dir.y += (rnd() - 0.5) * miss; dir.z += (rnd() - 0.5) * miss; dir.normalize(); A.air = (A.air || 0) + 1; if (HWX.airarms.shoot(PILOT, p, from, dir, { damage: 34, range: 800 }) === c) A.airHit = (A.airHit || 0) + 1; if (B.burst % 3 === 0) g.audio.play('gun_rifle', { pos: from, vol: 0.6 });
 }
 
+// ---------- their weapons ----------
+function guns(g, p, B, dt) {
+  B.gunT -= dt; if (!B.shoot || B.gunT > 0 || K.d > 780 || K.k < 0.965) return; if (!B.burst) { B.burst = 12; B.miss = B.who.miss * (0.8 + 0.7 * rnd()); B.sweep = rnd() * 6.28; } B.burst--; B.gunT = B.burst ? 0.07 : 1.1 + rnd() * 0.8;
+  // the shells walk towards him: the first ones pass well beside him, the last ones as near as this pilot can shoot. Hard turns make him harder to hit
+  const c = g.player.craft, off = B.miss * (K.slow ? 0.6 : 1) * (0.35 + B.burst * 0.13) + Math.min(9, Math.abs(K.bend) * K.vm * 0.09), from = p.look.world(p.look.A.gun, V()), tgt = B.aimAt || K; PILOT.pos.copy(p.pos); PILOT.renderPos.copy(p.pos); const dir = V().copy(tgt.me || tgt.pos).addScaledVector(tgt.vel, K.d / 1500); _s.set(Math.cos(B.sweep), Math.sin(B.sweep), 0).applyQuaternion(p.q); dir.addScaledVector(_s, off).sub(from).normalize();
+  const A = HWX.army.stat; A.air = (A.air || 0) + 1; if (HWX.airarms.shoot(PILOT, p, from, dir, { damage: 44, range: 900 }) === c) A.airHit = (A.airHit || 0) + 1; if (HWX.airSound) HWX.airSound.pass(from, dir, off); if (B.burst % 3 === 0) g.audio.play('gun_rifle', { pos: from, vol: 0.7 });
+}
 // a missile at the player, but never one that arrives before he can do something about it (about three seconds: it starts slower than reckoned here). It can be shaken off: features/seeker.js
 function missile(p) {
   const T = HWX.g.player, c = T.state === 'craft' ? T.craft : null; if (!c || !c.vel) return null; const s = p.vel.length(), from = p.look.world([p.lr ? -2.5 : 2.5, 1.2, 0.6], V()), d = from.distanceTo(T.renderPos), max = clamp(c.vel.length() + 130, 230, 330), los = _s.copy(T.renderPos).sub(from).divideScalar(d || 1); p.lr = !p.lr;
@@ -76,20 +64,45 @@ function missile(p) {
   return HWX.ordnance.fire({ kind: 'missile', pos: from, dir: V().set(0, 0, 1).applyQuaternion(p.q), speed: s + 40, max, power: 1.1, by: PILOT, from: p, life: 9, turn: 0.9, pull: 150, view: 0.95, shy: 1, who: c, target: () => (T.state === 'craft' && T.craft === c ? T.renderPos : null) });
 }
 F.missile = missile;
+// his missile comes: whoever has flares left throws them in the last second and turns away
+function fool(p, B) { const g = HWX.g; for (const o of HWX.ordnance.list) { if (o.by !== g.player || o.who !== p || o.lost || o.asked || !((o.tgo ?? 9) < 1.25)) continue; o.asked = 1; if (B.flares <= 0) continue; B.flares--; lose(o, 'flares'); if (HWX.flares) HWX.flares.pop(p); if (HWX.airarms.fooled) HWX.airarms.fooled(p); if (!HUNT[B.move] && !B.low) go(p, 'breaks'); say(B.who, 'fool'); } }
+
+// ---------- one of them, one frame ----------
+function one(g, p, dt, hunt) {
+  const B = p.bot; B.t += dt; B.mt += dt; picture(K, p); p.engineOn = true; p.power = B.v > B.s + 4 || B.v > 170 ? 1 : 0.55; p.surf.el = clamp(B.n * 0.12 - 0.1, -1, 1); p.surf.ail = clamp(B.r * 0.3, -1, 1); p.arms = Math.min(4, B.rockets); B.big = 1 + 0.45 * clamp((K.d - 70) / 170, 0, 1);
+  if (B.thanks && (B.thanks -= dt) <= 0) { B.squad = 'gone'; F.prey = F.prey === p ? null : F.prey; begin(p, 'home', K); if (hunt) after(g); return false; } // he has pulled this one out of the sea (features/air/rescue.js)
+  if (B.greet && (B.greet -= dt) <= 0) { B.greet = 0; say(B.who, 'hello', true); }
+  if (B.squad === 'gone' || (!hunt && B.squad === 'army')) { if (B.move !== 'home') begin(p, 'home', K); B.gone = (B.gone || 0) + dt; if (K.d > 1900 || B.gone > 25) { leave(p); return true; } } else { B.gone = 0; if (B.move === 'home' && hunt && B.squad === 'army') begin(p, 'front', K); }
+  const n = think(p, K, dt); if (n) go(p, n); if (B.launch) { B.launch = 0; if (!B.sent && B.rockets > 0 && missile(p)) { B.sent = B.mt; B.rockets--; F.stat.missiles++; } }
+  if (K.ahead > 0.9 && K.d < 600) { B.hunted += dt; if (B.hunted > 3 && B.hunted - dt <= 3) say(B.who, 'hunted'); } else B.hunted = Math.max(0, B.hunted - dt * 0.3);
+  if (p.health < B.hp - 0.5) { const bad = p.health < 32 && B.hp >= 32; if (bad || B.hp > 99) say(B.who, 'hit', bad); B.hp = p.health; if (PREY[B.move] && !B.low && (bad || (B.hurtT || 0) < B.t - 3)) { B.hurtT = B.t; go(p, bad ? 'flee' : pick(p, K)); } }
+  if (K.slow && p.health < (B.hpT ?? 100) - 0.5 && !(B.jink > -1.6)) { B.jink = 1.7; B.dodge = p.pos.y > K.me.y + 10 || p.pos.y < 70 ? 1 : -1; } B.hpT = p.health; if (B.jink > -9) B.jink -= dt; // shot at by a helicopter: up or down, out of the stream
+  fool(p, B); if (hunt || B.squad !== 'army') guns(g, p, B, dt); return false;
+}
+function fell(g, p, hunt) { // shot down, or flown into something
+  const B = p.bot, his = p.lastShooter === g.player, mate = bots.find((b) => b !== p && b.bot && b.bot.squad === B.squad); p.bot = null; F.drop(p); F.stat.down++; F.last = g.police.law.t; say(B.who, 'out', true); if (mate && mate.bot.who.say.alone && his) mate.bot.greet = 0; if (HWX.airdown) HWX.airdown.fell(p, B, his); if (B.down) return void B.down(p, his); if (B.squad !== 'army' && B.squad !== 'friend') return; if (B.squad === 'friend') return; if (his && !hunt) g.hud.notify('Fighter shot down.');
+  if (hunt) after(g);
+}
+// one of the army less: how does it go on?
+function after(g) {
+  const left = bots.filter((b) => b.bot.squad === 'army').length + F.due; if (left) { F.rest = 5; return; }
+  if (F.wave >= WAVES.length) { F.won = 1; g.hud.notify('That was the last fighter. No more will come.'); if (HWX.airdown) HWX.airdown.won(); return; } F.pause = PAUSE[0] + rnd() * (PAUSE[1] - PAUSE[0]); F.said = 0; g.hud.notify(text(size(g), 'Fighter down. The next one is on its way.', 'Two fighters down. More are on the way.'));
+}
 
 // ---------- every frame, called by army.js. hunt: five stars and in the air, airT: for how long ----------
 export function fighters(dt, me, vel, hunt, airT) {
-  const g = HWX.g, P = g.police, t = P.law.t, c = g.player.craft; if (!P.wanted) { F.wave = F.due = F.pause = F.said = 0; if (!bots.length) { F.turn = null; F.rest = 0; } }
-  if (c) { const y = vel.x * vel.x + vel.z * vel.z > 100 ? Math.atan2(vel.x, vel.z) : c.isPlane ? c.attitude().yaw : c.yawA || 0; M.h = M.on ? M.h + clamp(angWrap(y - M.h) * 0.8, -0.2, 0.2) * dt : y; } M.on = !!c; F.rest -= dt;
-  for (const p of [...bots]) { // shot down, or flown into something
-    if (p.bot && !p.dead && !p.crashed && p.mode !== 'dead' && p.mode !== 'water') { fly(g, p, dt, me, vel, hunt); if (!p.bot && P.wanted) F.due++; continue; } const his = p.lastShooter === g.player; p.bot = null; drop(p); F.stat.down++; F.last = t; if (his && !hunt) g.hud.notify('Fighter shot down.');
-    if (!hunt) continue; const left = bots.length + F.due; if (left) { g.hud.notify(text(left, 'Fighter down. One is left.', 'Fighter down.')); continue; }
-    if (F.wave >= WAVES) { g.hud.notify('That was the last fighter. No more will come.'); continue; } F.pause = PAUSE[0] + rnd() * (PAUSE[1] - PAUSE[0]); F.said = 0; g.hud.notify(text(size(g), 'Fighter down. The next one is on its way.', 'Two fighters down. More are on the way.'));
-  }
-  if (!hunt) return; if (F.pause > 0) { F.pause -= dt; if (F.pause < 12 && !F.said) { F.said = 1; g.hud.notify('New fighters will be here in a moment.'); g.audio.play('wanted', {}); } return; }
-  if (airT < 9) return; if (!F.due && !bots.length && F.wave < WAVES) { F.wave++; F.due = size(g); F.nextT = 0; if (F.wave === 1) g.hud.notify(text(F.due, 'A fighter of the army is coming after you.', 'Two fighters of the army are coming after you.')); }
-  if (F.due && bots.length < size(g) && t > (F.nextT || 0)) { F.nextT = t + 2.5; if (send(g, me, vel)) F.due--; }
+  const g = HWX.g, P = g.police, c = g.player.craft; radioTick(dt); if (!P.wanted) { F.wave = F.due = F.pause = F.said = F.won = F.helped = 0; F.list = []; for (const p of bots) if (p.bot.squad === 'army') p.bot.squad = 'gone'; /* for good: with new stars the war begins anew, not with whoever was left */ if (!bots.length) { F.turn = null; F.rest = 0; forget(); } }
+  // the picture of him: speed, heading (it turns at most as fast as they can fly round him), how hard he turns and brakes
+  K.me.copy(me); K.vel.copy(vel); const vm = vel.length(), was = last.v.length(); K.vm = vm; K.slow = vm < 66; if (c) { const y = vm > 10 ? Math.atan2(vel.x, vel.z) : c.isPlane ? c.attitude().yaw : c.yawA || 0; K.h = F.on ? K.h + clamp(angWrap(y - K.h) * 1.6, -0.5, 0.5) * dt : y; if (F.on && dt > 0 && vm > 20 && was > 20) { K.bend += (Math.acos(clamp(vel.dot(last.v) / (vm * was), -1, 1)) / dt - K.bend) * Math.min(1, dt * 5); K.slowing += ((was - vm) / dt - K.slowing) * Math.min(1, dt * 4); } } F.on = !!c; last.v.copy(vel); K.F.set(Math.sin(K.h), 0, Math.cos(K.h)); K.R.set(-K.F.z, 0, K.F.x);
+  if (F.helpT > 0 && (F.helpT -= dt) <= 0 && hunt) HWX.ace.help();
+  turns(g, dt); for (const p of [...bots]) { const who = p.bot && p.bot.who, back = p.bot && p.bot.squad === 'army'; if (p.bot && !p.dead && !p.crashed && p.mode !== 'dead' && p.mode !== 'water') { if (one(g, p, dt, hunt) && back && P.wanted && F.wave) { /* flew home because he landed: this one still owes him a fight */ F.due++; F.list.push(who); } } else fell(g, p, hunt); }
+  if (!hunt || F.busy) return; if (F.pause > 0) { F.pause -= dt; if (F.pause < 24 && F.pause + dt >= 24) talk('Fort Brava', TOWER[F.wave - 1] || TOWER[0], 4.5); if (F.pause < 9 && !F.said) { F.said = 1; g.hud.notify('New fighters will be here in a moment.'); g.audio.play('wanted', {}); } return; }
+  if (airT < 9) return; if (!F.due && !bots.length && F.wave < WAVES.length) { F.list = WAVES[F.wave].slice(0, size(g)); F.wave++; F.due = F.list.length; F.nextT = 0; if (F.wave === 1) g.hud.notify(text(F.due, 'A fighter of the army is coming after you.', 'Two fighters of the army are coming after you.')); if (HWX.airdown) HWX.airdown.wave(F.wave); }
+  if (F.due && bots.length < size(g) && P.law.t > (F.nextT || 0)) { F.nextT = P.law.t + 0.8; if (send(g, me)) F.due--; }
 }
 
+// the roofs of the town: the light map of the town keeps one height for every four metres
+// (the highest of the four corners round a place: a wing is wider than a number)
+HWX.boot.push((g) => { const at = (x, z) => { const B = g.world.light && g.world.light.bake; if (!B || !B.C) return 0; const c = B.cell * B.k, i = Math.floor((x - B.x0) / c), j = Math.floor((z - B.z0) / c); return i < 0 || j < 0 || i >= B.sw || j >= B.sd ? 0 : B.C[j * B.sw + i]; }; mapFrom((x, z) => Math.max(at(x - 4, z - 4), at(x + 4, z - 4), at(x - 4, z + 4), at(x + 4, z + 4))); });
 // on the map: they and the police helicopter
 HWX.boot.push((g) => { const old = g.hud.blips; if (old) g.hud.blips = function (...a) { const o = old.apply(this, a), H = g.police.heli; for (const p of bots) o.push({ x: p.pos.x, z: p.pos.z, kind: 'police' }); if (H && H.on) o.push({ x: H.pos.x, z: H.pos.z, kind: 'police' }); return o; }; });

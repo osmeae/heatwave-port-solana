@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
 import { registerSave } from '../core/save.js';
 import { clamp, damp, angDamp, lerp } from '../core/utils.js';
+import { slide } from '../core/movers.js';
 import { GROUPS } from '../world/physics.js';
 import { MAP } from '../world/citygen.js';
-import { padLine } from '../game/prompts.js';
 
 (() => {
   /* ===== HWX life (round 15b): street events, ambient life, city rep + phone. Bundle scope: L=Vec3 gi=Mesh Bn=Group So=StdMat ii=BasicMat Hr=BufGeo Ar=BufAttr Hi=Instanced R=Mat4 Ht=Quat z=Color G2/K2 peds Ch/Eh/bh/Th/xh maths ===== */
@@ -47,6 +47,7 @@ import { padLine } from '../game/prompts.js';
   let T = 0; /* life clock (s) */
   /* ---------- save: part `life` (`hwl` in old saves) ---------- */
   const SV = (Lf.sv = {
+    v: 2, // 2: rep in tens, eleven levels, a toy for each (features/toys.js). Before, 2.5 hours of play did not reach the first of eight levels
     rep: 0,
     heat: 0,
     earned: 0,
@@ -57,9 +58,16 @@ import { padLine } from '../game/prompts.js';
   function loadSave() {
     registerSave('life', {
       save: () => SV,
-      reset: () => Object.assign(SV, { rep: 0, heat: 0, earned: 0, n: {} }),
+      reset: () => { Object.assign(SV, { rep: 0, heat: 0, earned: 0, n: {} }); Lf.credit = 0; },
       load: s => {
         SV.rep = Math.max(0, +s.rep || 0);
+        Lf.credit = 0;
+        if (!(+s.v >= 2)) { // an old save keeps its level and how far it had come in it; what he did before (escapes) is counted now, see tick()
+          let l = 0;
+          while (l < OLD.length - 1 && SV.rep >= OLD[l + 1]) l++;
+          SV.rep = Math.round(RL[l] + (l < OLD.length - 1 ? (SV.rep - OLD[l]) / (OLD[l + 1] - OLD[l]) : 0) * (RL[l + 1] - RL[l]));
+          Lf.credit = 1;
+        }
         SV.heat = clamp(+s.heat || 0, 0, 100);
         SV.earned = +s.earned || 0;
         if (s.n && typeof s.n === 'object') {
@@ -73,9 +81,11 @@ import { padLine } from '../game/prompts.js';
     });
   }
   /* ---------- city rep + heat ---------- */
-  const RL = [0, 12, 35, 70, 120, 190, 280, 400],
-    RT = ['New in Town', 'Local', 'Regular', 'Known Face', 'Street Hero', 'Port Favourite', 'Solana Legend', 'Living Legend'];
-  const HT = ['Clean', 'Shady', 'Rough', 'Feared', 'Notorious'];
+  // Pace, measured with tests/pace.js (an hour of play by script): the first level after about four minutes, then one every ten to fifteen.
+  const RL = [0, 130, 420, 900, 1450, 2100, 2850, 3700, 4700, 5900, 7300],
+    OLD = [0, 12, 35, 70, 120, 190, 280, 400],
+    RT = ['New in Town', 'Local', 'Regular', 'Known Face', 'Night Rider', 'Street Hero', 'Port Favourite', 'Most Wanted', 'Solana Legend', 'Living Legend', 'King of Port Solana'];
+  Lf.levels = { at: RL, names: RT };
   const repLv = () => {
     let l = 0;
     while (l < RL.length - 1 && SV.rep >= RL[l + 1]) {
@@ -84,14 +94,33 @@ import { padLine } from '../game/prompts.js';
     return l;
   };
   const heatLv = () => Math.min(4, Math.floor(SV.heat / 20));
-  const mult = () => 1 + 0.06 * repLv();
+  const mult = () => (1 + 0.06 * repLv()) * (Lf.pay || 1); // (pay: twice as much while the town is in a gold rush, features/events/moods.js)
   Lf.repLv = repLv;
   Lf.heatLv = heatLv;
   function bump(k, n = 1) {
     SV.n[k] = (SV.n[k] || 0) + n;
     dirty = 1;
   }
+  // What the rush pays (features/rush.js): no line in the news, the display of the chain says it
+  Lf.earn = (cash, rep) => {
+    const l0 = repLv(), c = Math.round(cash * mult());
+    P().money += c;
+    SV.earned += c;
+    SV.rep += rep;
+    dirty = 1;
+    levelUp(l0);
+    return c;
+  };
+  function levelUp(l0) {
+    const l = repLv();
+    if (l <= l0) return;
+    if (HWX.toys) return HWX.toys.level(l0, l);
+    g.hud.big('CITY REP UP', `${RT[l]} · events now pay +${Math.round((mult() - 1) * 100)}%`, true);
+    g.audio.play('mission_pass', {});
+  }
+  // rep: small numbers as ever (3 = a good deed, 6 = a big one); the player reads and gets ten times that
   function award(cash, rep, heat, label) {
+    rep = Math.round((rep || 0) * 10);
     const p = P();
     cash = Math.round(cash > 0 ? cash * mult() : cash);
     if (cash < 0 && p.money + cash < 0) {
@@ -125,15 +154,7 @@ import { padLine } from '../game/prompts.js';
     if (Lf.log.length > 6) {
       Lf.log.length = 6;
     }
-    const l1 = repLv();
-    if (l1 > l0) {
-      setTimeout(() => {
-        try {
-          g.hud.big('CITY REP UP', `${RT[l1]} · events now pay +${Math.round((mult() - 1) * 100)}%`, true);
-          g.audio.play('mission_pass', {});
-        } catch (e) {}
-      }, 900);
-    }
+    levelUp(l0);
     return cash;
   }
   Lf.award = award;
@@ -201,7 +222,7 @@ import { padLine } from '../game/prompts.js';
       PH = document.createElement('div');
       PH.className = 'hwl-ph';
       document.body.appendChild(PH);
-      PH.addEventListener('click', () => phone(0));
+      PH.addEventListener('click', e => { const q = e.target.closest && e.target.closest('.it'); if (q) HWX.phone.pick(q.dataset.do); else phone(0); });
     }
     if (!phOpen) {
       PH.style.display = 'none';
@@ -226,89 +247,9 @@ import { padLine } from '../game/prompts.js';
       M = Math.floor((h - H) * 60);
     return `${H < 10 ? '0' : ``}${H}:${M < 10 ? '0' : ``}${M}`;
   };
-  function spendSpots() {
-    const o = [],
-      p = ppos();
-    try {
-      for (const b of g.hud.blips()) {
-        if (b.kind === 'hwshop') {
-          o.push({
-            n: 'SOLANA SURPLUS',
-            w: 'weapons and ammo',
-            x: b.x,
-            z: b.z,
-          });
-        }
-      }
-    } catch (e) {}
-    const W = {
-      garage: 'respray + parking',
-      store: 'snacks · heal',
-      diner: 'meals · heal',
-      gym: 'workouts · stamina',
-      hotel: 'rooms · save',
-      club: 'drinks · dance',
-      bout: 'new clothes',
-      apt: HWX.interiors && HWX.interiors.x && HWX.interiors.x.own.apt ? 'your home' : 'flat for sale',
-    };
-    try {
-      for (const s of (HWX.interiors && HWX.interiors.sites) || []) {
-        o.push({
-          n: s.name,
-          w: W[s.key || s.kind] || ``,
-          x: s.x,
-          z: s.z,
-        });
-      }
-    } catch (e) {}
-    for (const s of FT_SPOTS) {
-      o.push({
-        n: s.name,
-        w: 'street food · heal',
-        x: s.x,
-        z: s.z,
-      });
-    }
-    for (const s of o) {
-      s.d = hyp(s.x - p.x, s.z - p.z);
-    }
-    o.sort((a, b) => a.d - b.d);
-    return o.slice(0, 5);
-  }
+  // what stands on it: features/phone.js
   function drawPhone() {
-    if (!PH || !phOpen) {
-      return;
-    }
-    const p = P(),
-      l = repLv(),
-      nx = RL[l + 1],
-      pr = nx ? (SV.rep - RL[l]) / (nx - RL[l]) : 1,
-      hl = heatLv(),
-      N = SV.n,
-      E = Lf.ev;
-    let h = `<div class="nt"></div><div class="sb"><span>${hhmm(g.sky ? g.sky.hour : 12)}</span><span>SOLANA·NET ▂▄▆</span></div><h4>MY CITY<small>PORT SOLANA · STREET LIFE</small></h4>`;
-    h += `<div class="cd"><div class="k">WALLET</div><div class="big">${money(p.money)}</div><div class="ln"><span>Earned on the street</span><b>${money(SV.earned)}</b></div></div>`;
-    h += `<div class="cd"><div class="k">CITY REP · LEVEL ${l}</div><div style="font-weight:800;font-size:15px;color:#ffd84a">${RT[l]}</div><div class="bar"><i style="width:${Math.round(pr * 100)}%;background:linear-gradient(90deg,#ffb23d,#ffd84a)"></i></div><div class="ln"><span>${nx ? `${Math.ceil(nx - SV.rep)} rep to ${RT[l + 1]}` : 'Top of the city'}</span><b>+${Math.round((mult() - 1) * 100)}% pay</b></div>`;
-    h += `<div class="k" style="margin-top:6px">HEAT · ${HT[hl].toUpperCase()}</div><div class="bar"><i style="width:${Math.round(SV.heat)}%;background:linear-gradient(90deg,#ff8a3d,#ff3a2a)"></i></div><div style="color:#7f93a6;font-size:11px">${hl >= 2 ? 'Crews and muggers know your face: expect trouble.' : 'Crime raises heat; it cools off while you keep clean.'}</div></div>`;
-    h +=
-      '<div class="cd"><div class="k">AROUND YOU</div>' +
-      (E
-        ? `<div class="ln"><span>${E.title}</span><b>${Math.round(hyp(E.x - ppos().x, E.z - ppos().z))} m</b></div>`
-        : '<div class="ln"><span>Quiet for now. Keep moving.</span><b>…</b></div>');
-    const sh = SHOW.on ? 'Fireworks over the bay' : PARTY.on ? 'Sundown Session on the beach' : null;
-    if (sh) {
-      h += `<div class="ln"><span>${sh}</span><b>live</b></div>`;
-    }
-    h += `</div><div class="cd"><div class="k">STREET RECORD</div><div class="g2"><div>Muggings stopped<em>${N.mugStop || 0}</em></div><div>Races won<em>${N.raceWon || 0}</em></div><div>Lifts given<em>${N.lift || 0}</em></div><div>Getaways stopped<em>${N.getaway || 0}</em></div><div>Crew fights<em>${N.gang || 0}</em></div><div>Cash found<em>${money(N.found || 0)}</em></div><div>Shows tipped<em>${N.tip || 0}</em></div><div>Street food<em>${N.food || 0}</em></div></div></div>`;
-    if (g.police.ui) {
-      h += g.police.ui.phoneCard();
-    }
-    h += '<div class="cd"><div class="k">SPEND IT</div>';
-    for (const s of spendSpots()) {
-      h += `<div class="ln"><span><b style="color:#e9eef3">${s.n}</b> ${s.w}</span><b>${s.d < 1e3 ? Math.round(s.d) + ' m' : (s.d / 1e3).toFixed(1) + ' km'}</b></div>`;
-    }
-    h += `</div><p>${(g.input.device === 'pad' && padLine(false) + '.') || (g.touch && g.touch.enabled ? 'Tap to close.' : 'N to close.')} Events pop up as you roam: step in, or walk on by.</p>`;
-    PH.innerHTML = h;
+    if (PH && phOpen && HWX.phone) HWX.phone.draw(PH, hhmm(g.sky ? g.sky.hour : 12));
   }
   function chips() {
     if ((PCHIP !== undefined && PCHIP !== null) || !g.touch || !g.touch.enabled) {
@@ -901,7 +842,8 @@ import { padLine } from '../game/prompts.js';
   function standAt(e, dt, x, z, fx, fz, sp) {
     const d = hyp(x - e.pos.x, z - e.pos.z);
     if (d > 0.35) {
-      e.steer(dt, x, z, sp || e.want || 1.25, 7);
+      if (d > 2.5) g.peds.runner.go(e, dt, x, z, sp || e.want || 1.25);
+      else e.steer(dt, x, z, sp || e.want || 1.25, 7);
       return d;
     }
     e.speed = damp(e.speed, 0, 8, dt);
@@ -949,6 +891,14 @@ import { padLine } from '../game/prompts.js';
       v.hwL = 0;
       v.siren = false;
       v.mission = false;
+      if (p.vehicle !== v) park(v);
+      return;
+    }
+    if (!lean() && !v.dead && seen(v.group.position.x, 1, v.group.position.z, 130)) {
+      // it stays where it stands until nobody looks (game/traffic.js clears it away)
+      v.hwL = 0;
+      v.siren = v.mission = v.police = false;
+      park(v);
       return;
     }
     try {
@@ -1402,7 +1352,12 @@ import { padLine } from '../game/prompts.js';
     if (msg) {
       g.hud.notify(msg);
     }
-    DIR.next = T + gap();
+    if (why === 'far' && E.least > 85) { /* he drove another way and never saw it: that one does not count, and he does not wait long for the next */
+      DIR.next = T + 9 + rnd() * 9;
+      SEENAT[E.kind] = E.before;
+    } else {
+      DIR.next = T + gap();
+    }
     Lf.cnt[E.kind] = (Lf.cnt[E.kind] || 0) + 1;
     Lf.last = {
       kind: E.kind,
@@ -1475,279 +1430,8 @@ import { padLine } from '../game/prompts.js';
     const r = inCar() ? 3.2 : 2.1;
     return dist(pk) < r;
   }
-  /* ===== 1. mugging: stop it (and return the purse or keep it), or rob the victim yourself ===== */
-  EVS.mug = {
-    w: c => (c.car ? 0.5 : 1.1) * (c.night ? 1.2 : 1) * (heatLv() >= 2 ? 1.3 : 1),
-    start(E) {},
-    async begin() {
-      const s = walkSpot(onFoot() ? 32 : 70, onFoot() ? 72 : 120, {
-        noPark: 1,
-      });
-      if (!s) {
-        return null;
-      }
-      const E = newEv('mug', 'Mugging in progress', s.x, s.z, {
-        ic: '!',
-        col: '#ff5a3a',
-        far: 150,
-      });
-      E.s = s;
-      const ax = -s.nz,
-        az = s.nx,
-        mx = s.x + ax * 1.15,
-        mz = s.z + az * 1.15;
-      E.stT = 0;
-      const vic = addPed(
-        E,
-        await mkPed({
-          x: s.x,
-          z: s.z,
-          h: Math.atan2(mx - s.x, mz - s.z),
-          fem: rnd() < 0.6,
-          role: 'hwl',
-          ev: E,
-          brain: (e, dt) => vicBrain(E, e, dt),
-          init: e => {
-            e.onHurt = t => {
-              if (t === P()) {
-                E.hurtVic = 1;
-              }
-            };
-            e.onDeath = t => {
-              if (t === P()) {
-                E.hurtVic = 1;
-                g.police.crime('killped', e.pos, e);
-              }
-            };
-          },
-        }),
-      );
-      const mug = addPed(
-        E,
-        await mkPed({
-          x: mx,
-          z: mz,
-          h: Math.atan2(s.x - mx, s.z - mz),
-          male: 1,
-          role: 'hwl',
-          hp: 55,
-          ev: E,
-          brain: (e, dt) => mugBrain(E, e, dt),
-          init: e => {
-            e.onHurt = t => {
-              if (E.st === 'rob') {
-                E.st = 'run';
-                E.stT = 0;
-              }
-            };
-          },
-        }),
-      );
-      if (!vic || !mug || E.dead) {
-        endEv(E, null, 'spawn');
-        return null;
-      }
-      E.vic = vic;
-      E.mug = mug;
-      E.st = 'rob';
-      gest(vic, 'angry');
-      gest(mug, 'angry');
-      ping();
-      say("<b>Mugging</b> on the sidewalk ahead. Stop the mugger, or help yourself to the victim's cash.", 6);
-      return E;
-    },
-    tick(E, dt) {
-      const s = E.s,
-        v = E.vic,
-        m = E.mug;
-      E.stT += dt;
-      if (E.hurtVic && !E.joined) {
-        E.joined = 1;
-        award(0, 0, 6, 'Hurt the victim');
-        if (ok(v)) {
-          v.role = 'civ';
-          v.flee(ppos(), 12);
-        }
-        return endEv(E, 'The victim ran off screaming.', 'hurt');
-      }
-      if (E.st === 'rob') {
-        E.blip.x = s.x;
-        E.blip.z = s.z;
-        const d = dist(s);
-        if (d < (inCar() ? 20 : 13) || E.stT > 34) {
-          E.st = 'run';
-          E.stT = 0;
-          say('"<b>Stop him!</b> He\'s got my purse!"', 4);
-          try {
-            g.audio.play(fem(v) ? 'scream_f' : 'scream_m', {
-              pos: v.pos,
-              vol: 0.6,
-            });
-          } catch (x) {}
-        }
-      }
-      if ((E.st === 'rob' || E.st === 'run') && !E.joined) {
-        if (onFoot() && ok(v) && hyp(v.pos.x - P().renderPos.x, v.pos.z - P().renderPos.z) < 2.6) {
-          offer(1, 'Rob them too', () => {
-            E.joined = 1;
-            award(150, 0, 7, 'Robbed a mugging victim');
-            g.police.crime('robbery', v.pos, v);
-            v.role = 'civ';
-            v.flee(P().renderPos, 12);
-            dropPed(v, true);
-            E.peds = E.peds.filter(p => p !== v);
-            E.vic = null;
-            E.st = 'gone';
-            E.stT = 0;
-            say('The mugger laughs and runs off.', 3);
-          });
-        }
-      }
-      if (m && (!m.alive || m.state === 'down') && (E.st === 'run' || E.st === 'rob')) {
-        E.st = 'drop';
-        E.max = E.t + 110; // time to pick it up and bring it back, however long it took until here
-        E.pk = pickup(m.pos.x + 0.6, m.pos.z + 0.3, 'wallet');
-        E.blip.ic = '$';
-        say('He dropped the purse. <b>Grab it.</b>', 4);
-      }
-      if (E.st === 'run') {
-        if (m) {
-          E.blip.x = m.pos.x;
-          E.blip.z = m.pos.z;
-        }
-        if (m && (hyp(m.pos.x - ppos().x, m.pos.z - ppos().z) > 75 || E.stT > 45)) {
-          return endEv(E, 'The mugger got away.', 'escaped');
-        }
-      }
-      if (E.st === 'drop') {
-        E.blip.x = E.pk.x;
-        E.blip.z = E.pk.z;
-        if (pickTick(E.pk, dt)) {
-          dropPick(E, E.pk);
-          E.pk = null;
-          g.audio.play('pickup', {});
-          E.st = 'carry';
-          E.stT = 0;
-          if (ok(v)) {
-            say(`Got the purse. Give it back to ${fem(v) ? 'her' : 'him'} (<b>marker</b>) for a reward, or walk off and keep it.`, 6);
-          } else {
-            award(320, 0, 4, 'Kept a purse');
-            return endEv(E, null, 'kept');
-          }
-        }
-      }
-      if (E.st === 'carry') {
-        if (!ok(v)) {
-          award(320, 0, 4, 'Kept a purse');
-          return endEv(E, null, 'kept');
-        }
-        E.blip.x = v.pos.x;
-        E.blip.z = v.pos.z;
-        const d = hyp(v.pos.x - ppos().x, v.pos.z - ppos().z);
-        if (d < 3.2) {
-          bump('mugStop');
-          award(220, 5, 0, 'Purse returned');
-          say('"Thank you! You\'re a lifesaver."', 3);
-          E.st = 'thank';
-          E.stT = 0;
-          gest(v, 'excite');
-        } else if (d > 45 || E.stT > 45) {
-          award(320, 0, 6, 'Kept the purse');
-          return endEv(E, null, 'kept');
-        }
-      }
-      if (E.st === 'thank' && E.stT > 3.5) {
-        return endEv(E, null, 'returned');
-      }
-      if (E.st === 'gone' && E.stT > 6) {
-        return endEv(E, null, 'joined');
-      }
-    },
-    clean(E) {
-      dropPick(E, E.pk);
-    },
-  };
-  function vicBrain(E, e, dt) {
-    const m = E.mug;
-    if (e.state === 'flee') {
-      dropPed(e, true);
-      E.peds = E.peds.filter(p => p !== e);
-      E.vic = null;
-      return;
-    }
-    if (E.st === 'rob' && m) {
-      standAt(e, dt, e.pos.x, e.pos.z, m.pos.x, m.pos.z);
-    } else if (E.st === 'thank') {
-      standAt(e, dt, e.pos.x, e.pos.z, ppos().x, ppos().z);
-    } else if (E.st === 'carry') {
-      const p = ppos();
-      if (hyp(p.x - e.pos.x, p.z - e.pos.z) > 5) {
-        standAt(e, dt, e.pos.x, e.pos.z, p.x, p.z);
-      } else {
-        standAt(e, dt, e.pos.x, e.pos.z, p.x, p.z);
-      }
-    } else {
-      if (!E.cry) {
-        E.cry = 1;
-        gest(e, 'excite');
-      }
-      if (m) {
-        standAt(e, dt, e.pos.x, e.pos.z, m.pos.x, m.pos.z);
-      }
-    }
-  }
-  function mugBrain(E, e, dt) {
-    const c = e.c,
-      v = E.vic;
-    if (E.st === 'rob' && v) {
-      standAt(e, dt, e.pos.x, e.pos.z, v.pos.x, v.pos.z);
-      c.aimW = damp(c.aimW || 0, 1, 6, dt);
-      c.aim = (c.aim || new THREE.Vector3()).set(v.pos.x, v.pos.y + 1.25, v.pos.z);
-      g.weapons.placeGun(e, c, c.aim, true);
-      return;
-    }
-    c.aimW = damp(c.aimW || 0, 0, 6, dt);
-    c.aim = null;
-    g.weapons.placeGun(e, c, null, true);
-    if (E.st !== 'run' && E.st !== 'gone') {
-      e.speed = damp(e.speed, 0, 6, dt);
-      return;
-    }
-    if (!e.gs) {
-      e.gs = 1;
-      c.stopGesture(0.2);
-    }
-    const b = E.s.b;
-    if (!e.ring) {
-      e.ring = {
-        b,
-        o: 2,
-        ci: 0,
-        dir: 1,
-      };
-      let bi = -1,
-        bs = -1e9;
-      const p = ppos();
-      for (let i = 0; i < 4; i++) {
-        const k = e.ringCorner(i),
-          s = hyp(k.x - p.x, k.z - p.z) - hyp(k.x - e.pos.x, k.z - e.pos.z) * 0.6;
-        if (s > bs) {
-          bs = s;
-          bi = i;
-        }
-      }
-      e.ring.ci = bi;
-      e.ring.dir = rnd() < 0.5 ? 1 : -1;
-    }
-    const k = e.ringCorner(e.ring.ci);
-    if (e.steer(dt, k.x, k.z, 5.1, 10) < 0.7) {
-      const p = ppos(),
-        a = e.ringCorner((e.ring.ci + 1) % 4),
-        bb = e.ringCorner((e.ring.ci + 3) % 4);
-      e.ring.ci = hyp(a.x - p.x, a.z - p.z) > hyp(bb.x - p.x, bb.z - p.z) ? (e.ring.ci + 1) % 4 : (e.ring.ci + 3) % 4;
-    }
-    g.peds.dodge(e, dt);
-  }
+  /* ===== 1. mugging: features/mugging.js ===== */
+  EVS.mug = { w: () => 0 };
   /* ===== 2. getaway car chased by a patrol car ===== */
   EVS.getaway = {
     w: c => (c.car ? 1.1 : 0.7),
@@ -2039,21 +1723,25 @@ import { padLine } from '../game/prompts.js';
     C.cap = cap;
     drive(cv, C, dt, 28);
   }
+  // away from a place, by a way that exists (game/runner.js). Before, he only felt for a wall one metre ahead of him and went through the next corner
   function runAway(e, dt, from, sp) {
+    const R = g.peds.runner;
     if (e.state === 'flee') {
       e.state = 'walk';
     }
-    const dx = e.pos.x - from.x,
-      dz = e.pos.z - from.z,
-      l = hyp(dx, dz) || 1;
-    let tx = e.pos.x + (dx / l) * 6,
-      tz = e.pos.z + (dz / l) * 6;
-    if (g.physics.ray(e.pos.x, e.pos.y + 0.6, e.pos.z, dx / l, 0, dz / l, 1.2, GROUPS.STATIC)) {
-      const s = e.hwSide || (e.hwSide = rnd() < 0.5 ? 1 : -1);
-      tx = e.pos.x - (dz / l) * s * 6;
-      tz = e.pos.z + (dx / l) * s * 6;
+    e.runT = (e.runT || 0) - dt;
+    if (!e.goal || (e.way && e.way.lost) || hyp(e.goal.x - e.pos.x, e.goal.z - e.pos.z) < 2.2) {
+      if (e.runT <= 0) {
+        e.runT = 0.3 + rnd() * 0.3;
+        e.goal = R.away(e, from);
+      }
+      if (!e.goal) {
+        return e.steer(dt, e.pos.x * 2 - from.x, e.pos.z * 2 - from.z, sp, 8);
+      }
     }
-    e.steer(dt, tx, tz, sp, 8);
+    R.go(e, dt, e.goal.x, e.goal.z, sp);
+    e.eye = sp > 3 ? R.glance(e, from, dt) : null;
+    e.eyeT = e.eye ? e.t + 0.1 : 0;
   }
   /* ===== 3. street race that pulls up beside you at a light ===== */
   let raceCd = 0,
@@ -2389,7 +2077,7 @@ import { padLine } from '../game/prompts.js';
       if (E.st === 'after' && E.stT > 5) {
         return endEv(E, null, 'over');
       }
-      if (dist(E.s) > 140) {
+      if (dist(E.s) > Math.max(140, E.far)) {
         return endEv(E, null, 'far');
       }
     },
@@ -2462,7 +2150,7 @@ import { padLine } from '../game/prompts.js';
     } else {
       c.aimW = damp(c.aimW || 0, 0, 6, dt);
       g.weapons.placeGun(e, c, null, true);
-      e.steer(dt, tp.x, tp.z, 2.4, 8);
+      g.peds.runner.go(e, dt, tp.x, tp.z, 3.2); // round the corner of the house, not through it
     }
   }
   /* ===== 5. crashed security van leaking cash ===== */
@@ -4551,6 +4239,7 @@ import { padLine } from '../game/prompts.js';
       E.setScalar(b.s);
       M.compose(V, Q, E);
       im[0].setMatrixAt(n, M);
+      slide(b, b.x, b.y, b.z, 0.55 * b.s, 0.4 * b.s, 0.55 * b.s); // (core/temporal.js: a bird of three pixels would vanish)
       const fa = flap ? Math.sin(b.t * (b.sp ? 16 : 9) + b.ph) * 0.75 : 0.08 + Math.sin(b.t * 1.3 + b.ph) * 0.06;
       for (const sd of [1, 2]) {
         W.makeRotationZ((sd === 1 ? 1 : -1) * (b.mode === 'ground' ? -0.15 : fa));
@@ -4806,6 +4495,16 @@ import { padLine } from '../game/prompts.js';
       D.body.position.y = 0.42 + Math.abs(Math.sin(D.ph)) * 0.015 * a * 4;
       D.tail.rotation.y = Math.sin(T * (D.sp > 0.3 ? 9 : 4)) * 0.5;
       D.head.rotation.x = D.sp < 0.2 ? Math.sin(T * 0.8 + D.ph) * 0.25 + 0.15 : -0.05;
+      if (HWX.notice && cd < 45 && (D.howl > 0 || HWX.notice.near(D.x, D.z, 45))) {
+        // a siren: he sits down, puts his head back and joins in
+        if (!(D.howl > 0)) D.howl = 3 + rnd() * 4;
+        D.howl -= dt;
+        D.head.rotation.x = damp(D.head.rotation.x, -0.95, 20, dt);
+        if ((D.hwT = (D.hwT || 0) - dt) <= 0) {
+          D.hwT = 0.7 + rnd() * 1.1;
+          bark(D);
+        }
+      }
       /* leash from the owner's hand to the collar */
       const A = D.leash.geometry.attributes.position.array;
       if (alive && o.c && o.c.bones && o.c.bones.lhand && o.c.root.visible) {
@@ -5320,7 +5019,7 @@ import { padLine } from '../game/prompts.js';
   let DAY = 0,
     lastH = -1;
   function gap() {
-    return lean() ? 55 + rnd() * 45 : 36 + rnd() * 34;
+    return lean() ? 50 + rnd() * 40 : 32 + rnd() * 30;
   }
   function allowedAmb() {
     if (!g || g.state !== 'play') {
@@ -5329,12 +5028,22 @@ import { padLine } from '../game/prompts.js';
     const I = HWX.interiors;
     return I && I.zone ? 0 : 1;
   }
+  // where the player is, as the events name it: 'foot', 'car', 'air' (at the controls of an aircraft in the air), 'sea' (boat), '' = nowhere anything may begin
+  function where() {
+    const p = P(),
+      c = p.craft;
+    if (p.state === 'foot' || p.state === 'car') {
+      return p.state;
+    }
+    return p.state !== 'craft' || !c ? '' : c.isBoat ? 'sea' : p.renderPos.y > 14 ? 'air' : '';
+  }
+  Lf.where = where;
   function allowed() {
     const p = P();
     if (!allowedAmb() || g.paused) {
       return 0;
     }
-    if (p.state !== 'foot' && p.state !== 'car') {
+    if (!where()) {
       return 0;
     }
     if (g.missions && g.missions.active) {
@@ -5353,6 +5062,8 @@ import { padLine } from '../game/prompts.js';
     const p = ppos(),
       h = g.sky.hour;
     return {
+      at: where(),
+      wanted: g.police.wanted,
       car: !!inCar(),
       h,
       night: h < 6 || h >= 20,
@@ -5361,26 +5072,40 @@ import { padLine } from '../game/prompts.js';
     };
   }
   const KINDS = ['mug', 'getaway', 'gang', 'cashvan', 'perf', 'lift'];
+  const NOROOM = {}; // kinds that found no place just now
+  const SEENAT = {}; // when each kind came last: what one has just seen stays away for a quarter of an hour of play
+  // Events of other modules:  HWX.life.add('ace', { w(ctx) weight, 0 = not now · at: 'air' or 'foot car' (default) · wanted: [least, most] stars, default [0, 0]
+  //   · async begin() → the event made with kit.newEv, or null · tick(E, dt) · clean(E) }). One event at a time, chosen by the director below; kit = the tools of the events in this file
+  Lf.add = (kind, def) => {
+    EVS[kind] = def;
+    if (!KINDS.includes(kind)) {
+      KINDS.push(kind);
+    }
+  };
+  const fits = (E, c) => (E.at || 'foot car').split(' ').includes(c.at) && c.wanted >= (E.wanted ? E.wanted[0] : 0) && c.wanted <= (E.wanted ? E.wanted[1] : 0);
   function pickEv(c) {
     let tw = 0;
     const w = KINDS.map(k => {
-      let v = EVS[k].w(c);
-      if (DIR.last.includes(k)) {
-        v *= 0.2;
+      let v = fits(EVS[k], c) && !(NOROOM[k] > T) ? EVS[k].w(c) : 0;
+      if (SEENAT[k] !== undefined) {
+        v *= T - SEENAT[k] < 240 ? 0 : clamp(((T - SEENAT[k]) / 900) ** 2, 0.02, 1); /* never the same thing twice in four minutes */
       }
       tw += v;
       return v;
     });
+    if (tw <= 0) {
+      return null;
+    }
     let r = rnd() * tw;
     for (let i = 0; i < KINDS.length; i++) {
       if ((r -= w[i]) <= 0) {
         return KINDS[i];
       }
     }
-    return KINDS[0];
+    return null;
   }
   async function startEv(kind) {
-    if (Lf.ev || DIR.busy || !EVS[kind] || !EVS[kind].begin) {
+    if (!kind || Lf.ev || DIR.busy || !EVS[kind] || !EVS[kind].begin) {
       return null;
     }
     DIR.busy = 1;
@@ -5389,9 +5114,12 @@ import { padLine } from '../game/prompts.js';
       if (E && !E.dead) {
         DIR.last.unshift(kind);
         DIR.last.length = Math.min(DIR.last.length, 3);
+        E.before = SEENAT[kind];
+        SEENAT[kind] = T;
         Lf.n++;
       } else {
-        DIR.next = T + 8;
+        NOROOM[kind] = T + 40;
+        DIR.next = T + 2; /* no place for it here: something else, at once */
       }
       return E || null;
     } catch (x) {
@@ -5449,7 +5177,14 @@ import { padLine } from '../game/prompts.js';
       if (E.t > E.max) {
         return endEv(E, null, 'timeout');
       }
-      if (dist(E) > E.far && dist(E.blip) > E.far) {
+      const away = Math.min(dist(E), dist(E.blip));
+      if (E.least === undefined) {
+        E.least = away;
+        E.far = Math.max(E.far, away + 90); /* one that begins far off must not be over at once */
+      }
+      E.least = Math.min(E.least, away);
+      E.gone = away > E.far ? (E.gone || 0) + dt : 0;
+      if (E.gone > 2.5) {
         return endEv(E, null, 'far');
       }
       try {
@@ -5461,7 +5196,7 @@ import { padLine } from '../game/prompts.js';
       return;
     }
     raceCheck(dt);
-    if (T > DIR.next && !DIR.busy && allowed() && g.police.wanted === 0 && !(T < 150 && HWX.hints && HWX.hints.goalAt)) { // a new player finds the first job in peace
+    if (T > DIR.next && !DIR.busy && allowed() && !(HWX.offer && HWX.offer.now) && !(T < 150 && HWX.hints && HWX.hints.goalAt)) { // a new player finds the first job in peace
       DIR.next = T + 6;
       const k = Lf.force || pickEv(ctxNow());
       Lf.force = null;
@@ -5529,6 +5264,8 @@ import { padLine } from '../game/prompts.js';
     const E = Lf.ev;
     if (E) {
       const d = hyp(o.x - E.x, o.z - E.z);
+      E.shots = (E.shots || 0) + 1; // the player fired; how near to it (events of other modules, features/events)
+      E.shotD = d;
       if (E.kind === 'gang' && d < 70) {
         E.shot = 1;
       }
@@ -5577,10 +5314,20 @@ import { padLine } from '../game/prompts.js';
     if (SV.heat > 0 && g.police.wanted === 0) {
       SV.heat = Math.max(0, SV.heat - dt * 0.06);
     }
+    if (Lf.credit && g.state === 'play' && T > 3) { // the city remembers: every escape from before is worth a little rep
+      Lf.credit = 0;
+      const r = g.police.law && g.police.law.record, n = (r && r.escaped) || 0, k = Math.min(420, n * 12);
+      if (k > 30) {
+        const l0 = repLv();
+        SV.rep += k;
+        toast(`The city remembers your ${n} escapes: <b class="r">REP +${k}</b>`);
+        levelUp(l0);
+      }
+    }
     hookHud();
     hooks();
     chips();
-    if (g.input.hit('n')) {
+    if (g.input.hit('n') && !(g.input.device === 'pad' && ((HWX.offer && HWX.offer.now) || (g.hud.pr && g.hud.pr.on && g.hud.prK === 'y')))) { // (on a controller the same button says yes)
       phone();
     }
     if (phOpen && P().state === 'dead') {
@@ -5719,6 +5466,8 @@ import { padLine } from '../game/prompts.js';
       Lf.tEma = Lf.tEma * 0.97 + ms * 0.03;
     }
   });
+  // what events are made of, for the modules that add their own (Lf.add)
+  Lf.kit = { act: offer, MK, Beat, gest, standAt, chase, recruit, unrecruit, vmat, emat, offer, runAway, paint: vmat, newEv, endEv, addPed, mkPed, dropPed, mkChar, dropChar, mkCar, dropCar, pickup, dropPick, pickTick, beam, kill, walkSpot, promSpot, nearLane, seen, clearAt, gy, say, ping, near, dist, ppos, award, bump, toast, ok, money, scene, drive, seatIn, farRoute, lanePts, carFree, park, get T() { return T; } };
   Lf.dbg = {
     mkPlane,
     sailMesh,

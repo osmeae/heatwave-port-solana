@@ -5,7 +5,7 @@
 // Colours come in as square roots ("gamma 2.0"): that is what the eye sees as even steps, and it saves half of the buffers' memory.
 import * as THREE from 'three';
 
-const VERT = `in vec3 position; void main() { gl_Position = vec4(position, 1.0); }`;
+export const VERT = `in vec3 position; void main() { gl_Position = vec4(position, 1.0); }`;
 const HEAD = `precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D tIn; uniform ivec2 uMax; uniform float time; uniform float grain; uniform float uSharp; out vec4 o;
 vec3 px(ivec2 p) { return texelFetch(tIn, clamp(p, ivec2(0), uMax), 0).rgb; }
@@ -55,7 +55,7 @@ const RCAS = `vec3 rcas() {
   return (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
 }`;
 
-const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); tri.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+export const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); tri.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
 // RGB with 10 bits each: four bytes a pixel like ordinary pictures, but no visible steps in dark skies
 export function tenBit(name) { const t = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); t.texture.internalFormat = 'RGB10_A2'; t.texture.type = 'UNSIGNED_INT_2_10_10_10_REV'; t.texture.name = name; return t; }
 

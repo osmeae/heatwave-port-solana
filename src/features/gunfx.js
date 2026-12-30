@@ -1,6 +1,6 @@
 // What heavy weapons look like: glowing shells that really fly, the fire at a muzzle and behind a rocket, and what a hit throws up (sand, dust,
 // sparks, water). Army aircraft (airarms.js), tanks (tank.js) and missiles (ordnance.js) use it. All lines of fire are one mesh, made once.
-//   HWX.gunfx.bolt(from, dir, dist, { speed, len, w, hue, hit })   a shell flies and calls hit() where it arrives
+//   HWX.gunfx.bolt(from, dir, dist, { speed, len, w, hue, hit, to })   a shell flies and calls hit() where it arrives; to(): the place moves (an aircraft)
 //   HWX.gunfx.flash(pos, dir, size, live)                          fire at a muzzle for one shot; live: pos and dir are followed while it burns
 //   HWX.gunfx.streak(a, b, w, hue, alpha)                          a line of fire for this one picture, bright at b
 //   HWX.gunfx.hit(pos, n, kind, k)                                 one shell arrives; kind: sand, grass, stone, metal, water
@@ -13,7 +13,7 @@ import { GROUPS } from '../world/physics.js';
 const MAX = 110, ROWS = 4, V3 = ROWS * 3, P = new Float32Array(MAX * V3 * 3), C = new Float32Array(MAX * V3 * 4), rnd = Math.random, V = () => new THREE.Vector3();
 const HUE = [[8, 2.1, 0.16], [12, 7, 2.4], [8, 0.9, 0.12], [11, 5.2, 1.2]]; // shell, fire at the muzzle, shell of the enemy, rocket
 const AT = [0, 0.5, 0.92, 1], AL = [0, 0.5, 1, 0], WI = [0.45, 0.8, 1, 0.3]; // along a line of fire: place, brightness, width
-const bolts = Array.from({ length: 64 }, () => ({ on: false, p: V(), d: V(), D: 0, s: 0, v: 0, L: 0, w: 0, c: 0, hit: null })), fires = Array.from({ length: 6 }, () => ({ t: 0, p: V(), d: V(), size: 1, roll: 0, live: null })), now = Array.from({ length: 24 }, () => ({ a: V(), b: V(), w: 0, c: 0, k: 0 }));
+const bolts = Array.from({ length: 64 }, () => ({ on: false, p: V(), d: V(), D: 0, s: 0, v: 0, L: 0, w: 0, c: 0, hit: null, to: null })), fires = Array.from({ length: 6 }, () => ({ t: 0, p: V(), d: V(), size: 1, roll: 0, live: null })), now = Array.from({ length: 24 }, () => ({ a: V(), b: V(), w: 0, c: 0, k: 0 }));
 const _a = V(), _b = V(), _u = V(), _v = V(), _o = new THREE.Object3D(); let mesh = null, n = 0, nNow = 0, iB = 0, iF = 0, cx = 0, cy = 0, cz = 0, px = 0.001;
 const F = (HWX.gunfx = { bolts, fires, shown: 0, flashes: 0, hits: 0 }); // shown, flashes, hits: what the last picture really contains, for the tests
 
@@ -30,7 +30,7 @@ function put(a, b, w, c, k, min = 2.6) {
     for (let e = 0; e < 3; e++) { const i = (o + r * 3 + e) * 3, j = (o + r * 3 + e) * 4, q = (e - 1) * h; P[i] = x + sx * q; P[i + 1] = y + sy * q; P[i + 2] = z + sz * q; C[j] = H[0]; C[j + 1] = H[1]; C[j + 2] = H[2]; C[j + 3] = e === 1 ? al : 0; }
   } n++;
 }
-F.bolt = (from, dir, dist, o = {}) => { const b = bolts[(iB = (iB + 1) % bolts.length)]; if (b.on && b.hit) b.hit(); b.on = true; b.p.copy(from); b.d.copy(dir); b.D = dist; b.v = o.speed || 600; b.s = b.v * 0.012 * rnd(); b.L = o.len || 20; b.w = o.w || 0.075; b.c = o.hue || 0; b.hit = o.hit || null; };
+F.bolt = (from, dir, dist, o = {}) => { const b = bolts[(iB = (iB + 1) % bolts.length)]; if (b.on && b.hit) b.hit(); b.on = true; b.p.copy(from); b.d.copy(dir); b.D = dist; b.v = o.speed || 600; b.s = b.v * 0.012 * rnd(); b.L = o.len || 20; b.w = o.w || 0.075; b.c = o.hue || 0; b.hit = o.hit || null; b.to = o.to || null; };
 F.flash = (pos, dir, size = 1, live = false) => {
   let f = live && fires.find((q) => q.live === pos); if (!f) f = fires[(iF = (iF + 1) % fires.length)]; f.t = 0.05; f.p.copy(pos); f.d.copy(dir); f.live = live ? pos : null; f.liveD = live ? dir : null; f.size = size; f.roll = rnd() * 6.28;
   HWX.g.fx.add.emit(_a.copy(pos).addScaledVector(dir, 0.3 * size), F.carry || _b.set(0, 0, 0), 0.09, 3.7 * size, 0.6, [1.5, 0.6, 0.15, 0.85], [0.8, 0.28, 0.05, 0.2], 0); // the glow round it: seen past the nose of the aircraft too
@@ -72,7 +72,7 @@ F.floor = (p, out) => { const h = HWX.g.physics.ray(p.x, p.y + 0.8, p.z, 0, -1, 
 // ---------- every picture, after everything else has moved ----------
 function tick(g, dt) {
   const c = g.engine.camera.position; cx = c.x; cy = c.y; cz = c.z; px = 1 / (Math.max(200, g.engine.renderH || innerHeight) * g.engine.camera.projectionMatrix.elements[5]); n = 0; let seen = 0; F.shown = 0;
-  for (const b of bolts) { if (!b.on) continue; b.s += b.v * dt; if (b.s >= b.D && b.hit) { const h = b.hit; b.hit = null; h(); } if (b.s - b.L >= b.D) { b.on = false; continue; } _a.copy(b.p).addScaledVector(b.d, Math.max(0, b.s - b.L)); _b.copy(b.p).addScaledVector(b.d, Math.min(b.s, b.D)); put(_a, _b, b.w, b.c, 1); F.shown = ++seen; put(_a, _b, b.w * 3.6, b.c, 0.24, 7.5); } let k = 0; // a hot line with a glow round it
+  for (const b of bolts) { if (!b.on) continue; if (b.to) { b.d.copy(b.to()).sub(b.p); b.D = b.d.length() || 1; b.d.divideScalar(b.D); } b.s += b.v * dt; if (b.s >= b.D && b.hit) { const h = b.hit; b.hit = null; h(); } if (b.s - b.L >= b.D) { b.on = false; continue; } _a.copy(b.p).addScaledVector(b.d, Math.max(0, b.s - b.L)); _b.copy(b.p).addScaledVector(b.d, Math.min(b.s, b.D)); put(_a, _b, b.w, b.c, 1); F.shown = ++seen; put(_a, _b, b.w * 3.6, b.c, 0.24, 7.5); } let k = 0; // a hot line with a glow round it
   for (const f of fires) { if (f.t <= 0) continue; if (f.live) { f.p.copy(f.live); f.d.copy(f.liveD); } const z = f.size * (0.55 + 0.9 * (f.t / 0.05) * (0.8 + 0.4 * rnd())); k++; put(_a.copy(f.p).addScaledVector(f.d, 1.55 * z), f.p, 0.2 * z, 1, 1); _u.set(0, 1, 0); if (Math.abs(f.d.y) > 0.9) _u.set(1, 0, 0); _u.cross(f.d).normalize(); _v.crossVectors(f.d, _u);
     for (let i = 0; i < 5; i++) { const a = f.roll + i * 1.2566, l = z * (0.62 + 0.3 * Math.sin(i * 2.4 + f.roll)); put(_a.copy(f.p).addScaledVector(f.d, l * 0.5).addScaledVector(_u, Math.cos(a) * l).addScaledVector(_v, Math.sin(a) * l), f.p, 0.1 * z, 1, 0.9); } f.t -= dt; if (f.t <= 0) f.live = null; } F.flashes = k;
   for (let i = 0; i < nNow; i++) { const q = now[i]; put(q.a, q.b, q.w, q.c, q.k); } nNow = 0;

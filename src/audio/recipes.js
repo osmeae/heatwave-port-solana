@@ -5,9 +5,10 @@ import { engineLoop, ENGINES } from './engines.js';
 import { CAR } from './sounds-car.js';
 import { CITY } from './sounds-city.js';
 import { ACTION } from './sounds-action.js';
+import { RUSH } from './sounds-rush.js';
 import { BAND } from './instruments.js';
 
-export const RECIPES = { ...CAR, ...CITY, ...ACTION, ...BAND };
+export const RECIPES = { ...CAR, ...CITY, ...ACTION, ...RUSH, ...BAND };
 // what is needed first (feet, doors, streets), then the rest
 export const FIRST = ['step_hard', 'step_tile', 'step_grass', 'step_sand', 'step_wood', 'cloth', 'ui_tick', 'ui_pick', 'ui_check', 'door_open', 'door_close', 'starter', 'hum', 'wash', 'leaves', 'surf', 'roll', 'rumble', 'wind', 'squeal', 'skid', 'horn_car', 'gun_pistol', 'tail_street', 'tail_open', 'murmur', 'bump', 'kerb', 'joint', 'shift', 'crash_thud', 'crunch', 'bumper'];
 const SOON = ['gun_smg', 'gun_rifle', 'gun_shotgun', 'explosion', 'glass', 'bits', 'bodyhit', 'hit_metal', 'hit_wall', 'siren_wail', 'siren_yelp', 'scream_f', 'scream_m', 'punch', 'swing', 'land', 'mag_out', 'mag_in', 'slide', 'handle', 'ui_wanted', 'm_kick', 'm_kick_soft', 'm_kick_club', 'm_snare', 'm_snare_dry', 'm_hat', 'm_hat_open', 'm_clap', 'm_bass_saw', 'm_pad', 'm_keys', 'm_lead', 'm_arp'];

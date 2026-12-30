@@ -1,0 +1,46 @@
+// Carnival: three floats creep down an avenue, a giant flamingo, a shark with a top hat, the sun (floats.js); dancers on top, drums, confetti, people along the kerbs. They throw
+// small money into the crowd. Dance along, climb on, or take a float and drive the party through the town.
+import { HWX } from '../../core/hooks.js';
+import { dressUp, DECK, SPOTS } from './floats.js';
+import { add, open, phase, clear, close, wheel, actor, leave, use, shine, glide, unglide, blocks, detour, animate, ring, scatter, violence, cash, smoke, shot, roar, voice, say, style, flee, pick, rnd, hyp, away, good, me, onFoot, lean, seesIt, G, K, V, TAU } from './stage.js';
+
+const _p = new V(), _v = new V(), HUES = [[0.98, 0.25, 0.45], [1, 0.75, 0.15], [0.2, 0.75, 0.95], [0.35, 0.85, 0.4], [0.75, 0.35, 0.95], [0.98, 0.95, 0.9]], PACE = 1.9, LAMPS = [[1, 0.55, 0.65], [1, 0.8, 0.45], [0.5, 0.8, 1], [0.85, 0.55, 1]];
+add('parade', {
+  w: (c) => (c.h >= 15 || c.h < 1.5 ? 0.8 : 0.25), wanted: [0, 0],
+  async begin() {
+    const q = this.place(); if (!q || !G().vehicles.ready('pickup')) return null; const l = q.l, E = open('parade', 'Carnival', q.x, q.z, { ic: '♫', col: '#ffd23d', max: 240, far: 300 }); E.q = q; E.s = 0; E.len = q.len; E.shut = new Set(G().traffic.lanes.filter((o) => { if (o.rd !== l.rd || o.dir !== l.dir) return false; const a = (o.ax - q.x) * l.ux + (o.az - q.z) * l.uz; return a > -70 && a < q.len; })); const inside = G().traffic.cars.filter((c) => E.shut.has(c.path) && hyp(c.v.pos.x - q.x, c.v.pos.z - q.z) < 90); if (inside.some((c) => seesIt(c.v.pos.x, c.v.pos.z))) { close(E, 'seen'); return null; } inside.forEach(clear);
+    E.F = []; const n = lean() ? 2 : 3; for (let i = 0; i < n; i++) { const back = i * 11, x = q.x - l.ux * back, z = q.z - l.uz * back, v = await wheel(E, 'pickup', x, z, l.yaw, { paint: ['#e8447c', '#2f9fd0', '#e8551c'][i], health: 2200 }); if (!v) return null; glide(v); v.stays = true; E.F.push({ v, back, deco: dressUp(E, v, i), i }); }
+    E.top = []; for (let i = 0; i < (lean() ? 2 : 5); i++) { const f = E.F[i % n], [ox, oz] = SPOTS[i % SPOTS.length], e = await actor(E, { x: f.v.pos.x, z: f.v.pos.z, h: l.yaw + (ox > 0 ? 1.4 : -1.4), fem: i % 3 !== 2, dress: [pick([0xe8447c, 0xffd23d, 0x2fc6b8, 0xe8551c]), pick([0xf4f1ea, 0x7c2ad8, 0x2f6fb0]), 0xf4f1ea], hp: 60, guilt: 1, brain: (p, dt) => this.dancer(E, p, dt, f, ox, oz) }); if (E.dead) return null; if (e) { e.ride = f; E.top.push(e); } }
+    const side = l.rd.half - Math.abs((l.axis === 'z' ? q.x : q.z) - l.rd.pos) + 1.5; ring(E, q.x + l.ux * E.len / 2, q.z + l.uz * E.len / 2, 4, E.len / 2 + 20, lean() ? 9 : 40, null, () => { const a = rnd() * (E.len + 24) - 6, o = side - 0.7 + rnd() * 1.7; return { x: q.x + l.ux * a - l.uz * o, z: q.z + l.uz * a + l.ux * o, h: Math.atan2(l.uz, -l.ux) }; });
+    for (const f of E.F) for (const k of [-3, 0, 2.4]) { const b = { f, k, x: f.v.pos.x, z: f.v.pos.z, r: 2 }; blocks.add(b); (E.B ||= []).push(b); } E.end.push(() => { for (const b of E.B) blocks.delete(b); if (now === E) now = null; }); now = E;
+    E.beat = new (K().Beat)(q.x, q.z, 118, 'party', 260); E.loose = 1; phase(E, 'go'); return E;
+  },
+  place() { const p = me(), foot = onFoot(), out = []; for (const l of G().traffic.lanes) { if (l.k !== l.lanes - 1 || l.lanes < 2 || l.len < 100 || l.ax < -735) continue; const t = 34, x = l.ax + l.ux * t, z = l.az + l.uz * t, d = hyp(x + l.ux * 25 - p.x, z + l.uz * 25 - p.z); if (d < (foot ? 62 : 95) || d > (foot ? 170 : 300) || (l.dir > 0 ? l.rd.a1 - (l.axis === 'z' ? z : x) : (l.axis === 'z' ? z : x) - l.rd.a0) < 130 || seesIt(x, z, 3) || seesIt(x - l.ux * 25, z - l.uz * 25, 3)) continue; out.push({ l, x, z, len: Math.min(170, (l.dir > 0 ? l.rd.a1 - (l.axis === 'z' ? z : x) : (l.axis === 'z' ? z : x) - l.rd.a0) - 25), s: -Math.abs(d - (foot ? 80 : 130)) / 60 + rnd() * 0.7 }); } return out.sort((a, b) => b.s - a.s)[0]; },
+  // up on the deck, moved along with the lorry
+  dancer(E, e, dt, f, ox, oz) { const v = f.v; if (E.st !== 'go' || !good(v) || v.dead || f.out) { if (!e.off) { e.off = 1; e.pos.x += (ox > 0 ? 1 : -1) * 2.2 * Math.cos(v.yaw()); e.pos.z -= (ox > 0 ? 1 : -1) * 2.2 * Math.sin(v.yaw()); e.gyT = undefined; } if (e.state === 'flee') e.state = 'walk'; return void flee(e, dt, v.pos, E.panic ? 4.8 : 1.5); } _p.set(ox, 0, oz).applyAxisAngle(UP, v.yaw()); e.pos.x = v.pos.x + _p.x; e.pos.z = v.pos.z + _p.z; e.gyV = v.pos.y + DECK; e.gyT = e.t; e.y = e.gyV; e.speed = 0; if ((e.gT = (e.gT ?? 0) - dt) <= 0) { e.gT = 5 + rnd() * 5; e.c.playGesture(pick(['m_dancing_neutral', 'm_dancing_sexy', 'm_wave_01', 'm_dancing_sexy', 'm_cheer_01']), true, 0.4); } e.heading = v.yaw() + (ox > 0 ? 1.3 : -1.3) + 0.4 * Math.sin(e.t * 0.7); },
+  tick(E, dt) {
+    if (E.st === 'init' || !E.F || !E.top) return; E.stT += dt; const g = G(), P = g.player, l = E.q.l, d = away(E), lead = E.F[0].v; detour(E, dt); if (E.beat) { E.beat.x = lead.pos.x; E.beat.z = lead.pos.z; E.beat.tick(); }
+    if (E.st === 'go') {
+      if (!E.told && d < 110) { E.told = 1; K().ping(); say('<b>Carnival!</b> They throw money. Or take a float.', 5); } animate(E, dt, 'party', lead.pos.x, lead.pos.z); E.x = lead.pos.x; E.z = lead.pos.z; E.blip.x = E.x; E.blip.z = E.z; this.confetti(E, dt, d); this.shine(E, dt, d);
+      if (violence(E, 60) || E.F.some((f) => f.v.dead) || E.top.some((e) => !e.alive)) { E.panic = 1; scatter(E, me()); return this.over(E, 'panic'); } for (const f of E.F) if (P.vehicle === f.v && !f.out) { f.out = 1; unglide(f.v); f.v.stays = true; E.mine = f; E.far = 1e9; for (const e of E.top) if (e.ride === f) e.off = 0; voice('Dancer', 'He is driving the SHARK! I mean, the float!', 3); K().award(200, 4, 2, 'Party on wheels'); style(250, 'Party on wheels'); E.max = E.t + 120; } if (E.F.some((f) => !f.out && !f.v.kinematic)) return this.over(E, 'hit');
+      if (onFoot() && d < 16 && !E.danced && !E.dpaid && E.F.every((f) => f.v.reach(me()) > 2.6)) use('Dance', () => { E.danced = E.t; P.c.playGesture('m_dancing_sexy', true, 0.3); roar(me(), 0.7); }); if (E.danced && !E.dpaid) { if (!onFoot() || (P.vel && hyp(P.vel.x, P.vel.z) > 0.6)) { P.c.stopGesture(0.3); E.danced = 0; } else if (E.t - E.danced > 6) { E.dpaid = 1; P.c.stopGesture(0.5); roar(me(), 1); K().award(150, 5, 0, 'Moves like that'); } } if (E.s > E.len) return this.over(E, 'end'); return;
+    }
+    if (E.st === 'over') { this.confetti(E, dt, d); this.shine(E, dt, d); if (E.stT > 6 && !E.mine) return close(E, E.how); if (E.mine && (P.vehicle !== E.mine.v || E.stT > 100)) return close(E, 'joyride'); }
+  },
+  over(E, how) { if (E.st === 'over') return; E.how = how; phase(E, 'over'); if (E.beat && !E.mine) { E.beat.stop(); E.beat = null; } if (E.danced && !E.dpaid) G().player.c.stopGesture(0.2); for (const f of E.F) if (!f.out && good(f.v) && f.v.kinematic) { unglide(f.v); f.v.makeDynamic(); K().park(f.v); } if (how === 'end') { roar(E, 1.2); K().award(0, 2, 0, 'Carnival'); } },
+  // at night a lamp that changes its colour walks beside the float he is nearest to
+  shine(E, dt, d) {
+    const g = G(); if (d > 95 || g.sky.lamps < 0.2) return; const c = g.engine.camera.position; let b = null, bd = 1e9; for (const f of E.F) { const q = good(f.v) && !f.v.dead ? hyp(f.v.pos.x - c.x, f.v.pos.z - c.z) : 1e9; if (q < bd) { bd = q; b = f; } } if (!b) return;
+    const p = b.v.pos, y = b.v.yaw(), s = (c.x - p.x) * Math.cos(y) - (c.z - p.z) * Math.sin(y) > 0 ? 1 : -1; _p.set(s * 2.9, 3.7, -0.9).applyAxisAngle(UP, y); const t = E.t * 0.55, i = Math.floor(t) % LAMPS.length, k = Math.min(1, (t % 1) * 3), A = LAMPS[(i + LAMPS.length - 1) % LAMPS.length], B = LAMPS[i]; shine(E, p.x + _p.x, p.y + _p.y, p.z + _p.z, A.map((v, q) => v + (B[q] - v) * k), 26 * Math.min(1, g.sky.lamps), 20);
+  },
+  confetti(E, dt, d) { if (d > 90) return; const n = lean() ? 10 : 34; for (const f of E.F) { if (!good(f.v) || (E.st === 'over' && !f.out)) continue; for (let i = rnd(); i < dt * n; i++) { const c = pick(HUES), p = f.v.group.localToWorld(_p.set((rnd() - 0.5) * 3, 2.4 + rnd() * 2, -0.6 - rnd() * 3.4)); smoke(p, _v.set((rnd() - 0.5) * 6, 1 + rnd() * 2.5, (rnd() - 0.5) * 6), 3 + rnd() * 2, 0.13, 0, [...c, 1], [...c, 0.7], 1.2, 1.1); } if ((f.coin = (f.coin ?? rnd() * 3) - dt) <= 0) { f.coin = 1.6 + rnd() * 2.6; cash.label = 'From the float'; const p = f.v.group.localToWorld(_p.set(0, 2.6, -1)), a = rnd() < 0.5 ? 1 : -1, y = f.v.yaw() + (Math.PI / 2) * a; for (let i = 0; i < 2; i++) cash.drop(p.x, p.y, p.z, 10, Math.sin(y) * (6 + rnd() * 5), 3, Math.cos(y) * (6 + rnd() * 5)); } } if (rnd() < dt * 0.7) shot('m_crash', { x: E.x, y: 2, z: E.z }, 0.07, { rate: 1.1 }); },
+  clean(E) { scatter(E, 0); leave(E); },
+});
+const UP = new V(0, 1, 0);
+let now = null;
+// the floats creep on, swaying a little
+HWX.sub.push((g, h) => {
+  const E = now; if (!E || E.dead || E.st !== 'go' || g.paused) return; const q = E.q, l = q.l; E.s += PACE * h;
+  for (const f of E.F) { if (f.out || !f.v.kinematic || f.v.stowed) continue; const s = E.s - f.back, w = 0.12 * Math.sin(E.s * 0.21 + f.i * 2), x = q.x + l.ux * s + l.uz * w, z = q.z + l.uz * s - l.ux * w; f.v.setKinematicPose(x, 0, z, l.yaw + 0.02 * Math.sin(E.s * 0.21 + f.i * 2 + 1.5), h); }
+  for (const b of E.B) { const v = b.f.v; b.x = v.pos.x + l.ux * b.k; b.z = v.pos.z + l.uz * b.k; }
+});

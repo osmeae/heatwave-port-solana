@@ -11,19 +11,20 @@ const LISTS = [
   { root: '.hwi-menu', item: '.hwi-it', on: () => HWX.interiors && HWX.interiors.x && !!HWX.interiors.x.menu, close: () => HWX.interiors.x.closeMenu(), pick: tap },
   { root: '.hww-shop', item: '.hww-it:not(.off)', on: () => HWX.arsenal.S.shop, close: () => tap($('.hww-shop .hww-x')), pick: tap },
   { root: '.hwm-jobs', item: '.r', on: () => HWX.mis && !!HWX.mis.jobsOpen, close: () => HWX.mis.jobs(false), pick: (e, i) => job(i) },
-  { root: '.hwl-ph', item: '', on: () => !!(HWX.life && HWX.life.isPhoneOpen && HWX.life.isPhoneOpen()), close: () => HWX.life.phone(0) },
+  { root: '.hwl-ph', item: '.it', pick: (e) => HWX.phone.pick(e.dataset.do), on: () => !!(HWX.life && HWX.life.isPhoneOpen && HWX.life.isPhoneOpen()), close: () => HWX.life.phone(0) },
 ];
 const nice = (s) => s.toLowerCase().replace(/(^|[\s-])\S/g, (m) => m.toUpperCase());
 
-// the rows of the jobs board are the story missions, then the side jobs
+// a row of the jobs board says itself what it does (game/missions2.js): give up / try again, a job that starts at once, a place on the map
 function job(i) {
-  const q = $('.hwm-jobs .r[data-do]'); if (q) { if (!i) { HWX.mis.jobs(false); HWX.mis[q.dataset.do](); return; } i--; } // the first row may be "give up" or "try again"
-  const D = g.missions.defs, d = i < D.length ? D[i] : (HWX.mis.acts || [])[i - D.length]; HWX.mis.jobs(false); if (!d) return; const n = d.title ? nice(d.title) : d.name;
-  g.hud.maps.setMark(d.x, d.z, n); g.hud.maps.track(1); g.hud.feed(`Follow the line to <b>${n}</b>`, 'pin');
+  const r = document.querySelectorAll('.hwm-jobs .r')[i]; HWX.mis.jobs(false); if (!r) return; const d = r.dataset;
+  if (d.do) return HWX.mis[d.do](); if (d.call) return HWX.jobs.start(d.call); if (!d.at) return;
+  const [x, z] = d.at.split(',').map(Number), D = g.missions.defs.find((q) => q.x === x && q.z === z) || HWX.mis.acts.find((q) => q.x === x && q.z === z), n = D.title ? nice(D.title) : D.name;
+  g.hud.maps.setMark(x, z, n); g.hud.maps.track(1); g.hud.feed(`Follow the line to <b>${n}</b>`, 'pin');
 }
 const items = () => (cur && cur.item ? [...document.querySelectorAll(`${cur.root} ${cur.item}`)] : []);
 function move(d) {
-  if (!cur) return; if (!cur.item) { const r = $(cur.root); if (r) r.scrollBy(0, d * 90); return; }
+  if (!cur) return; if (!cur.item || (cur.root === '.hwl-ph' && !items().length)) { const r = $(cur.root); if (r) r.scrollBy(0, d * 90); return; }
   const l = items(); if (!l.length) return; sel = sel < 0 ? (d > 0 ? 0 : l.length - 1) : (sel + d + l.length) % l.length; l.forEach((e, i) => e.classList.toggle('sel', i === sel)); l[sel].scrollIntoView({ block: 'nearest' });
 }
 function choose() { const l = items(); if (l[sel]) cur.pick(l[sel], sel); }
@@ -33,7 +34,7 @@ function tick() {
   if (now !== cur) { cur = now; sel = -1; hud.cursor = !!now; document.body.classList.toggle('listing', !!now && now.root === '.hwm-jobs'); document.body.classList.toggle('inlist', !!now); if (now) { if (I.device === 'keys') I.unlock(true); else if (I.device === 'pad' && now.item) move(1); } else if (I.device === 'keys') I.lock(); }
   if (!cur) return; if (HWX.mis) HWX.mis.jobT = 0; // the board stays until it is closed
   if (sel >= 0) { const l = items(); if (l.length && sel >= l.length) sel = l.length - 1; if (l[sel] && !l[sel].classList.contains('sel')) l[sel].classList.add('sel'); } // the list was drawn again
-  const nav = I.pad.nav; for (const n of [...nav]) { if (!cur) break; if (n === 'up') move(-1); else if (n === 'down') move(1); else if (n === 'ok') { if (cur.item) choose(); else cur.close(); } else if (n === 'back' || n === 'start') cur.close(); } nav.length = 0;
+  const nav = I.pad.nav; for (const n of [...nav]) { if (!cur) break; if (n === 'up') move(-1); else if (n === 'down') move(1); else if (n === 'ok') { if (cur.item && items().length) choose(); else cur.close(); } else if (n === 'back' || n === 'start') cur.close(); } nav.length = 0;
 }
 
 // "E", "SHOP", "Give up": all signs that belong to a place or a moment stand together above the subtitles

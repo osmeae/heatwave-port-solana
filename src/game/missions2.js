@@ -1,9 +1,10 @@
-import { HOTLAP, GRID, hotLapRoute } from '../world/isle.js';
+import { GRID } from '../world/isle.js';
 import * as THREE from 'three';
 import { HWX } from '../core/hooks.js';
 import { hwLean } from '../core/vendor-hooks.js';
 import { membership, GROUPS } from '../world/physics.js';
 import { Ped } from './peds.js';
+import { Character } from '../entities/characters.js';
 import { damp, angDamp, angWrap, clamp } from '../core/utils.js';
 import { MAP } from '../world/citygen.js';
 import { registerSave } from '../core/save.js';
@@ -610,7 +611,11 @@ function hwMis(M) {
       } catch (e) {}
       return null;
     }
-    let e = new Ped(g.peds, c, o.side === 'ally' ? 'ally' : 'gang'),
+    return enlist(new Ped(g.peds, c, o.side === 'ally' ? 'ally' : 'gang'), x, zz, o);
+  }
+  function enlist(e, x, zz, o) {
+    let id = S.runId,
+      c = e.c,
       y = o.y ?? gy(x, zz, 2);
     e.hwSide = o.side || 'gang';
     e.pos.set(x, y, zz);
@@ -662,11 +667,35 @@ function hwMis(M) {
         S.en.splice(i, 1);
       }
     };
+    if (!c.outfit) c.dress();
     e.setPose();
     g.engine.scene.add(c.root);
     g.peds.list.push(e);
     S.en.push(e);
     return e;
+  }
+  // somebody at once, for models that are loaded (everybody one meets in the street is); null when it is not
+  function person(x, zz, o = {}) {
+    let L = o.fem ? g.peds.civF : g.peds.civM,
+      T = g.lib.templates.get(o.model) || g.lib.templates.get(L[S.seed++ % L.length]);
+    return T ? enlist(new Ped(g.peds, new Character(g.lib, T), o.side === 'ally' ? 'ally' : 'gang'), x, zz, o) : null;
+  }
+  // Whoever has nothing more to do in a job becomes a passer-by where one can see him (people who vanish spoil the street), and goes at once where one cannot
+  function letGo(e, scared) {
+    let i = S.en.indexOf(e);
+    if (i >= 0) S.en.splice(i, 1);
+    if (g.peds.list.indexOf(e) < 0) return;
+    if (e.cv) e.cv.busy = null;
+    g.weapons.dropGun(e);
+    e.onDeath = e.onHurt = e.onRemove = null;
+    if (!e.alive) return void (e.brain = null);
+    if (lean() || e.pos.distanceTo(g.engine.camera.position) > 90 || !g.traffic.hwSeen(e.pos.x, e.pos.z, e.pos.y + 1.2)) return g.peds.removePed(e);
+    Object.assign(e, { brain: null, hwSide: undefined, role: 'civ', armed: false, onRoad: false, crossY: undefined, want: 1.3 });
+    e.c.aimW = 0; e.c.aim = null; e.c.stopGesture(0.3);
+    if (e.state === 'down') return;
+    e.state = 'walk';
+    g.peds.assignNearestRing(e);
+    if (scared) e.flee(ppos(), 14);
   }
   function alert(e) {
     if (e.alert) {
@@ -682,9 +711,11 @@ function hwMis(M) {
     }
   }
   function dropEnemies() {
-    /* the living leave at once; on desktop the fallen stay until the ped manager tidies them away out of sight */ for (let e of [...S.en]) {
+    /* the living run off or stroll on; on desktop the fallen stay until the ped manager tidies them away out of sight */ for (let e of [...S.en]) {
       try {
-        if (e.alive || lean()) {
+        if (e.alive) {
+          letGo(e, e.hwSide === 'gang');
+        } else if (lean()) {
           g.peds.removePed(e);
         } else {
           e.brain = null;
@@ -2520,20 +2551,6 @@ function hwMis(M) {
   }
   S.defs = NEWDEFS;
   /* =================== SIDE ACTIVITIES (repeatable, best scores saved) =================== */
-  const RANGE = {
-      x: 404.5,
-      z: 99,
-    },
-    RT = [
-      [440, 88],
-      [446, 104],
-      [454, 94],
-      [460, 110],
-      [468, 86],
-      [474, 100],
-      [482, 92],
-      [488, 108],
-    ];
   const RACES = {
     race1: {
       name: 'Solana Circuit',
@@ -2573,18 +2590,7 @@ function hwMis(M) {
       ],
     },
   };
-  RACES.race3 = { name: 'Speedway Hot Lap', ...HOTLAP, par: [66, 76, 90], pay: [2600, 1500, 700], route: hotLapRoute(), track: 1 };
   const ACTS = [
-    {
-      id: 'range',
-      name: 'Shooting Range',
-      ic: 'R',
-      col: '#e0563a',
-      x: RANGE.x,
-      z: RANGE.z,
-      foot: 1,
-      desc: 'Hit the pop-up targets in 45 s',
-    },
     {
       id: 'race1',
       name: 'Street Race: Solana Circuit',
@@ -2593,7 +2599,7 @@ function hwMis(M) {
       x: RACES.race1.x,
       z: RACES.race1.z,
       car: 1,
-      desc: 'Time trial. Stop in the light with any car',
+      desc: 'Four cars, real traffic. Stop in the light with a car',
     },
     {
       id: 'race2',
@@ -2603,45 +2609,13 @@ function hwMis(M) {
       x: RACES.race2.x,
       z: RACES.race2.z,
       car: 1,
-      desc: 'Time trial. Stop in the light with any car',
+      desc: 'Four cars, real traffic. Stop in the light with a car',
     },
     { id: 'gp', name: 'Solana Grand Prix', ic: '⚑', col: '#ff5a2a', x: GRID.x, z: GRID.z, car: 1, desc: 'Three laps against five racers. Stop in the light with a car' },
-    { id: 'race3', name: 'Speedway Hot Lap', ic: '⚑', col: '#3aa0e0', x: HOTLAP.x, z: HOTLAP.z, car: 1, desc: 'One lap against the clock. Stop in the light with a car' },
-    {
-      id: 'courier',
-      name: 'Courier Shift',
-      ic: 'C',
-      col: '#3ac27a',
-      x: 330,
-      z: 45,
-      car: 1,
-      desc: 'Parcels against the clock. Stop in the light with a car',
-    },
-    {
-      id: 'ramp1',
-      name: 'Gang Sweep: Havana',
-      ic: '!',
-      col: '#c23a3a',
-      x: -520,
-      z: 288,
-      foot: 1,
-      desc: 'Take out gang members in 60 s',
-    },
-    {
-      id: 'ramp2',
-      name: 'Gang Sweep: Midtown',
-      ic: '!',
-      col: '#c23a3a',
-      x: 100,
-      z: -568,
-      foot: 1,
-      desc: 'Take out gang members in 60 s',
-    },
   ];
   S.acts = ACTS;
   let AM = [];
-  const actMat = a =>
-    mkMat('a_' + a.id, ...(a.id === 'range' ? [3.2, 1.1, 0.6] : a.car ? [0.6, 1.8, 3.2] : a.id === 'courier' ? [0.6, 3, 1.4] : [3.2, 0.5, 0.5]));
+  const actMat = () => mkMat('act', 0.6, 1.8, 3.2);
   function actMarkers(show) {
     for (let m of AM) {
       m.visible = show;
@@ -2684,9 +2658,9 @@ function hwMis(M) {
     hideMissionMarkers();
     actMarkers(false);
     M.dropMark();
-    M.next = null;
+    M.next = M.again = S.again = null;
     g.audio.play('checkpoint', {});
-    g.hud.big(d.name.toUpperCase(), 'Side job' + (SV.best[d.id] != null ? ` · best ${bestTxt(d.id)}` : ``), true);
+    g.hud.big(d.name.toUpperCase(), d.sub || 'Side job' + (SV.best[d.id] != null ? ` · best ${bestTxt(d.id)}` : ``), true, 3);
     try {
       AST[d.id].start(A);
     } catch (x) {
@@ -2701,9 +2675,12 @@ function hwMis(M) {
     }
     try {
       if (AST[A.def.id].end) {
-        AST[A.def.id].end(A);
+        AST[A.def.id].end(A, ok, msg);
       }
-    } catch (x) {}
+    } catch (x) {
+      S.err++;
+      S.errMsg = String(x.stack || x).slice(0, 300);
+    }
     S.act = null;
     M.hwAct = null;
     clean();
@@ -2713,7 +2690,9 @@ function hwMis(M) {
       g.hud.big(msg, sub || ``, true);
     } else if (msg) { // (without a word when another game is loaded)
       const t = String(msg).replace(/[.!]+$/, ''), why = t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
-      g.hud.big('MISSION FAILED', /^job (over|failed)$/i.test(t) && sub ? sub : why + '.' + (sub ? ' ' + sub : ``), false);
+      S.again = A.def; // the board offers it once more, and the caller asks at once (features/jobs/calls.js)
+      M.again = null;
+      g.hud.big('MISSION FAILED', /^job (over|failed)$/i.test(t) && sub ? sub : (A.def.call ? String(msg) : why + '.') + (sub ? ' ' + sub : ``), false);
       if (g.deathT === undefined) {
         g.audio.play('wasted', { vol: 0.35 });
       }
@@ -2731,11 +2710,20 @@ function hwMis(M) {
       }
     }, 3500);
     g.persist();
+    if (S.onEnd && (ok || msg)) S.onEnd(A.def, ok, sub || msg);
   }
+  // Jobs that begin with a phone call, wherever he is (features/jobs): def = { id, name, ic, col, call: 1 … }, impl = { start(A), update(A, dt), end(A, ok), shot(A, from, to, what), marks(A) }
+  S.calls = [];
+  S.addJob = (def, impl) => {
+    def.call = 1;
+    S.calls.push(def);
+    AST[def.id] = impl;
+  };
+  S.begin = d => !S.act && !M.active && !g.missions.hwAct && (startAct(d), !!S.act);
   S.endAct = endAct; // loading another save ends a side job quietly
   function bestTxt(id) {
     let b = SV.best[id];
-    return b == null ? '-' : id.startsWith('race') ? fmt(b) : id === 'gp' ? ['', '1st', '2nd', '3rd', '4th', '5th', '6th'][b] : String(b);
+    return b == null ? '-' : id === 'race1' || id === 'race2' ? fmt(b) : id === 'gp' ? ['', '1st', '2nd', '3rd', '4th', '5th', '6th'][b] : String(b);
   }
   function setBest(id, v, lower) {
     let b = SV.best[id],
@@ -2752,398 +2740,24 @@ function hwMis(M) {
   }
   const API = { endAct, setBest, pay, fmt, quietLaw, bestTxt };
   const AST = {
-    range: {
-      start(A) {
-        let p = P(),
-          W = HWX.arsenal.W,
-          cur = W[p.weapon];
-        if (!cur || cur.kind !== 'gun') {
-          if (p.hwOwn && p.hwOwn.has('pistol')) {
-            HWX.arsenal.equip(p, 'pistol');
-          } else {
-            giveGun('pistol', 36);
-          }
-        }
-        let id = p.weapon,
-          a = p.hwA && p.hwA[id];
-        if (a && W[id]) {
-          a.reserve = Math.min(W[id].max, a.reserve + W[id].clip * 3);
-        }
-        buildRange();
-        quietLaw(true); // nobody calls the police because of the shots at the range
-        A.timeLeft = 45;
-        A.spawnT = 0.8;
-        A.hits = 0;
-        A.shots = 0;
-        for (let t of S.range.t) {
-          t.up = 0;
-          t.a = 0;
-        }
-        g.hud.subtitle('Shoot the <b>targets</b> on the beach as they pop up. Centre hits score more.', 5);
-      },
-      update(A, dt) {
-        let p = P();
-        A.timeLeft -= dt;
-        g.hud.timer(Math.max(0, A.timeLeft));
-        if (hyp(p.renderPos.x - RANGE.x, p.renderPos.z - RANGE.z) > 14 || p.state !== 'foot') {
-          return endAct(false, 'RANGE ABANDONED', 'Stay at the stand.');
-        }
-        let R = S.range,
-          up = R.t.filter(t => t.up > 0);
-        A.spawnT -= dt;
-        if (A.spawnT <= 0 && up.length < (A.timeLeft < 15 ? 4 : 3)) {
-          A.spawnT = 0.45 + rnd() * 0.6;
-          let c = R.t.filter(t => t.up <= 0 && t.cd <= 0);
-          if (c.length) {
-            c = c[Math.floor(rnd() * c.length)];
-            c.up = A.timeLeft < 15 ? 1.5 : 2.1;
-          }
-        }
-        for (let t of R.t) {
-          t.cd -= dt;
-          if (t.up > 0) {
-            t.up -= dt;
-            if (t.up <= 0) {
-              t.cd = 0.5;
-            }
-          }
-          t.a = damp(t.a, t.up > 0 ? 1 : 0, 14, dt);
-          t.g.rotation.z = ((1 - t.a) * -PI) / 2;
-        }
-        for (let q of g.peds.list) {
-          if (q.role === 'civ' && q.alive && q.pos.x > 410 && q.pos.x < 495 && q.pos.z > 80 && q.pos.z < 118) {
-            q.pos.z = q.pos.z < 99 ? 79.5 : 118.5;
-            if (q.flee) {
-              q.flee(new V3(450, 0, 99), 6);
-            }
-          }
-        }
-        A.obj = `<b>RANGE</b> score <b>${A.score}</b> · hits ${A.hits} · best ${bestTxt('range')}`;
-        if (A.timeLeft <= 0) {
-          let nb = setBest('range', A.score),
-            m = pay(A.score * 2);
-          return endAct(true, `RANGE: ${A.score} POINTS`, (nb && A.score ? 'New best! ' : ``) + `+${money(m)}`);
-        }
-      },
-      hit(A, t0, pt) {
-        let R = S.range;
-        A.shots++;
-        for (let t of R.t) {
-          if (t.up <= 0 || t.a < 0.7) {
-            continue;
-          }
-          let c = t.c,
-            dx = pt.x - t0.x;
-          if (Math.abs(dx) < 1e-4) {
-            continue;
-          }
-          let s = (c.x - t0.x) / dx;
-          if (s < 0 || s > 1.02) {
-            continue;
-          }
-          let y = t0.y + (pt.y - t0.y) * s,
-            zz = t0.z + (pt.z - t0.z) * s,
-            r = hyp(y - c.y, zz - c.z);
-          if (r < 0.56) {
-            let pts = r < 0.12 ? 25 : r < 0.3 ? 15 : 10;
-            A.score += pts;
-            A.hits++;
-            t.up = 0;
-            t.cd = 0.6;
-            g.audio.play('bullet_metal', {
-              pos: c,
-            });
-            if (g.hud.hitMarker) {
-              g.hud.hitMarker(true);
-            }
-            if (g.fx && g.fx.sparks) {
-              g.fx.sparks(new V3(c.x - 0.05, y, zz), 3);
-            }
-            return;
-          }
-        }
-      },
-    },
-    race1: raceAct('race1'),
-    race2: raceAct('race2'),
-    race3: raceAct('race3'),
-    // the race against others is made in features/west/grandprix.js
+    // these are made elsewhere: the street races in features/jobs/streetrace.js, the race against others in features/west/grandprix.js
+    race1: streetRace('race1'),
+    race2: streetRace('race2'),
     gp: { start: (A) => HWX.west.gp.start(A, API), update: (A, dt) => HWX.west.gp.update(A, dt, API), end: () => HWX.west.gp.end() },
-    courier: {
-      start(A) {
-        A.n = 0;
-        A.cash = 0;
-        A.outT = 0;
-        nextDrop(A);
-        g.hud.subtitle('Deliver parcels to the <b>yellow markers</b>. Each drop adds time.', 5);
-      },
-      update(A, dt) {
-        let p = P(),
-          v = p.vehicle;
-        A.timeLeft -= dt;
-        g.hud.timer(Math.max(0, A.timeLeft));
-        if (p.state !== 'car') {
-          A.outT += dt;
-          if (A.outT > 15) {
-            return endShift(A, 'You left the car.');
-          }
-        } else {
-          A.outT = 0;
-        }
-        if (v && v.dead) {
-          return endShift(A, 'The car is wrecked.');
-        }
-        if (A.timeLeft <= 0) {
-          return endShift(A);
-        }
-        let d = A.drop;
-        if (v && hyp(v.group.position.x - d.x, v.group.position.z - d.z) < 6.5 && Math.abs(v.speed) < 5) {
-          A.n++;
-          let m = pay(100 + 25 * A.n);
-          A.cash += m;
-          g.audio.play('checkpoint', {});
-          g.hud.notify(`Parcel ${A.n} delivered +${money(m)}`);
-          nextDrop(A);
-          A.timeLeft = Math.min(A.timeLeft, 240); // time saved up may not make the shift endless
-        }
-        A.obj = `<b>COURIER</b> parcels <b>${A.n}</b> · next drop ${Math.round(hyp(ppos().x - d.x, ppos().z - d.z))} m · best ${bestTxt('courier')}`;
-      },
-    },
-    ramp1: rampAct(),
-    ramp2: rampAct(),
   };
-  function endShift(A, why) {
-    let nb = setBest('courier', A.n);
-    endAct(
-      A.n > 0,
-      `SHIFT OVER: ${A.n} PARCEL${A.n === 1 ? `` : 'S'}`,
-      (why ? why + ' ' : ``) + (nb && A.n ? 'New best! ' : ``) + `+${money(A.cash)}`,
-    );
+  function streetRace(id) {
+    return { start: (A) => HWX.jobs.race.start(A, RACES[id], API), update: (A, dt) => HWX.jobs.race.update(A, dt), end: (A) => HWX.jobs.race.end(A) };
   }
-  function nextDrop(A) {
-    let p = ppos(),
-      bs = g.city.blocks,
-      c = null;
-    for (let k = 0; k < 40 && !c; k++) {
-      let b = bs[Math.floor(rnd() * bs.length)],
-        cx = (b.x0 + b.x1) / 2,
-        cz = (b.z0 + b.z1) / 2,
-        d = hyp(cx - p.x, cz - p.z);
-      if (d < 140 || d > 460) {
-        continue;
-      }
-      let q = g.respawnPoint(new V3(cx, 0, cz));
-      c = {
-        x: q.x,
-        z: q.z,
-        d,
-      };
-    }
-    if (!c) {
-      c = {
-        x: 20,
-        z: 40,
-        d: 300,
-      };
-    }
-    A.drop = c;
-    A.timeLeft = (A.timeLeft > 0 ? A.timeLeft : 0) + c.d / 10.5 + 12;
-    dropBeacons();
-    beacon(c.x, 0.05, c.z, 'cp', 0.6);
-    A.target = c;
-  }
-  function raceAct(id) {
-    let R = RACES[id];
-    return {
-      start(A) {
-        A.ci = 0;
-        A.go = 3.2;
-        A.el = 0;
-        A.outT = 0;
-        A.timeLeft = undefined;
-        g.hud.subtitle(`<b>${R.name}</b>: drive through the checkpoints as fast as you can.`, 4);
-        showCp(A, R);
-      },
-      update(A, dt) {
-        let p = P(),
-          v = p.vehicle;
-        if (A.go > 0) {
-          let k = Math.ceil(A.go);
-          A.go -= dt;
-          let k2 = Math.ceil(A.go);
-          if (k2 !== k) {
-            if (k2 > 0) {
-              g.hud.big(String(k2), ``, true);
-            } else {
-              g.hud.big('GO!', ``, true);
-            }
-            g.audio.play('checkpoint', {});
-          }
-          A.obj = `<b>${R.name.toUpperCase()}</b> get ready...`;
-          return;
-        }
-        A.el += dt;
-        g.hud.timer(A.el);
-        if (p.state !== 'car') {
-          A.outT += dt;
-          if (A.outT > 10) {
-            return endAct(false, 'RACE ABANDONED', 'You left the car.');
-          }
-        } else {
-          A.outT = 0;
-        }
-        if (v && v.dead) {
-          return endAct(false, 'RACE OVER', 'The car is wrecked.');
-        }
-        if (A.el > R.par[2] * 2.2) {
-          return endAct(false, 'RACE OVER', 'Too slow.');
-        }
-        let c = R.route[A.ci];
-        if (v && hyp(v.group.position.x - c[0], v.group.position.z - c[1]) < 11) {
-          A.ci++;
-          g.audio.play('checkpoint', {});
-          if (A.ci >= R.route.length) {
-            let t = A.el,
-              m = t <= R.par[0] ? 0 : t <= R.par[1] ? 1 : t <= R.par[2] ? 2 : 3,
-              nb = setBest(id, +t.toFixed(2), true),
-              cash = pay(m < 3 ? R.pay[m] : 200);
-            return endAct(
-              true,
-              ['GOLD', 'SILVER', 'BRONZE', 'FINISHED'][m] + ' · ' + fmt(t),
-              (nb ? 'New best! ' : ``) + `+${money(cash)} · gold ${fmt(R.par[0])}`,
-            );
-          }
-          showCp(A, R);
-        }
-        A.obj = `<b>${R.name.toUpperCase()}</b> checkpoint <b>${A.ci + 1}</b>/${R.route.length} · best ${bestTxt(id)}`;
-      },
-    };
-  }
-  function showCp(A, R) {
-    dropBeacons();
-    let c = R.route[A.ci];
-    beacon(c[0], 0.05, c[1], 'cp', 1.2);
-    let n = R.route[A.ci + 1];
-    if (n) {
-      beacon(n[0], 0.05, n[1], 'blue', 0.5);
-    }
-    A.target = {
-      x: c[0],
-      z: c[1],
-    };
-  }
-  function rampAct() {
-    return {
-      start(A) {
-        quietLaw(true);
-        A.timeLeft = 60;
-        A.spT = 0;
-        giveGun('smg', 150);
-        try {
-          HWX.arsenal.equip(P(), 'smg');
-        } catch (e) {}
-        g.hud.subtitle('<b>GANG SWEEP!</b> Take out as many Saltline gang members as you can. Each kill adds a second.', 5);
-        A.k0 = 0;
-      },
-      update(A, dt) {
-        let p = P();
-        A.timeLeft -= dt;
-        g.hud.timer(Math.max(0, A.timeLeft));
-        if (S.kills > A.k0) {
-          let b = Math.min(S.kills - A.k0, Math.max(0, 25 - (A.bonus || 0)));
-          A.timeLeft += b;
-          A.bonus = (A.bonus || 0) + b;
-          A.k0 = S.kills;
-        }
-        A.spT -= dt;
-        let n = alive().length + (S.pend || 0);
-        if (A.spT <= 0 && n < N(5, 3) && A.timeLeft > 3) {
-          A.spT = 0.7;
-          let a = rnd() * TAU,
-            r = 24 + rnd() * 14,
-            q = g.respawnPoint(new V3(p.renderPos.x + Math.sin(a) * r, 0, p.renderPos.z + Math.cos(a) * r));
-          gang(q.x, q.z, {
-            alert: true,
-            mode: 'push',
-            wpn: rnd() < 0.3 ? 'smg' : 'pistol',
-            hp: 80,
-          });
-        }
-        A.obj = `<b>GANG SWEEP</b> kills <b>${S.kills}</b> · best ${bestTxt(A.def.id)}`;
-        if (A.timeLeft <= 0) {
-          let k = S.kills,
-            nb = setBest(A.def.id, k),
-            m = pay(k * 80);
-          return endAct(k > 0, `GANG SWEEP: ${k} DOWN`, (nb && k ? 'New best! ' : ``) + `+${money(m)}`);
-        }
-      },
-    };
-  }
-  /* ---------- the range (built the first time, then kept: it is cheap) ---------- */
-  function buildRange() {
-    if (S.range) {
-      return;
-    }
-    let k = new KB(),
-      t = [],
-      G = new THREE.Group();
-    let BG = null;
-    for (let [x, zz] of RT) {
-      let y = gy(x, zz, 4);
-      k.at(x, y, zz, 0);
-      k.box(-0.06, 0, -0.06, 0.06, 0.85, 0.06, 0x6b4a2e);
-      let grp = new THREE.Group();
-      grp.position.set(x, y + 0.85, zz);
-      if (!BG) {
-        let b = new KB();
-        b.at(0, 0, 0, 0); /* board in the y-z plane facing -x */
-        for (let [r, c] of [
-          [0.56, 0xf2efe6],
-          [0.38, 0xc8352a],
-          [0.2, 0xf2efe6],
-          [0.08, 0xc8352a],
-        ]) {
-          for (let i = 0; i < 20; i++) {
-            let a0 = (i / 20) * TAU,
-              a1 = ((i + 1) / 20) * TAU,
-              o = -0.02 - (0.56 - r) * 0.08;
-            b.tri([o, 0.56, 0], [o, 0.56 + Math.cos(a0) * r, Math.sin(a0) * r], [o, 0.56 + Math.cos(a1) * r, Math.sin(a1) * r], [-1, 0, 0], c);
-          }
-        }
-        b.box(0.0, 0, -0.04, 0.03, 0.56, 0.04, 0x3a3a3a);
-        BG = b.geo();
-      }
-      let m = new THREE.Mesh(BG, mat());
-      grp.add(m);
-      G.add(grp);
-      t.push({
-        g: grp,
-        c: new V3(x - 0.03, y + 0.85 + 0.56, zz),
-        up: 0,
-        a: 0,
-        cd: 0,
-      });
-    }
-    k.at(RANGE.x + 3.2, gy(RANGE.x + 3.2, RANGE.z, 3), RANGE.z, 0);
-    k.box(-0.25, 0, -3, 0.25, 1.05, 3, 0x6b4a2e);
-    k.box(-0.3, 1.05, -3.05, 0.3, 1.12, 3.05, 0xd9d2c3);
-    let base = new THREE.Mesh(k.geo(), mat());
-    base.receiveShadow = true;
-    G.add(base);
-    g.engine.scene.add(G);
-    S.range = {
-      G,
-      t,
-    };
-  }
+  // what the jobs in features/jobs are built with
+  S.kit = { gang, person, letGo, alert, alive, moveTo, shoot, los, beacon, dropBeacons, buildProps, worldCover, KB, mat, giveGun, perchFor, roofs, ppos, gy, setBest, pay, fmt, money, quietLaw, endAct, pend: () => S.pend || 0 };
   function wrapFire() {
     HWX.shot = (p, o, pt, what) => {
       try {
         if (p !== g.player) {
           return;
         }
-        if (S.act && S.act.def.id === 'range') {
-          AST.range.hit(S.act, o, pt);
+        if (S.act && AST[S.act.def.id].shot) {
+          AST[S.act.def.id].shot(S.act, o, pt, what);
         }
         for (let e of S.en) {
           if (e.alive && !e.alert && e.hwSide === 'gang' && (e.pos.distanceTo(p.renderPos) < 45 || e.pos.distanceTo(pt) < 12)) {
@@ -3501,15 +3115,17 @@ function hwMis(M) {
     }
     if (S.act) {
       for (let e of S.en) {
-        if (e.alive) {
+        if (e.alive && !e.o.secret) {
           t.push({
             x: e.pos.x,
             z: e.pos.z,
-            kind: 'hwfoe',
+            kind: e.hwSide === 'gang' ? 'hwfoe' : 'hwally',
           });
         }
       }
-      if (S.act.target) {
+      if (AST[S.act.def.id].marks) {
+        for (let q of AST[S.act.def.id].marks(S.act)) t.push(q);
+      } else if (S.act.target) {
         t.push({
           x: S.act.target.x,
           z: S.act.target.z,
@@ -3618,7 +3234,7 @@ function hwMis(M) {
       JB.className = 'hwm-jobs';
       let st = document.createElement('style');
       st.textContent =
-        '.hwm-jobs{position:fixed;left:max(18px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);z-index:14;width:min(380px,calc(100vw - 36px));max-height:78vh;overflow:auto;background:rgba(8,10,14,.82);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:12px 14px;color:#fff;font:500 13px/1.35 Inter,sans-serif;pointer-events:auto;display:none}.hwm-jobs h4{margin:0 0 6px;font:400 22px Anton,Impact,sans-serif;letter-spacing:.03em;color:#ffd84a}.hwm-jobs h5{margin:10px 0 4px;font:700 11px Inter,sans-serif;letter-spacing:.12em;color:#9aa3ad}.hwm-jobs div.r{display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06)}.hwm-jobs i{font-style:normal;min-width:22px;height:22px;border-radius:11px;background:#ffd84a;color:#1a1200;font-weight:800;display:inline-flex;align-items:center;justify-content:center;font-size:11px}.hwm-jobs span{flex:1}.hwm-jobs em{font-style:normal;color:#9aa3ad;font-size:12px}.hwm-jobs .ok{color:#5fbf5c}.hwm-jobs p{margin:8px 0 0;color:#9aa3ad;font-size:12px}';
+        '.hwm-jobs{position:fixed;left:max(18px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);z-index:14;width:min(380px,calc(100vw - 36px));max-height:78vh;overflow:auto;background:rgba(8,10,14,.82);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:12px 14px;color:#fff;font:500 13px/1.35 Inter,sans-serif;pointer-events:auto;display:none}.hwm-jobs h4{margin:0 0 6px;font:400 22px Anton,Impact,sans-serif;letter-spacing:.03em;color:#ffd84a}.hwm-jobs h5{margin:10px 0 4px;font:700 11px Inter,sans-serif;letter-spacing:.12em;color:#9aa3ad}.hwm-jobs div.r{display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06)}.hwm-jobs i{font-style:normal;min-width:22px;height:22px;border-radius:11px;background:#ffd84a;color:#1a1200;font-weight:800;display:inline-flex;align-items:center;justify-content:center;font-size:11px}.hwm-jobs span{flex:1}.hwm-jobs em{font-style:normal;color:#9aa3ad;font-size:12px}.hwm-jobs .ok{color:#5fbf5c}.hwm-jobs small{display:block;color:#9aa3ad;font-size:12px;line-height:1.25}.hwm-jobs .new{color:#1a1200;background:#ffd84a;border-radius:4px;padding:1px 5px;font-weight:800;font-size:10px;letter-spacing:.06em}.hwm-jobs p{margin:8px 0 0;color:#9aa3ad;font-size:12px}';
       document.head.appendChild(st);
       document.body.appendChild(JB);
       JB.addEventListener('click', () => jobs(false));
@@ -3632,19 +3248,23 @@ function hwMis(M) {
       h = `<h4>JOBS · PORT SOLANA</h4>${
         now
           ? `<div class="r" data-do="quit"><i>\u2715</i><span>Give up this job</span><em>${now}</em></div>`
-          : M.again
-            ? `<div class="r" data-do="retry"><i>\u21BB</i><span>Try again</span><em>${M.again.d.title}</em></div>`
+          : M.again || S.again
+            ? `<div class="r" data-do="retry"><i>\u21BB</i><span>Try again</span><em>${M.again ? M.again.d.title : S.again.name}</em></div>`
             : ``
-      }<h5>STORY MISSIONS · ${ds.filter(d => M.done.includes(d.id)).length}/${ds.length} DONE</h5>`;
-    for (let d of ds) {
-      h += `<div class="r"><i>${d.label}</i><span>${d.title}</span><em class="${M.done.includes(d.id) ? 'ok' : ``}">${M.done.includes(d.id) ? '✓ done' : money(d.reward)}</em></div>`;
+      }<h5>CALL NOW · STARTS WHERE YOU ARE</h5>`;
+    for (let d of S.calls.filter(d => !d.hidden || !d.hidden()).sort((a, b) => (SV.best[a.id] != null) - (SV.best[b.id] != null))) {
+      h += `<div class="r" data-call="${d.id}"><i style="background:${d.col};color:#fff">${d.ic}</i><span>${d.name}<small>${d.line}</small></span>${SV.best[d.id] == null ? '<em class="new">NEW</em>' : `<em>best ${d.best ? d.best(SV.best[d.id]) : money(SV.best[d.id])}</em>`}</div>`;
     }
-    h += '<h5>SIDE JOBS · REPEAT FOR CASH</h5>';
+    h += `<h5>STORY · ${ds.filter(d => M.done.includes(d.id)).length}/${ds.length} DONE</h5>`;
+    for (let d of ds) {
+      h += `<div class="r" data-at="${d.x},${d.z}"><i>${d.label}</i><span>${d.title}</span><em class="${M.done.includes(d.id) ? 'ok' : ``}">${M.done.includes(d.id) ? '✓ done' : money(d.reward)}</em></div>`;
+    }
+    h += '<h5>RACES</h5>';
     for (let a of ACTS) {
-      h += `<div class="r"><i style="background:${a.col};color:#fff">${a.ic}</i><span>${a.name}</span><em>${SV.best[a.id] != null ? 'best ' + bestTxt(a.id) : a.desc}</em></div>`;
+      h += `<div class="r" data-at="${a.x},${a.z}"><i style="background:${a.col};color:#fff">${a.ic}</i><span>${a.name}</span><em>${SV.best[a.id] != null ? 'best ' + bestTxt(a.id) : a.desc}</em></div>`;
     }
     h += `<h5>EXPLORE</h5><div class="r"><i style="background:#ffc83a">\u25CF</i><span>Sun tokens</span><em>${SV.tok.length}/${TOK ? TOK.p.length : 30}</em></div><div class="r"><i style="background:#ff9a2a">\u25E2</i><span>Stunt jumps</span><em>${SV.jump.length}/${JUMPS.length}</em></div>`;
-    h += `<p>Choose a job to see the way there. ${padLine() || (g.touch && g.touch.enabled ? 'Tap here to close.' : 'J closes the board.')}</p>`;
+    h += `<p>Choose a job: a call starts it, the others show the way. ${padLine() || (g.touch && g.touch.enabled ? 'Tap here to close.' : 'J closes the board.')}</p>`;
     JB.innerHTML = h;
     JB.style.display = 'block';
   }
@@ -3659,6 +3279,7 @@ function hwMis(M) {
   S.retry = () => {
     let A = M.again,
       p = P();
+    if (!A && S.again && !M.active && !S.act) return void (S.again.call ? HWX.jobs.start(S.again.id) : raceAgain(S.again));
     if (!A || M.active || S.act) {
       return;
     }
@@ -3676,6 +3297,16 @@ function hwMis(M) {
     g.cam.inited = false;
     M.start(A.d);
   };
+  // a race once more: he and his car stand on the line again
+  function raceAgain(d) {
+    let p = P(), v = p.vehicle, no = p.state !== 'car' || !v || v.dead ? 'Come back with a car, then try again.' : g.police.wanted ? 'Lose the police first, then try again.' : ``;
+    if (no) return g.hud.notify(no);
+    if (HWX.curtain) HWX.curtain.take();
+    v.body.setTranslation({ x: d.x, y: gy(d.x, d.z, 4) + 0.4, z: d.z }, true);
+    v.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    v.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    S.begin(d);
+  }
   function touchChip() {
     if (S.chip !== undefined) {
       return;

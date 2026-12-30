@@ -10,7 +10,7 @@ const ONOFF = [[true, 'On'], [false, 'Off']], pct = (v) => Math.round(v * 100) +
 export const SETTINGS = [
   ['Sound', [['master', 'All sound', [0, 1, 0.05, pct]], ['music', 'Radio and music', [0, 1, 0.05, pct]], ['sfx', 'Effects', [0, 1, 0.05, pct]]]],
   ['Mouse, keys and touch', [
-    ['sens', 'Look speed', [0.3, 2.5, 0.05, times]], ['invertY', 'Up and down swapped', ONOFF], ['aimTap', 'Aiming', [[false, 'Hold button'], [true, 'Tap on and off']]], ['aimHelp', 'Help with aiming', ONOFF, 'The view turns to enemies near the middle'],
+    ['sens', 'Look speed', [0.3, 2.5, 0.05, times]], ['invertY', 'Up and down swapped', ONOFF], ['aimTap', 'Aiming', [[false, 'Hold button'], [true, 'Tap on and off']]], ['aimHelp', 'Help with aiming', ONOFF, 'Turns to enemies near the middle, on foot and in a jet'],
     ['rawMouse', 'Raw mouse movement', ONOFF, 'Turn it off if the trackpad feels slow'], ['flyMouse', 'Plane and helicopter', [[true, 'With the mouse'], [false, 'With keys only']]],
   ]],
   ['Controller', [['padSens', 'Look speed', [0.3, 2.5, 0.05, times]], ['vibrate', 'Vibration', ONOFF]]],
@@ -30,8 +30,8 @@ const CONTROLS = [
     ['Hit, shoot, throw', '[left click]', '[t:FIRE]'], ['Aim', 'Hold [right click], or tap [t]', 'Tap [t:AIM], or hold it', '[right click]'], ['Reload', '[r]', '[t:RELOAD]'], ['Next weapon', '[scroll] or tap [q]', 'Tap [t:WEAPON]', '[scroll]'], ['See all weapons', 'Hold [q]', 'Hold [t:WEAPON]'], ['Pick a weapon', '1 to 9', ''],
   ]],
   ['Car and boat', 'car', [['Gas', '[w]', '[t:GAS]'], ['Brake, then reverse', '[s]', '[t:BRAKE]'], ['Steer', '[a/d]', 'Left thumb'], ['Handbrake', '[space]', '[t:DRIFT]'], ['Horn', '[h]', '[t:HORN]'], ['Radio station', '[r]', '[t:RADIO]'], ['Siren (police car)', 'Tap [h]', '[t:SIREN]'], ['Camera', '[v]', '[t:CAM]'], ['Get out', '[f]', '[t:EXIT]']]],
+  ['Toys: a new one for each level of your rep', 'car', [['Nitro, in cars and boats', 'Hold [shift]', '[t:NITRO]'], ['Use the toy that fits right now', '[g]', '[t:TOY]'], ['Take another toy', '[u]', ''], ['Use a certain toy', '1 to 5', '', ''], ['On foot: bring your car', '[g]', '[t:VALET]', 'Phone, then choose the car']]],
   ['Tank', 'car', [['Drive, turn on the spot', '[wasd]', '[t:GAS] and left thumb'], ['Turn the gun', '[mouse]', 'Drag on the right side'], ['Fire', '[left click]', '[t:FIRE]', '[space]'], ['Look through the gun sight', 'Hold [right click], or [v]', '[t:CAM]'], ['Get out', '[f]', '[t:EXIT]']]],
-  ['Fighter jet and army helicopter', 'plane', [['Gun', '[left click]', '[t:FIRE]'], ['Missile of the jet', '[space] in the air, or [x]', '[t:MISSILE]', '[q]'], ['Rocket of the helicopter', '[x]', '[t:ROCKET]', '[q]'], ['Lock on', 'Keep the nose on the target until the corners turn red', 'Keep the nose on the target until the corners turn red']]],
   ['Swimming', 'swim', [['Swim', '[wasd]', 'Left thumb'], ['Swim fast', 'Hold [shift]', 'Push the thumb all the way'], ['Dive', 'Hold [c]', 'Hold [t:DIVE]'], ['Come up, climb out', '[space]', '[t:UP]']]],
   ['Helicopter', 'heli', [
     ['Up', '[space]', '[t:UP]'], ['Down', '[shift]', '[t:DOWN]'], ['Forward and back', '[w/s]', 'Left thumb up and down', '[w/s]'], ['Turn', '[mouse] or [a/d]', 'Left thumb sideways', '[a/d]'], ['Slide sideways', '[q/e]', ''], ['Brake hard', '[s] while flying fast', 'Left thumb down while flying fast'], ['Mouse steering on, off', '[t]', '', ''], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:EXIT]'],
@@ -40,8 +40,11 @@ const CONTROLS = [
     ['Power', '[w/s] or [scroll]', '[t:THR +] [t:THR −]', '[w/s]'], ['Steer', '[mouse]', 'Left thumb'], ['Hard turn', 'Hold [a/d]', 'Left thumb sideways'], ['Nose up and down', '[↑/↓]', 'Thumb down to climb'], ['Whole roll', 'Tap [a] or [d] twice, quickly', 'Flick the thumb sideways twice', 'Flick [mouse:L] sideways twice'], ['Land', 'Head for a runway and hold [s]: it helps you', 'Head for a runway and hold [t:THR −]: it helps you'], ['Rudder', '[q/e]', ''], ['Brakes on the ground', '[space]', '[t:BRAKE]'], ['Look around', 'Hold [right mouse]', 'Drag on the right side', '[right mouse]'],
     ['Mouse steering on, off', '[t]', '', ''], ['Smoke (stunt plane)', '[x]', '[t:SMOKE]'], ['Camera', '[v]', '[t:CAM]'], ['Get out (twice high up)', '[f]', '[t:EXIT]'],
   ]],
+  ['Armed jet and helicopter', 'plane', [
+    ['Guns (they get hot)', '[left click]', '[t:FIRE]'], ['Missile, when it says LOCKED', '[x], in the jet also [space]', '[t:MISSILE]', '[q]'], ['Rocket of the helicopter', '[x]', '[t:ROCKET]', '[q]'], ['Flares, when a missile comes', '[r]', '[t:FLARES]'], ['Shake a missile off', 'Hold [a/d]: a long, hard turn', 'Left thumb sideways, all the way'], ['Keep your eyes on the enemy', 'Hold [right mouse]', 'Drag on the right side', '[right mouse]'], ['One is behind you', 'Hard turn, or brake with [s]', 'Hard turn, or brake with [t:THR −]'],
+  ]],
   ['Parachute', 'chute', [['Open it', '[space]', '[t:OPEN]'], ['Steer', '[a/d]', 'Left thumb'], ['Slow down before landing', '[s]', 'Thumb down']]],
-  ['Anywhere', 'foot', [['Map', '[m]', '[t:MAP]'], ['Jobs: choose one and see the way', '[j]', '[t:JOBS]'], ['Phone: money, name in the city, places', '[n]', '[t:PHONE]'], ['Cheats', '[k] or [`]', '[t:MENU], then CHEATS'], ['Full screen', '[l]', '', ''], ['Pause', '[esc]', '[t:MENU]']]],
+  ['Anywhere', 'foot', [['Say yes to a call or an offer', '[y]', 'Tap the sign', '[n]'], ['Map', '[m]', '[t:MAP]'], ['Jobs: choose one and see the way', '[j]', '[t:JOBS]'], ['Phone: next toy, dares, rivals, your cars', '[n]', '[t:PHONE]'], ['Cheats', '[k] or [`]', '[t:MENU], then CHEATS'], ['Full screen', '[l]', '', ''], ['Pause', '[esc]', '[t:MENU]']]],
 ];
 const CREDITS = `<p><b>HEATWAVE — Port Solana</b><br>A game by <b>Syed Usman Ahmed</b></p>
 <p>It is built with three.js, Rapier physics and postprocessing. Every sound and all the radio music are synthesised live.</p>
@@ -104,7 +107,7 @@ export class Screens {
   settings() {
     const row = ([k, label, o, note]) => {
       if (k === 'quality' && hwLean()) o = PHONE_PICTURE;
-      const lb = `<span class="lb">${label}${note ? `<small>${note}</small>` : ''}${k === 'quality' && HWX.tune ? `<small data-live>${this.now3d()}</small>` : ''}${k === 'quality' && hwLean() && hwPlain() ? '<button class="pm-b" data-do="best">Start again with the best picture</button>' : ''}</span>`; if (k[0] === '#') return `<div class="pm-r"><span class="lb">${label}</span><button class="pm-b" data-do="${k.slice(1)}">Show again</button></div>`; const v = this.value(k);
+      const lb = `<span class="lb">${label}${note ? `<small>${note}</small>` : ''}${k === 'quality' && HWX.tune ? `<small data-live>${this.now3d()}</small>` : ''}${k === 'quality' && HWX.tune && HWX.tune.slowChip ? `<small><b>The browser runs the game on this Mac's slow graphics chip.</b> If your Mac also has a Radeon chip: quit the browser completely (Cmd Q), open the Terminal app, paste this line and press Return. The line above then names the Radeon.<br><code>${HWX.tune.slowChip}</code></small><button class="pm-b" data-do="chip">Copy the line</button>` : ''}${k === 'quality' && hwLean() && hwPlain() ? '<button class="pm-b" data-do="best">Start again with the best picture</button>' : ''}</span>`; if (k[0] === '#') return `<div class="pm-r"><span class="lb">${label}</span><button class="pm-b" data-do="${k.slice(1)}">Show again</button></div>`; const v = this.value(k);
       if (typeof o[0] === 'number') return `<div class="pm-r" data-s="${k}">${lb}<span class="pm-s"><input type="range" min="${o[0]}" max="${o[1]}" step="${o[2]}" value="${v}" aria-label="${label}" style="--f:${fill(o, v)}"><output>${o[3](+v)}</output></span></div>`;
       const c = o.find((x) => x[0] === v || String(x[0]) === String(v)) || o[0]; return `<div class="pm-r" data-s="${k}">${lb}<span class="pm-o" tabindex="0" role="group" aria-label="${label}: ${c[1]}"><button data-d="-1" tabindex="-1" aria-label="Previous">◀</button><span>${c[1]}</span><button data-d="1" tabindex="-1" aria-label="Next">▶</button></span></div>`;
     };
@@ -114,7 +117,7 @@ export class Screens {
   now3d() { return 'Now: ' + HWX.tune.words(); } // what the graphics tuner is doing at the moment (core/autotune.js)
   def(k) { for (const [, r] of SETTINGS) for (const x of r) if (x[0] === k) return k === 'quality' && hwLean() ? [k, x[1], PHONE_PICTURE, x[3]] : x; return null; }
   click(e) {
-    const a = e.target.closest('[data-do]'), d = e.target.closest('button[data-dev]'); /* (body carries data-dev too: without "button" every click in the settings opened the controls page) */ if (d) return this.controls(d.dataset.dev); if (a) { if (a.dataset.do === 'best') { this.g.settings.quality = 'auto'; this.g.persist(); hwRichAgain(); a.textContent = 'Starting…'; setTimeout(() => location.reload(), 600); return; } if (a.dataset.do === 'hints' && HWX.hints) { HWX.hints.reset(); a.textContent = 'Done'; } return; }
+    const a = e.target.closest('[data-do]'), d = e.target.closest('button[data-dev]'); /* (body carries data-dev too: without "button" every click in the settings opened the controls page) */ if (d) return this.controls(d.dataset.dev); if (a) { if (a.dataset.do === 'chip') { const t = HWX.tune.slowChip; navigator.clipboard?.writeText(t).then(() => { a.textContent = 'Copied'; }, () => { a.textContent = 'Please copy it by hand'; }); return; } if (a.dataset.do === 'best') { this.g.settings.quality = 'auto'; this.g.persist(); hwRichAgain(); a.textContent = 'Starting…'; setTimeout(() => location.reload(), 600); return; } if (a.dataset.do === 'hints' && HWX.hints) { HWX.hints.reset(); a.textContent = 'Done'; } return; }
     const o = e.target.closest('.pm-o'); if (!o) return; const b = e.target.closest('[data-d]'); this.step(o.closest('[data-s]'), b ? +b.dataset.d : 1); o.focus();
   }
   // one step left or right on a row

@@ -357,11 +357,12 @@ export class Game {
   // every few seconds into the diary: how it runs right now
   note() {
     const T = this.tune && this.tune.tuner, k = T && T.knobs, I = this.engine.renderer.info, p = this.player && this.player.renderPos; if (!k) return;
-    diary.set('now', { at: Math.round(performance.now() / 1000), state: this.state, play: Math.round((this.saves && this.saves.play) || 0), fps: Math.round(this.fps), g: +T.speed.g.toFixed(2), c: +T.speed.c.toFixed(2), sure: T.sure, div: T.div, pr: +k.pr.toFixed(2), ao: k.ao, sh: k.shadow, bl: k.bloom, dd: +k.drawDist.toFixed(2), n: [k.peds, k.traffic], tex: I.memory.textures, geo: I.memory.geometries, calls: I.render.calls, where: p ? [Math.round(p.x), Math.round(p.z)] : 0 });
+    if (this.state === 'play' && !this.paused) { const s = this.tune.tuner.say(); (this.trail ||= []).push([Math.round(performance.now() / 1000), Math.round(this.fps), s.percent, s.fps, I.render.calls, Math.round(I.render.triangles / 1000)]); if (this.trail.length > 60) this.trail.splice(1, 1 + (this.trail.length % 2)); diary.set('trail', this.trail); } // seconds, pictures a second, size of the picture, wanted rhythm, draws, thousand triangles
+    diary.set('now', { at: Math.round(performance.now() / 1000), state: this.state, play: Math.round((this.saves && this.saves.play) || 0), fps: Math.round(this.fps), g: +T.speed.g.toFixed(2), c: +T.speed.c.toFixed(2), sure: T.sure, div: T.div, pr: +k.pr.toFixed(2), ao: k.ao, sh: k.shadow, bl: k.bloom, dd: +k.drawDist.toFixed(2), n: [k.peds, k.traffic], tex: I.memory.textures, geo: I.memory.geometries, calls: I.render.calls, tune: this.tune.report(), where: p ? [Math.round(p.x), Math.round(p.z)] : 0 });
   }
 
   startLoop() {
-      if (hwLean() || this.params.has('diary')) setInterval(() => { if (!document.hidden) this.note(); }, 5000);
+      if (!this.params.has('manual') || this.params.has('diary')) setInterval(() => { if (!document.hidden) this.note(); }, 5000);
       this.engine.live = true; // from now on a new size of the picture waits for the next draw (core/engine.js)
       let last = performance.now(),
         loop = t => {
@@ -448,6 +449,7 @@ export class Game {
       this.wish = this.tuneMode = mode; try { localStorage.removeItem('hwSafe'); if (window.__hwSafe && !hwLean() && this.hud) this.hud.notify('Safe graphics mode is on after an unfinished start: reload the page to get the full graphics you picked'); } catch (e) {}
       const name = mode === 'auto' ? this.autoQuality(this.engine.renderer.getContext()) : mode;
       if (this.engine.setQuality(name)) { this.sky.buildCSM(); this.world.resetupAll(); } // only from or to Low does the town need other shaders
+      this.assets.setLight(name === 'low');
       this.tune.setMode(mode);
     } else this.tune.resized(); // (another sharpness counts as another window)
     if (s.avatar && this.player.c.T.name !== s.avatar) {

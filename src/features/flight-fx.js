@@ -25,14 +25,14 @@ export class Glow {
 // two ribbons that hang in the air behind the wing tips; strength 0..1 is stored per point
 const N = 34;
 export class Vapour {
-  constructor(scene, mat) {
-    const g = (this.geo = new THREE.BufferGeometry()); this.P = new Float32Array(N * 2 * 2 * 3); this.C = new Float32Array(N * 2 * 2 * 4).fill(1); g.setAttribute('position', new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(this.C, 4).setUsage(THREE.DynamicDrawUsage)); const I = [];
+  constructor(scene, mat, px = 0) { // px: never thinner than so many thousandths of its distance (the ribbons of the others must be seen from far away)
+    this.px = px * 0.0013; const g = (this.geo = new THREE.BufferGeometry()); this.P = new Float32Array(N * 2 * 2 * 3); this.C = new Float32Array(N * 2 * 2 * 4).fill(1); g.setAttribute('position', new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(this.C, 4).setUsage(THREE.DynamicDrawUsage)); const I = [];
     for (let s = 0; s < 2; s++) for (let k = 0; k < N - 1; k++) { const a = (s * N + k) * 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2); } g.setIndex(I); this.m = new THREE.Mesh(g, mat); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = 7; scene.add(this.m); this.pt = [0, 1].map(() => Array.from({ length: N }, () => ({ p: new THREE.Vector3(), a: 0 }))); this.t = 0; this.alive = 0; this.v = new THREE.Vector3(); this.w = new THREE.Vector3();
   }
   update(dt, tips, k, cam) {
     if (k > 0.01) this.alive = 2.2; else if (this.alive <= 0) { if (this.m.visible) this.m.visible = false; return; } this.alive -= dt; this.t += dt; const step = this.t > 0.045; if (step) this.t = 0;
     for (let s = 0; s < 2; s++) { const L = this.pt[s]; if (step || !this.m.visible) { const e = L.pop(); L.unshift(e); if (!this.m.visible) for (const q of L) { q.p.copy(tips[s]); q.a = 0; } } L[0].p.copy(tips[s]); L[0].a = k;
-      for (let i = 0; i < N; i++) { const q = L[i], o = (s * N + i) * 2, f = 1 - i / (N - 1), nx = L[Math.min(N - 1, i + 1)].p, pv = L[Math.max(0, i - 1)].p; this.v.subVectors(pv, nx); this.w.subVectors(cam, q.p); this.v.cross(this.w); const l = this.v.length() || 1, w = (0.035 + 0.16 * (1 - f)) / l; for (let e = 0; e < 2; e++) { const j = (o + e) * 3, z = e ? w : -w; this.P[j] = q.p.x + this.v.x * z; this.P[j + 1] = q.p.y + this.v.y * z; this.P[j + 2] = q.p.z + this.v.z * z; this.C[(o + e) * 4 + 3] = q.a * f * f * 0.5; } } }
+      for (let i = 0; i < N; i++) { const q = L[i], o = (s * N + i) * 2, f = 1 - i / (N - 1), nx = L[Math.min(N - 1, i + 1)].p, pv = L[Math.max(0, i - 1)].p; this.v.subVectors(pv, nx); this.w.subVectors(cam, q.p); this.v.cross(this.w); const far = this.px * this.w.length(), l = this.v.length() || 1, w = Math.max(0.035 + 0.16 * (1 - f), far) / l; for (let e = 0; e < 2; e++) { const j = (o + e) * 3, z = e ? w : -w; this.P[j] = q.p.x + this.v.x * z; this.P[j + 1] = q.p.y + this.v.y * z; this.P[j + 2] = q.p.z + this.v.z * z; this.C[(o + e) * 4 + 3] = q.a * f * f * 0.5; } } }
     this.geo.attributes.position.needsUpdate = this.geo.attributes.color.needsUpdate = true; this.m.visible = true;
   }
 }

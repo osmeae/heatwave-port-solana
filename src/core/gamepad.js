@@ -9,8 +9,8 @@ const COMMON = { [VIEW]: 'm', [MENU]: 'pause', [UP]: 'n', [DOWN]: '#down' };
 const MAPS = {
   foot: { ...COMMON, [A]: 'sprint', [B]: 'reload', [X]: 'space', [Y]: 'e', [LB]: 'q', [RB]: '#next', [LT]: '#aim', [RT]: '#fire', [L3]: '#run', [R3]: '#centre', [LEFT]: '#prev', [RIGHT]: '#next' },
   swim: { ...COMMON, [A]: 'sprint', [B]: 'dive', [X]: 'space', [Y]: 'e' },
-  car: { ...COMMON, [A]: 'handbrake', [B]: 'h', [Y]: '#leave', [RB]: 'handbrake', [L3]: 'h', [R3]: 'v', [LEFT]: 'radio', [RIGHT]: 'radio' },
-  boat: { ...COMMON, [B]: 'h', [Y]: 'f', [L3]: 'h', [R3]: 'v' },
+  car: { ...COMMON, [A]: 'handbrake', [B]: 'h', [X]: 'g', [Y]: '#leave', [LB]: 'nitro', [RB]: 'handbrake', [L3]: 'h', [R3]: 'v', [LEFT]: 'u', [RIGHT]: 'radio' },
+  boat: { ...COMMON, [B]: 'h', [X]: 'g', [Y]: 'f', [LB]: 'nitro', [LEFT]: 'u', [L3]: 'h', [R3]: 'v' },
   heli: { ...COMMON, [Y]: 'f', [LB]: 'q', [RB]: 'e', [LT]: 'shift', [RT]: 'space', [R3]: 'v' },
   plane: { ...COMMON, [A]: 'space', [B]: 'h', [Y]: 'f', [LB]: 'q', [RB]: 'e', [LT]: 'plthr-', [RT]: 'plthr+', [R3]: 'v' },
   chute: { ...COMMON, [A]: 'space', [X]: 'space' },
@@ -93,11 +93,11 @@ export class Pad {
 
 // which button does what the key does, for the prompts: BUTTON[situation][key] = button index ('L' / 'R' = the sticks, 'LR' = d-pad left/right)
 export const BUTTON = {
-  any: { m: VIEW, tab: VIEW, esc: MENU, p: MENU, n: UP, j: DOWN, x: DOWN, mouse: 'R' },
+  any: { m: VIEW, tab: VIEW, esc: MENU, p: MENU, n: UP, y: UP, j: DOWN, x: DOWN, mouse: 'R' },
   foot: { wasd: 'L', shift: A, space: X, e: Y, f: Y, enter: Y, b: Y, r: B, q: LB, 'left click': RT, 'right click': LT, 'right mouse': LT, scroll: 'LR', t: LT },
   swim: { wasd: 'L', shift: A, space: X, c: B, f: Y, e: Y },
-  car: { w: RT, s: LT, a: 'L', d: 'L', 'a/d': 'L', 'w/s': 'T', space: RB, h: B, r: 'LR', v: R3, c: R3, f: Y, e: Y },
-  boat: { w: RT, s: LT, a: 'L', d: 'L', 'a/d': 'L', 'w/s': 'T', h: B, v: R3, c: R3, f: Y, e: Y },
+  car: { shift: LB, g: X, u: LEFT, w: RT, s: LT, a: 'L', d: 'L', 'a/d': 'L', 'w/s': 'T', space: RB, h: B, r: RIGHT, v: R3, c: R3, f: Y, e: Y },
+  boat: { shift: LB, g: X, u: LEFT, w: RT, s: LT, a: 'L', d: 'L', 'a/d': 'L', 'w/s': 'T', h: B, v: R3, c: R3, f: Y, e: Y },
   heli: { w: 'L', s: 'L', a: 'L', d: 'L', 'a/d': 'L', 'w/s': 'L', space: RT, shift: LT, z: LT, q: LB, e: RB, 'q/e': 'B', v: R3, f: Y },
   plane: { w: RT, s: LT, 'w/s': 'T', a: 'L', d: 'L', 'a/d': 'L', mouse: 'L', 'arrow keys': 'L', '↑/↓': 'L', '↑': 'L', '↓': 'L', q: LB, e: RB, 'q/e': 'B', space: A, x: B, v: R3, f: Y, 'right mouse': 'R' },
   chute: { space: A, a: 'L', d: 'L', 'a/d': 'L', s: 'L', w: 'L' },

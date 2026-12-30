@@ -9,6 +9,7 @@ import { crowdSets } from '../core/crowdmesh.js';
 import { LOOKS } from '../entities/looks-data.js';
 import { makeLook, lookColors } from '../entities/peoplelook.js';
 import { makeSwap } from './crowd-swap.js';
+import { pace } from '../game/gaits.js';
 
 /*HWX:life*/
 (() => {
@@ -660,14 +661,16 @@ import { makeSwap } from './crowd-swap.js';
     }
     g.engine.scene.add(grp);
     for (let i = 0; i < N; i++) {
-      C.ag.push({
-        on: 0,
-        id: i,
-      });
+      C.ag.push(C.blank(i));
     }
     C.on = 1;
     C.initMs = performance.now() - t0;
   }
+  // an empty place. All fields exist from the start (see LATER in game/peds.js)
+  C.blank = id => ({
+    on: 0, id, k: 0, x: 0, y: 0, z: 0, h: 0, v: 0, vw: 0, v0: 0, mode: 0, m0: 0, ph: 0, sc: 1, st: 0, fl: 0, fx: 0, fz: 0, fw: 0, b: null, o: 0, oGo: 0, wa0: 0, ci: 0, dir: 1, lx: 0, ldir: 1, beach: 0, ax: 0, az: 0, bx: 0, bz: 0, sd: 1, dist: '', gen: 0, vi: 0,
+    lead: null, lg: 0, led: 0, side: 0, back: 0, tuck: 0, pq: 0, chat: 0, cr: null, crGo: 0, cw: 0, wt: 0, hot: 0, no: 0, jump: 0, jx: 0, jz: 0, sx: 0, sz: 0, wa: 0, ws: null, wm: 0, rush: 0, hv: null, hw0: undefined, ht: 0, hn: 0, hid: 0, pend: 0, acc: 0, dd: 0, cl: 0, out: 0, col: null, tn: null, lk: null, umb: 0, rainG: 0, rainD: undefined,
+  });
   /* ---------- far agents ---------- */
   // the average colours of what a.tn wears (a.lk): the same clothes that he has on when he is drawn as a full person
   const tcol = new Float32Array(18);
@@ -763,7 +766,12 @@ import { makeSwap } from './crowd-swap.js';
     a.vi = vi === undefined ? Math.floor(rnd() * C.vr.length) : vi;
     a.lead = null;
     a.led = a.chat = a.crGo = a.cw = 0;
-    a.hot = a.no = a.jump = 0;
+    a.hot = a.no = a.jump = a.stay = a.tuck = a.wa = a.wm = a.rush = a.fw = 0;
+    a.ws = a.hv = null;
+    a.hw0 = undefined;
+    a.sx = a.sz = 0;
+    a.wa0 = rnd() * 6;
+    a.oGo = sp.o;
     a.st = 0;
     a.fl = 0;
     a.cr = null;
@@ -775,7 +783,7 @@ import { makeSwap } from './crowd-swap.js';
     const h = HWX.g.sky ? HWX.g.sky.hour : 12,
       jog = ((h >= 6 && h < 9.5) || (h >= 17 && h < 20)) && /residential|park|beach|deco/.test(sp.d) ? 0.14 : 0.035;
     a.mode = rnd() < jog ? 1 : 0;
-    a.vw = a.mode ? 2.6 + rnd() * 0.7 : sp.beach ? 1.05 + rnd() * 0.3 : 1.25 + rnd() * 0.35;
+    a.vw = a.mode ? 2.6 + rnd() * 0.7 : pace(rnd, sp.beach);
     a.m0 = a.mode;
     a.v0 = a.vw;
     if (a.k === 0) {
@@ -802,6 +810,7 @@ import { makeSwap } from './crowd-swap.js';
       l = Math.hypot(dx, dy, dz) || 1;
     return (dx * C.cd.x + dy * C.cd.y + dz * C.cd.z) / l > C.cone && !(HWX.view && HWX.view.hidden(x, y + 0.95, z, 1.25));
   }
+  C.sees = sees;
   // an empty place in the list, or somebody whom nobody sees, the farthest one first. (Never one who is about to become a full person: he vanished then)
   function freeAgent() {
     let best = null,
@@ -811,7 +820,7 @@ import { makeSwap } from './crowd-swap.js';
       if (!a.on) {
         return a;
       }
-      if (a.pend || a.lead || a.led || !a.out) {
+      if (a.pend || a.lead || a.led || !a.out || a.stay > C.T) {
         continue;
       }
       const d = a.dd || 0;
@@ -830,6 +839,9 @@ import { makeSwap } from './crowd-swap.js';
       if (!sp) {
         continue;
       }
+      if (HWX.props && HWX.props.ready && HWX.props.blocked(sp.x, sp.z, 0.45, sp.y)) {
+        continue; // a palm or a bench stands there
+      }
       const d = Math.hypot(sp.x - pp.x, sp.z - pp.z);
       if (d < dmin || d > C.rFar || (k < 10 && rnd() > 95 / d)) {
         continue;
@@ -841,6 +853,7 @@ import { makeSwap } from './crowd-swap.js';
       /* walking groups / standing chats */
       const r = rnd();
       if (a.k !== 2 && r < 0.3 && !a.mode) {
+        if (a.k === 0) a.oGo = a.o = Math.min(a.o, 1.95 + rnd() * 0.25); // the friend beside him must not brush along the posts of the awnings, 3.3 m from the kerb
         const n = r < 0.07 ? 2 : 1;
         for (let j = 0; j < n; j++) {
           const f = freeAgent();
@@ -854,6 +867,7 @@ import { makeSwap } from './crowd-swap.js';
           f.side = (j ? -1 : 1) * sideOf(a);
           f.back = j ? 0.25 : 0.1;
           f.vw = a.vw;
+          f.v0 = a.v0;
           f.mode = 0;
           a.led = 1;
           {
@@ -896,11 +910,16 @@ import { makeSwap } from './crowd-swap.js';
     return false;
   }
   function stepA(g, a, dt) {
+    if (a.fw && C.T > a.fw) {
+      a.fw = 0;
+      scare(a, a.fx, a.fz, 8 + rnd() * 8);
+    }
     if (a.jump > 0) {
       // out of the way of a car
       a.jump -= dt;
       a.x += a.jx * dt;
       a.z += a.jz * dt;
+      swap.inside(a);
       return;
     }
     if (a.lead) {
@@ -910,12 +929,15 @@ import { makeSwap } from './crowd-swap.js';
       } else {
         const fx = Math.sin(L.h),
           fz = Math.cos(L.h),
-          tx = L.x + fz * a.side - fx * a.back,
-          tz = L.z - fx * a.side - fz * a.back,
+          tk = a.tuck > C.T,
+          sd = tk ? a.side * 0.25 : a.side,
+          bk = tk ? a.back + 0.75 : a.back,
+          tx = L.x + fz * sd - fx * bk,
+          tz = L.z - fx * sd - fz * bk,
           dx = tx - a.x,
           dz = tz - a.z,
           d = Math.hypot(dx, dz);
-        if (L.st > 0 || (L.cr && !L.crGo)) {
+        if (L.st > 0 || L.wa > C.T || (L.cr && !L.crGo)) {
           a.v = damp(a.v, 0, 6, dt);
           a.h = angDamp(a.h, L.h, 4, dt);
         } else {
@@ -945,6 +967,12 @@ import { makeSwap } from './crowd-swap.js';
     if (a.fl > 0 && (a.fl -= dt) <= 0) {
       a.vw = a.v0;
       a.mode = a.m0;
+    }
+    if (a.wa > C.T && !(a.fl > 0) && !(a.cr && a.crGo)) {
+      // something has caught his eye (features/notice.js): he stops and turns after it
+      a.v = damp(a.v, 0, 6, dt);
+      a.h = angDamp(a.h, Math.atan2(a.ws.x - a.x, a.ws.z - a.z), 4, dt);
+      return;
     }
     if (a.st > 0) {
       a.st -= dt;
@@ -1021,6 +1049,7 @@ import { makeSwap } from './crowd-swap.js';
         return;
       }
     } else if (a.k === 1) {
+      if (Math.abs(a.x - a.lx) > 0.5) a.lx += (a.x - a.lx) * Math.min(1, dt); // he had to go round something: his way goes on from there
       tx = a.lx;
       tz = a.z + a.ldir * 6;
       if ((a.ldir > 0 && a.z > MAP.z1 - 20) || (a.ldir < 0 && a.z < MAP.z0 + 20)) {
@@ -1042,14 +1071,28 @@ import { makeSwap } from './crowd-swap.js';
         return;
       }
     }
+    if (a.k === 0 && !a.cr) {
+      // along the pavement on his own line, which moves a little now and then
+      if ((a.wa0 -= dt) <= 0) {
+        a.wa0 = 4 + rnd() * 8;
+        a.oGo = 1.95 + rnd() * (a.led ? 0.25 : 0.75); // (friends walk beside him, on the side of the houses)
+      }
+      a.o += clamp(a.oGo - a.o, -0.25 * dt, 0.25 * dt);
+      const x = tx - a.x,
+        z = tz - a.z;
+      if (Math.abs(x) > Math.abs(z)) tx = a.x + clamp(x, -5, 5);
+      else tz = a.z + clamp(z, -5, 5);
+    }
     const dx = tx - a.x,
       dz = tz - a.z,
-      d = Math.hypot(dx, dz);
-    a.h = angDamp(a.h, Math.atan2(dx, dz), a.mode ? 7 : 5, dt);
-    a.v = damp(a.v, a.vw, 3, dt);
+      d = Math.hypot(dx, dz),
+      sx = a.sx || 0,
+      sz = a.sz || 0; // past a lamp or a bin (crowd-swap.js)
+    a.h = angDamp(a.h, Math.atan2(dx / (d || 1) + sx * 0.45, dz / (d || 1) + sz * 0.45), a.mode ? 7 : 5, dt);
+    a.v = damp(a.v, a.rush > C.T ? Math.max(a.vw, 2.9) : a.vw, 3, dt);
     const s = Math.min(a.v * dt, d);
-    a.x += Math.sin(a.h) * s;
-    a.z += Math.cos(a.h) * s;
+    a.x += Math.sin(a.h) * s + sx * dt;
+    a.z += Math.cos(a.h) * s + sz * dt;
   }
   // a cheap person runs away from x, z
   function scare(a, x, z, t) {
@@ -1076,13 +1119,30 @@ import { makeSwap } from './crowd-swap.js';
       a.cr = null;
     }
   }
+  // somebody who stands at x, z for t seconds and looks along h: a ring of people around a street event (features/events). b: the block he goes on to afterwards
+  C.stand = (x, y, z, h, t, b) => {
+    const a = C.on ? freeAgent() : null;
+    if (!a) return null;
+    setAgent(a, { k: 0, x, y, z, b, o: 2.2, ci: Math.floor(rnd() * 4), dir: rnd() < 0.5 ? 1 : -1, d: b.district });
+    a.h = h;
+    a.st = t;
+    a.stay = C.T + t; // not taken away while he is on his way there
+    a.mode = 2;
+    a.m0 = 0;
+    a.vw = a.v0 = 1.4;
+    return a;
+  };
   function panicFar(p, R) {
     if (!C.on) {
       return;
     }
     for (const a of C.ag) {
-      if (a.on && Math.hypot(a.x - p.x, a.z - p.z) <= R) {
-        scare(a, p.x, p.z, 8 + rnd() * 8);
+      const d = a.on ? Math.hypot(a.x - p.x, a.z - p.z) : 1e9;
+      if (d <= R && !(a.fl > 0) && !a.fw) {
+        // the bang, then a moment, then they run: not all of them in the same instant
+        a.fw = C.T + rnd() * 0.5 + (d / 90) * (0.3 + rnd());
+        a.fx = p.x;
+        a.fz = p.z;
       }
     }
   }
@@ -1103,6 +1163,7 @@ import { makeSwap } from './crowd-swap.js';
     }
     C.st.twF = S.tw | 0;
     const jump = C.lx === undefined || Math.hypot(pp.x - C.lx, pp.z - C.lz) > 120;
+    C.fr = (C.fr || 0) + 1;
     C.lx = pp.x;
     C.lz = pp.z;
     const want = Math.min(C.fCap, Math.round((S.tw * C.fCap) / 4800));
@@ -1127,16 +1188,18 @@ import { makeSwap } from './crowd-swap.js';
     }
     let nOn = 0,
       re = 0;
-    for (const a of C.ag) a.led = 0;
-    for (const a of C.ag) {
-      if (!a.on) {
-        continue;
-      }
-      if (a.lead) {
-        if (a.lead.on && a.lead.gen === a.lg) {
-          a.lead.led = 1;
-        } else {
-          a.lead = null;
+    if (C.fr % 4 === 0 || jump) { // who has friends walking with him
+      for (const a of C.ag) a.led = 0;
+      for (const a of C.ag) {
+        if (!a.on) {
+          continue;
+        }
+        if (a.lead) {
+          if (a.lead.on && a.lead.gen === a.lg) {
+            a.lead.led = 1;
+          } else {
+            a.lead = null;
+          }
         }
       }
     }
@@ -1160,7 +1223,7 @@ import { makeSwap } from './crowd-swap.js';
       a.cl = cl;
       // Only whom nobody sees may go: people who are out of reach, and those behind the camera when there are too many.
       // (Before, everybody was taken away 40 m in front of the player, and only some of them came back as full persons)
-      if (!a.pend && !a.lead && (d > C.rFar + 25 || (!vis && d > 70 && nOn > want + 2))) {
+      if (!a.pend && !a.lead && !(a.stay > C.T && d < 320) && (d > C.rFar + 25 || (!vis && d > 70 && nOn > want + 2))) {
         if (a.led && vis) {
           continue;
         }
@@ -1177,6 +1240,8 @@ import { makeSwap } from './crowd-swap.js';
         }
         stepA(g, a, a.acc);
         a.acc = 0;
+      } else if (cl > 85 && ((a.id + C.fr) % 3)) {
+        a.acc = (a.acc || 0) + dt; // so far away a step is less than a pixel: every third picture will do
       } else {
         stepA(g, a, dt + (a.acc || 0));
         a.acc = 0;
@@ -1223,10 +1288,10 @@ import { makeSwap } from './crowd-swap.js';
         ch = Math.cos(a.h) * s,
         sh = Math.sin(a.h) * s;
       if (a.mode === 2 || a.mode === 3 || (a.v < 0.12 && a.mode !== 1)) {
-        const p = B.kw + B.kr + (a.mode === 3 ? 1 : 0);
+        const p = B.kw + B.kr + (a.mode === 3 || (a.wm && a.wa > C.T) ? 1 : 0);
         vv.put(a, s, ch, sh, p, p, 0);
       } else {
-        const run = a.mode === 1 && a.v > 1.8,
+        const run = a.v > 2.1,
           n = run ? B.kr : B.kw,
           base = run ? B.kw : 0;
         a.ph = (a.ph + (dt * a.v) / (run ? B.cr : B.cw)) % 1;
@@ -1339,7 +1404,7 @@ import { makeSwap } from './crowd-swap.js';
           y: sp.y,
         };
       }
-      e.want = opt.want || (sp.beach ? 1.1 + K.r() * 0.3 : 1.25 + K.r() * 0.35);
+      e.want = opt.want || pace(K.r, sp.beach);
       e.heading =
         opt.h !== undefined
           ? opt.h
@@ -1507,6 +1572,9 @@ import { makeSwap } from './crowd-swap.js';
     }
   }
   function brain(K, e, dt) {
+    if (e.act && HWX.acts.tick(e, dt)) {
+      return true;
+    }
     if (e.seg && !e.ring && !e.line && (!e.hw || e.hw === e.seg)) {
       // people of a way (terminal, funfair, pier) stay on it: running for the nearest block of the town took them through walls and over the water
       const G = e.seg;
@@ -1600,6 +1668,7 @@ import { makeSwap } from './crowd-swap.js';
           }
           return false;
         }
+        Ld.led = Ld.t;
         if (h.lr !== Ld.ring) {
           h.lr = Ld.ring;
           h.rc = Ld.ring
@@ -1638,9 +1707,16 @@ import { makeSwap } from './crowd-swap.js';
           e.c.stopGesture(0.4);
         }
         const fx = Math.sin(Ld.heading),
-          fz = Math.cos(Ld.heading),
-          tx = Ld.pos.x + fz * h.s - fx * h.bk,
-          tz = Ld.pos.z - fx * h.s - fz * h.bk,
+          fz = Math.cos(Ld.heading);
+        if ((h.pt = (h.pt || 0) - dt) <= 0) {
+          h.pt = 0.25;
+          if (e.speed > 0.3 && (swap.post(K.g, e.pos.x, e.pos.y, e.pos.z, Ld.heading, e.speed) || swap.beside(Ld.pos.x, Ld.pos.z, e.pos.y, Ld.heading, h.s, h.bk, e.speed))) h.tuck = e.t + 1.3;
+        }
+        const tk = h.tuck > e.t, // a post in his way: he drops back behind his friend for a moment
+          sd = tk ? h.s * 0.25 : h.s,
+          bk = tk ? h.bk + 0.75 : h.bk,
+          tx = Ld.pos.x + fz * sd - fx * bk,
+          tz = Ld.pos.z - fx * sd - fz * bk,
           d = Math.hypot(tx - e.pos.x, tz - e.pos.z);
         if (Ld.state === 'wait' && d < 0.35) {
           e.speed = damp(e.speed, 0, 6, dt);
@@ -1790,6 +1866,7 @@ import { makeSwap } from './crowd-swap.js';
       }
     } catch (x) {
       C.st.err++;
+      C.st.berr = String((x && x.stack) || x).slice(0, 300);
       e.hw = null;
     }
     return oBrain.call(this, e, t);

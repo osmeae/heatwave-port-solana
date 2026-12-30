@@ -37,11 +37,11 @@ export function glyph(k, ctx = situation(), dev = HWX.g.input.device) {
 export const say = (text, ctx, dev) => text.replace(/\[([^\]]+)\]/g, (m, k) => (k.startsWith('t:') ? cap(k.slice(2), ' tk') : glyph(k, ctx, dev)));
 
 const KEY = /^(?:[A-Z]|[A-Z]\/[A-Z]|[↑↓←→]|↑\/↓|↓\/↑|Space|Shift|Ctrl|Alt|Esc|Tab|Enter|mouse|right mouse|left click|right click|arrow keys)$/;
-const TOUCH = /^(?:CAR|BOAT|EXIT|GET IN|RIDE|OPEN|SMOKE|SIREN|UP|DOWN|FIRE|AIM|WEAPON|RELOAD|SPRINT|JUMP|MISSILE|ROCKET|BRAKE|DIVE|MENU|MAP|JOBS|PHONE|RADIO|CAM|HORN|SHOP|THR [−+])$/;
+const TOUCH = /^(?:CAR|BOAT|EXIT|GET IN|RIDE|OPEN|SMOKE|SIREN|UP|DOWN|FIRE|AIM|WEAPON|RELOAD|SPRINT|JUMP|MISSILE|ROCKET|FLARES|BRAKE|DIVE|MENU|MAP|JOBS|PHONE|RADIO|CAM|HORN|NITRO|SHOP|THR [−+])$/;
 // the button that does on a phone what the key does, for texts that only know the key; undefined: there is none
 const word = () => { const w = HWX.g.touch && HWX.g.touch.word; return !/foot|swim|chute/.test(situation()) ? 'EXIT' : w && w !== 'EXIT' ? w : 'GET IN'; }; // on the button for getting in and out (touch.js)
 function button(k, ctx) {
-  const on = { e: word(), f: word(), enter: word(), m: 'MAP', tab: 'MAP', j: 'JOBS', n: 'PHONE', k: 'MENU', esc: 'MENU', p: 'MENU', v: 'CAM', h: 'HORN', r: ctx === 'car' ? 'RADIO' : 'RELOAD', q: 'WEAPON', c: 'DIVE', 'left click': 'FIRE', 'right click': 'AIM' };
+  const on = { e: word(), f: word(), enter: word(), m: 'MAP', tab: 'MAP', j: 'JOBS', n: 'PHONE', k: 'MENU', esc: 'MENU', p: 'MENU', v: 'CAM', h: 'HORN', r: ctx === 'car' ? 'RADIO' : ctx === 'plane' || ctx === 'heli' ? 'FLARES' : 'RELOAD', q: 'WEAPON', c: 'DIVE', 'left click': 'FIRE', 'right click': 'AIM', shift: ctx === 'car' || ctx === 'boat' ? 'NITRO' : undefined };
   return k === 'space' ? { foot: 'JUMP', swim: 'UP', car: 'DRIFT', heli: 'UP', plane: 'BRAKE', chute: 'OPEN' }[ctx] : on[k];
 }
 export function translate(html) {

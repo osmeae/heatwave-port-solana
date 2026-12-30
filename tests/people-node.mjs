@@ -1,17 +1,17 @@
 // People without a browser: measures the player's movement (reaction, sliding feet, stopping, turning, strafing) with the real controller on flat
 // ground and draws picture sheets.   node tests/people-node.mjs [numbers] [sheet NAME OUT.png]     sheets: see SHEETS below
 import { Sheet, Slip, person, lib, THREE } from './people-lib.mjs';
-const { hwMove, hwJump } = await import('../src/game/locomotion.js'), DT = 1 / 60;
+const { Spring } = await import('../src/entities/spring.js'), { hwMove, hwJump } = await import('../src/game/locomotion.js'), DT = 1 / 60;
 export class Sim { // the player without physics: flat ground, optional steps
   constructor(c, ground) { this.c = c; this.ground = ground || (() => 0); c.isPlayer = true; c.ground = ground || null; c.tilts = !!ground; const p = (this.p = { vel: new THREE.Vector3(), vy: 0, heading: 0, grounded: true, c, renderPos: c.root.position, g: { audio: { play() {} } }, realSpeed: 0, aiming: false, fireHold: 0 }); p.y = 0; c.vel = p.vel; this.air = 0; this.cam = 0; this.k = new Set(); }
   key(k, on = true) { on ? this.k.add(k) : this.k.delete(k); return this; }
   jump() { hwJump(this.p); }
   step(n = 1, fn) {
     for (let i = 0; i < n; i++) {
-      const p = this.p, c = this.c, k = this.k, ax = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0), ay = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0), y = this.cam; let u = Math.sin(y) * ay - Math.cos(y) * ax, d = Math.cos(y) * ay + Math.sin(y) * ax; const m = Math.min(1, Math.hypot(u, d)); if (m > 0) { u /= Math.hypot(u, d); d /= Math.hypot(u, d) || 1; } p.aiming = k.has('aim'); const sp = p.aiming ? 1.9 : k.has('alt') ? 1.55 : k.has('shift') ? 6.7 : 3.8;
+      const p = this.p, c = this.c, k = this.k, ax = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0), ay = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0), y = this.cam; let u = Math.sin(y) * ay - Math.cos(y) * ax, d = Math.cos(y) * ay + Math.sin(y) * ax; const m = Math.min(1, Math.hypot(u, d)); if (m > 0) { u /= Math.hypot(u, d); d /= Math.hypot(u, d) || 1; } p.aiming = k.has('aim'); const sp = p.aiming ? 1.9 : k.has('alt') ? 1.55 : k.has('shift') ? 6.7 : k.has('pace') ? 1.8 : 3.8;
       hwMove(p, DT, u, d, m, sp * m, y); const R = c.root.position, ox = R.x, oz = R.z; R.x += p.vel.x * DT; R.z += p.vel.z * DT; p.realSpeed = Math.hypot(R.x - ox, R.z - oz) / DT; const g = this.ground(R.x, R.z);
       if (!p.grounded) { p.vy -= 15 * DT; R.y += p.vy * DT; if (R.y <= g && p.vy < 0) { R.y = g; p.grounded = true; c.dip = Math.max(c.dip, 0.35 + this.air * 0.5); c.jolt(Math.sin(p.heading), Math.cos(p.heading), 1.2); this.air = 0; p.vy = 0; } else this.air += DT; } else R.y = g;
-      c.heading = p.heading; c.root.rotation.y = p.heading; c.turnRate = p.turnRate; c.want = p.grounded ? p.wantSpeed : undefined; c.airborne = p.grounded ? 0 : 1; c.rise = p.grounded ? 0 : p.vy / 5; c.air += ((p.grounded ? 0 : 1) - c.air) * (1 - Math.exp(-(p.grounded ? 16 : 14) * DT)); c.aimW += ((p.aiming ? 1 : 0) - c.aimW) * (1 - Math.exp(-14 * DT)); if (p.aiming) c.aim = new THREE.Vector3(R.x + Math.sin(this.cam) * 20, R.y + 1.4, R.z + Math.cos(this.cam) * 20); c.speed = p.realSpeed; c.update(DT); if (fn) fn(i);
+      c.heading = p.heading; c.root.rotation.y = p.heading; c.turnRate = p.turnRate; c.want = p.grounded ? p.wantSpeed : undefined; c.airborne = p.grounded ? 0 : 1; c.rise = p.grounded ? 0 : p.vy / 5; c.air = (this.airS ||= new Spring()).to(p.grounded ? 0 : 1, p.grounded ? 19 : 27, DT); c.aimW += ((p.aiming ? 1 : 0) - c.aimW) * (1 - Math.exp(-14 * DT)); if (p.aiming) c.aim = new THREE.Vector3(R.x + Math.sin(this.cam) * 20, R.y + 1.4, R.z + Math.cos(this.cam) * 20); c.speed = p.realSpeed; c.update(DT); if (fn) fn(i);
     } return this;
   }
 }

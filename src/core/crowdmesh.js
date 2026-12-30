@@ -3,6 +3,7 @@
 // blend, a matrix and six packed colours (skin, hair, top, sleeves, legs, shoes), so the vertex work stays small.
 import * as THREE from 'three';
 import { lodChain } from './simplify.js';
+import { slide } from './movers.js';
 
 const pack = (r, g, b) => Math.round(Math.sqrt(r < 0 ? 0 : r > 1 ? 1 : r) * 255) + Math.round(Math.sqrt(g < 0 ? 0 : g > 1 ? 1 : g) * 255) * 256 + Math.round(Math.sqrt(b < 0 ? 0 : b > 1 ? 1 : b) * 255) * 65536;
 
@@ -47,6 +48,7 @@ class CrowdSet {
   put(a, s, ch, sh, p0, p1, w) {
     const k = this.n++, e = this.mesh.instanceMatrix.array, o = k * 16, q = k * 3, c = a.col, A = this.at.iColA.array, B = this.at.iColB.array, P = this.at.iPose.array;
     e[o] = ch; e[o + 1] = 0; e[o + 2] = -sh; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = s; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = sh; e[o + 9] = 0; e[o + 10] = ch; e[o + 11] = 0; e[o + 12] = a.x; e[o + 13] = a.y; e[o + 14] = a.z; e[o + 15] = 1;
+    slide(a, a.x, a.y + 0.95 * s, a.z, 0.45 * s, 0.93 * s, 0.45 * s);
     P[q] = p0; P[q + 1] = p1; P[q + 2] = w; if (c.pk !== c[6] + c[0] * 7 + c[13]) { c.pk = c[6] + c[0] * 7 + c[13]; c.pa = c.pa || new Float64Array(6); for (let r = 0; r < 6; r++) c.pa[r] = pack(c[r * 3], c[r * 3 + 1], c[r * 3 + 2]); }
     A[q] = c.pa[0]; A[q + 1] = c.pa[1]; A[q + 2] = c.pa[2]; B[q] = c.pa[3]; B[q + 1] = c.pa[4]; B[q + 2] = c.pa[5];
   }

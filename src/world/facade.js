@@ -26,17 +26,26 @@ export const winPack = (wx, y0, y1, nv = 2, nh = 1) => (nv - 1) + 4 * (nh - 1) +
 
 const VERT_PARS = `#include <common>
 attribute vec4 aFac; attribute vec4 aFac2; attribute vec4 aFac3;
-flat varying vec4 vFac; flat varying vec4 vFac2; flat varying vec4 vFac3; varying vec2 vW; varying vec3 vWP; varying vec3 vWN;`;
+uniform float uHour; flat varying vec4 vFac; flat varying vec4 vFac3; flat varying vec4 vPack; flat varying vec4 vWin; flat varying vec4 vColA; flat varying vec4 vColB; flat varying vec4 vF0; flat varying vec4 vThru; varying vec2 vW;
+float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+vec3 un24(float f){ f = floor(f + 0.5); vec3 c = vec3(floor(f / 65536.0), floor(mod(f, 65536.0) / 256.0), mod(f, 256.0)) / 255.0; return c * c * (c * 0.305 + 0.695); } // sRGB to linear, close enough
+vec3 f0Of(int g){ return g == 0 ? vec3(0.1, 0.106, 0.108) : g == 1 ? vec3(0.09, 0.115, 0.1) : g == 2 ? vec3(0.15, 0.115, 0.08) : g == 3 ? vec3(0.17, 0.235, 0.31) : g == 4 ? vec3(0.31, 0.33, 0.34) : g == 5 ? vec3(0.11, 0.125, 0.15) : g == 6 ? vec3(0.13, 0.25, 0.25) : vec3(0.34, 0.25, 0.13); }
+vec3 seeThru(int g){ return g == 0 ? vec3(0.8, 0.84, 0.82) : g == 1 ? vec3(0.55, 0.68, 0.6) : g == 2 ? vec3(0.5, 0.4, 0.3) : g == 3 ? vec3(0.36, 0.46, 0.54) : g == 4 ? vec3(0.4, 0.42, 0.43) : g == 5 ? vec3(0.3, 0.33, 0.37) : g == 6 ? vec3(0.36, 0.5, 0.5) : vec3(0.5, 0.4, 0.26); }
+`;
 const VERT_MAIN = `#include <fog_vertex>
-vFac = aFac; vFac2 = aFac2; vFac3 = aFac3; vW = uv; vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);`;
+{ // all that is the same for a whole wall or window field: once per corner here, not again at every pixel (walls are most of the picture)
+  vFac = aFac; vFac3 = aFac3; vW = uv; int mp = int(aFac2.w + 0.5), g = (mp >> 3) & 7, wp = int(aFac3.z + 0.5); float seed = aFac2.z, hr = uHour < 12.0 ? uHour + 24.0 : uHour, rooms = float((mp >> 6) & 3);
+  float busy = rooms == 1.0 ? mix(0.75, 0.12, smoothstep(18.5, 23.0, hr)) + 0.06 : mix(0.72, 0.1, smoothstep(22.0, 26.5, hr)); // share of the rooms with light
+  vPack = vec4(float(mp & 7), float(g), rooms, float((mp >> 11) & 127) * 1.5); vColA = vec4(un24(aFac2.x), float((mp >> 8) & 7) / 7.0); vColB = vec4(un24(aFac2.y), seed); vF0 = vec4(f0Of(g), busy); vThru = vec4(seeThru(g), h1(seed * 77.0));
+  float P = max(aFac.y, 0.1), H = max(aFac.x, 0.1); vWin = vec4(float((wp >> 4) & 63) / 126.0 * P, float((wp >> 10) & 63) / 63.0 * H, float((wp >> 16) & 63) / 63.0 * H, float(wp & 15));
+}`;
 
 const PARS = `#include <common>
 uniform sampler2D uWallD; uniform sampler2D uWallN; uniform sampler2D uRooms; uniform sampler2D uGrime; uniform float uNight; uniform float uDay; uniform float uHour;
-flat varying vec4 vFac; flat varying vec4 vFac2; flat varying vec4 vFac3; varying vec2 vW; varying vec3 vWP; varying vec3 vWN;
+flat varying vec4 vFac; flat varying vec4 vFac3; flat varying vec4 vPack; flat varying vec4 vWin; flat varying vec4 vColA; flat varying vec4 vColB; flat varying vec4 vF0; flat varying vec4 vThru; varying vec2 vW;
 float gGl = 0.0, gRough = 0.9, gSun = 1.0; vec3 gF0 = vec3(0.04), gAlb = vec3(0.5), gEmit = vec3(0.0), gNrm = vec3(0.0, 0.0, 1.0); // glass share, roughness, sunlight that gets into the recess, mirror colour, surface colour, light from inside, normal (along, up, out)
 float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec3 un24(float f){ f = floor(f + 0.5); vec3 c = vec3(floor(f / 65536.0), floor(mod(f, 65536.0) / 256.0), mod(f, 256.0)) / 255.0; return c * c * (c * 0.305 + 0.695); } // sRGB to linear, close enough
 // share of the pixel (w wide, centred on x) that lies between a and b; pulse: the same for a pattern that repeats every p
 float boxc(float x, float a, float b, float w){ return clamp((min(x + w * 0.5, b) - max(x - w * 0.5, a)) / w, 0.0, 1.0); }
 float pulse(float x, float p, float a, float b, float w){ vec2 e = vec2(x + w * 0.5, x - w * 0.5) / p, F = floor(e), I = F * (b - a) + clamp((e - F) * p - a, 0.0, b - a); return clamp((I.x - I.y) / w, 0.0, 1.0); }
@@ -65,8 +74,6 @@ vec4 shopRect(int i){ return vec4(float(i & 1) * 0.5, 1.0 - float((i >> 1) + 1) 
 vec4 cardRect(int i){ return vec4(float(i & 1) * 0.5, 1.0 - (1536.0 + float((i >> 1) + 1) * 224.0) / 3032.0, 0.5, 224.0 / 3032.0); }
 vec4 roomRect(int i){ return vec4(float(i % 6) * 340.0 / 2048.0, 1.0 - (2432.0 + float(i / 6 + 1) * 300.0) / 3032.0, 340.0 / 2048.0, 300.0 / 3032.0); }
 int homeR[6] = int[6](0, 1, 2, 4, 5, 10); int offR[6] = int[6](6, 7, 6, 8, 6, 7); int hotR[6] = int[6](3, 2, 3, 11, 3, 9);
-vec3 f0Of(int g){ return g == 0 ? vec3(0.075, 0.08, 0.082) : g == 1 ? vec3(0.09, 0.115, 0.1) : g == 2 ? vec3(0.15, 0.115, 0.08) : g == 3 ? vec3(0.17, 0.235, 0.31) : g == 4 ? vec3(0.31, 0.33, 0.34) : g == 5 ? vec3(0.11, 0.125, 0.15) : g == 6 ? vec3(0.13, 0.25, 0.25) : vec3(0.34, 0.25, 0.13); }
-vec3 seeThru(int g){ return g == 0 ? vec3(0.8, 0.84, 0.82) : g == 1 ? vec3(0.55, 0.68, 0.6) : g == 2 ? vec3(0.5, 0.4, 0.3) : g == 3 ? vec3(0.36, 0.46, 0.54) : g == 4 ? vec3(0.4, 0.42, 0.43) : g == 5 ? vec3(0.3, 0.33, 0.37) : g == 6 ? vec3(0.36, 0.5, 0.5) : vec3(0.5, 0.4, 0.26); }
 // what a window mirrors below the skyline: the other side of the street. P, R: place and mirrored ray in the world; N, T: wall; sk: height over there; returns colour and how much sky it hides
 vec4 street(vec3 P, vec3 R, vec3 N, vec3 T, float sk, vec3 amb, vec3 sun, vec3 L){
   float rn = max(dot(R, N), 0.02), D = sk > 30.0 ? 26.0 : 16.5; float a = dot(P, T) + dot(R, T) / rn * D, h = P.y + R.y / rn * D, w = min(D / rn * 0.006, 2.5) + 0.05;
@@ -80,11 +87,10 @@ vec4 street(vec3 P, vec3 R, vec3 N, vec3 T, float sk, vec3 amb, vec3 sun, vec3 L
 `;
 
 const SURFACE = `
-  int style = int(vFac.w + 0.5); vec2 W = vW; vec3 N3 = normalize(vWN), T3 = normalize(vec3(N3.z, 0.0, -N3.x) + 1e-6); vec3 V3 = vWP - cameraPosition; V3 /= length(V3);
+  int style = int(vFac.w + 0.5); vec2 W = vW; vec3 vWP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, N3 = (vec4(normalize(vNormal), 0.0) * viewMatrix).xyz, T3 = normalize(vec3(N3.z, 0.0, -N3.x) + 1e-6); vec3 V3 = vWP - cameraPosition; V3 /= length(V3);
   vec3 rd = vec3(dot(V3, T3), V3.y, max(-dot(V3, N3), 0.03)); vec2 gx = dFdx(W), gy = dFdy(W), fw = max(abs(gx) + abs(gy), vec2(1e-3)); vec2 par = clamp(rd.xy / rd.z, -5.0, 5.0);
-  vec3 Lw = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix), L3 = vec3(dot(Lw, T3), Lw.y, dot(Lw, N3)); vec2 sunp = L3.xy / max(L3.z, 0.12); float seed = vFac2.z;
-  int mp = int(vFac2.w + 0.5), mWall = mp & 7, mGlass = (mp >> 3) & 7, mRooms = (mp >> 6) & 3; float age = float((mp >> 8) & 7) / 7.0, skyl = float((mp >> 11) & 127) * 1.5;
-  vec3 colA = un24(vFac2.x), colB = un24(vFac2.y); float bH = vFac3.w;
+  vec3 Lw = transformDirectionByInverseViewMatrix(directionalLights[0].direction, viewMatrix), L3 = vec3(dot(Lw, T3), Lw.y, dot(Lw, N3)); vec2 sunp = L3.xy / max(L3.z, 0.12); float seed = vColB.a;
+  int mWall = int(vPack.x + 0.5), mGlass = int(vPack.y + 0.5), mRooms = int(vPack.z + 0.5); float age = vColA.a, skyl = vPack.w; vec3 colA = vColA.rgb, colB = vColB.rgb; float bH = vFac3.w;
   vec4 g1 = texture2D(uGrime, W * 0.047 + seed * vec2(17.0, 9.0));
 #ifndef FAC_LOW
   vec4 g2 = texture2D(uGrime, vec2(W.x * 0.13 + seed * 31.0, W.y * 0.041)), g3 = texture2D(uGrime, W * 0.41 + seed);
@@ -94,13 +100,14 @@ const SURFACE = `
   if (style <= 4 || style == 8) {
     // ---------- the wall itself ----------
     vec3 nm; vec3 t = wallTex(mWall, W + vec2(seed * 13.0, 0.0), gx, gy, nm); float H = max(vFac.x, 0.1), P = max(vFac.y, 0.1), gT = vFac.z, y = W.y - gT; vec2 id = vec2(floor(W.x / P), floor(y / H));
-    float fade = (0.1 + 0.3 * g1.r) * age; vec3 paint = mix(colA, vec3(dot(colA, vec3(0.3, 0.6, 0.1))) * 1.08 + 0.03, fade) * (0.975 + 0.05 * h1(id.y + seed * 57.0)); vec3 c;
+    float fade = 0.06 + (0.14 + 0.34 * g1.r) * age; vec3 paint = mix(colA, vec3(dot(colA, vec3(0.3, 0.6, 0.1))) * 1.08 + 0.03, fade) * (0.965 + 0.07 * h1(id.y + seed * 57.0)) * (0.9 + 0.2 * g1.r); vec3 c;
+    { vec2 mq = vec2(W.x * 0.31, W.y * 0.43) + seed * 19.0, mf = fract(mq); float mh = h2(floor(mq)); paint *= 1.0 + age * ((mh - 0.965) * 3.4 * step(0.93, mh) * step(0.12, mf.x) * step(mf.x, 0.88) * step(0.1, mf.y) * step(mf.y, 0.9) + 0.1 * smoothstep(2.0, 14.0, W.y)); } // mended and painted over in another tone; the sun bleaches what stands free
     if (mWall == 3) c = t * mix(vec3(1.0), colA * 1.7, 0.45) * 1.25; else if (mWall == 2) c = mix(vec3(0.36, 0.33, 0.29) * (0.6 + 0.6 * g3.r), paint * t / 0.575, smoothstep(0.25, 0.7, nm.z)); else c = paint * t * 1.26;
     float st = max(0.0, g2.g - 0.42) * 1.7, foot = smoothstep(1.5, 0.0, W.y - 0.15 + (g1.r - 0.5) * 1.6) , roofs = smoothstep(4.5, 0.0, bH - W.y) * step(W.y, bH + 0.5);
-    float dirt = age * (0.55 * foot * (0.55 + 0.6 * g3.r) + st * (0.1 + 0.75 * roofs) + 0.32 * max(0.0, g1.r - 0.52)); 
+    float dirt = age * (0.62 * foot * (0.55 + 0.6 * g3.r) + st * (0.3 + 0.7 * roofs) + 0.36 * max(0.0, g1.r - 0.5)) + 0.3 * exp(-6.0 * max(W.y - 0.15, 0.0)); // at the foot splash water and the shade of the pavement
     float ed = min(W.x, vFac3.y - W.x), wear = smoothstep(0.16, 0.0, ed + fw.x * 3.0) * smoothstep(0.56, 0.7, g3.r) * age; c = mix(c, vec3(0.45, 0.43, 0.39), wear * 0.8);
     c *= mix(vec3(1.0), vec3(0.42, 0.4, 0.36), clamp(dirt, 0.0, 0.9)); c = mix(c, c * vec3(0.8, 0.9, 0.72), age * 0.5 * foot * g1.r);
-    gAlb = c; gRough = mWall == 5 ? 0.5 + 0.25 * g1.r : mix(0.88, 0.7, h1(seed * 77.0)) + 0.1 * g3.r; gNrm = vec3(nm.xy * (mWall == 0 ? 1.25 : 0.95), 1.0);
+    gAlb = c; gRough = mWall == 5 ? 0.5 + 0.25 * g1.r : mix(0.88, 0.7, vThru.a) + 0.1 * g3.r; gNrm = vec3(nm.xy * (mWall == 0 ? 1.25 : 0.95), 1.0);
     gNrm.xy += (vec2(g3.r, g3.g) - 0.5) * 0.05 * age;
     float top = vFac3.x;
     if (style == 8) { // slats in front of a car deck or a machine floor, columns every bay
@@ -108,7 +115,7 @@ const SURFACE = `
       gAlb = mix(c, mix(mix(vec3(0.012), colB * (0.55 + 0.45 * smoothstep(0.0, 0.19, mod(y, 0.32))), sl), c, s2), on); gEmit = vec3(1.0, 0.8, 0.5) * 0.05 * uNight * (1.0 - sl) * (1.0 - s2) * on; gNrm.y += (1.0 - s2) * sl * on * 0.5 * (1.0 - smoothstep(0.05, 0.3, fw.y));
     } else if (style != 1 && y > 0.0 && W.y < top) {
       // ---------- windows ----------
-      int wp = int(vFac3.z + 0.5); float nv = float((wp & 3) + 1), nh = float(((wp >> 2) & 3) + 1), ox = float((wp >> 4) & 63) / 126.0 * P, y0 = float((wp >> 10) & 63) / 63.0 * H, y1 = float((wp >> 16) & 63) / 63.0 * H;
+      int wp = int(vWin.w + 0.5); float nv = float((wp & 3) + 1), nh = float((wp >> 2) + 1), ox = vWin.x, y0 = vWin.y, y1 = vWin.z;
       bool cw = style == 2, jal = nh > 3.5; float dep = style == 0 ? 0.17 : style == 3 ? 0.12 : 0.03, fr = cw ? 0.035 : 0.06, mw = cw ? 0.07 : 0.045; if (jal) nh = 1.0;
       vec2 p = vec2(W.x, y) - id * vec2(P, H), pg = p + par * dep; float far = smoothstep(0.35, 1.1, max(fw.x / P, fw.y / H) * 2.0), wide = P - 2.0 * ox;
       float cov = pulse(W.x, P, ox, P - ox, fw.x) * pulse(y, H, y0, y1, fw.y), gc = ox < 0.02 ? cov : mix(boxc(pg.x, ox, P - ox, fw.x) * boxc(pg.y, y0, y1, fw.y) * step(0.001, cov), cov, far); gc = min(gc, cov);
@@ -120,7 +127,7 @@ const SURFACE = `
       // sill below, its shadow and the rain streaks under its ends
       if (style == 0) {
         float sx = pulse(W.x, P, ox - 0.07, P - ox + 0.07, fw.x), si = sx * pulse(y, H, y0 - 0.09, y0, fw.y), un = y0 - 0.09 - p.y, hang = clamp(0.07 * sunp.y, 0.01, 0.4);
-        float ends = exp(-abs(p.x - ox) * 7.0) + exp(-abs(p.x - P + ox) * 7.0), run = step(0.0, un) * smoothstep(1.5, 0.1, un) * (sx * 0.35 + ends * 0.6) * (0.35 + st) * age * (1.0 - far); gAlb *= 1.0 - 0.5 * clamp(run, 0.0, 1.0) * vec3(0.9, 1.0, 1.1);
+        float ends = exp(-abs(p.x - ox) * 7.0) + exp(-abs(p.x - P + ox) * 7.0), run = step(0.0, un) * smoothstep(1.5, 0.1, un) * (sx * 0.35 + ends * 0.6) * (0.35 + st) * age * (1.0 - far); gAlb *= 1.0 - 0.62 * clamp(run, 0.0, 1.0) * vec3(0.9, 1.0, 1.1);
         gAlb = mix(gAlb, colB * (0.75 + 0.25 * g3.r), si * (1.0 - cov)); gSun = 1.0 - (1.0 - far) * sx * step(0.0, un) * smoothstep(hang, hang * 0.7, un) * step(0.0, L3.z); gAlb *= 1.0 - 0.25 * sx * step(0.0, un) * exp(-un * 9.0);
       }
       float inSun = L3.z > 0.0 ? (ox < 0.02 ? 1.0 : boxc(pg.x + sunp.x * dep, ox, P - ox, 0.04)) * boxc(pg.y + sunp.y * dep, y0, y1, 0.04) : 0.0; gSun = mix(gSun, mix(inSun, 0.7, far), gc);
@@ -129,10 +136,11 @@ const SURFACE = `
       vec3 frameC = cw || style == 3 ? mix(vec3(0.05, 0.055, 0.06), vec3(0.42, 0.43, 0.44), step(0.6, h1(seed * 91.0))) : colB * 0.95; gAlb = mix(gAlb, frameC * (0.8 + 0.2 * g3.r), clamp(frame, 0.0, 1.0));
       // ---------- behind the glass ----------
       float L = max(fw.x / P, fw.y / H) * 1.6, lod = max(0.0, log2(L)); vec2 idf = floor(id / exp2(floor(lod))); float even = 1.0 / exp2(floor(lod)); // far away several rooms share one value, with less contrast
-      vec4 r = vec4(h2(idf + seed * 71.0), h2(idf * 1.7 + seed * 37.0 + 5.0), h2(idf * 2.3 + seed * 19.0 + 11.0), h2(idf + 77.0 + seed)); float hr = uHour < 12.0 ? uHour + 24.0 : uHour;
-      float busy = mRooms == 1 ? mix(0.75, 0.12, smoothstep(18.5, 23.0, hr)) + 0.06 : mix(0.72, 0.1, smoothstep(22.0, 26.5, hr)); float on = mix(busy, step(r.x, busy), even); float lit = on * uNight + (mRooms == 1 ? 0.45 : 0.06) * step(r.x, 0.7) * uDay * 0.3;
-      vec3 lamp = r.w < 0.55 ? vec3(1.0, 0.8, 0.56) : r.w < 0.8 ? vec3(1.0, 0.92, 0.78) : r.w < 0.93 ? vec3(0.86, 0.94, 1.0) : vec3(0.7, 0.62, 1.0); lamp = mix(vec3(0.97, 0.86, 0.7), lamp, even) * (0.55 + 0.6 * r.z);
-      gF0 = f0Of(mGlass); vec3 thru = seeThru(mGlass); vec3 room = vec3(0.3, 0.27, 0.22); float zz = 0.5, blind = 0.0; vec3 cloth = vec3(0.8, 0.77, 0.7); 
+      vec4 r = vec4(h2(idf + seed * 71.0), h2(idf * 1.7 + seed * 37.0 + 5.0), h2(idf * 2.3 + seed * 19.0 + 11.0), h2(idf + 77.0 + seed));
+      float busy = vF0.a; if (mRooms == 1) r.x = mix(r.x, h2(vec2(floor(idf.x * 0.2 + r.x * 0.3), idf.y) + seed * 53.0), 0.72); // offices: cleaners and late shifts light up a whole stretch of a floor
+      float on = mix(busy, step(r.x, busy), even); float lit = on * uNight + (mRooms == 1 ? 0.45 : 0.06) * step(r.x, 0.7) * uDay * 0.3;
+      vec3 lamp = r.w < 0.55 ? vec3(1.0, 0.8, 0.56) : r.w < 0.8 ? vec3(1.0, 0.92, 0.78) : r.w < 0.93 ? vec3(0.86, 0.94, 1.0) : vec3(0.7, 0.62, 1.0); if (mRooms == 1) lamp = mix(vec3(1.0, 0.95, 0.86), vec3(0.86, 0.94, 1.0), step(0.5, h1(seed * 33.0 + id.y * 0.37))); lamp = mix(vec3(0.97, 0.86, 0.7), lamp, even) * (mRooms == 1 ? 0.6 + 0.5 * r.z : 0.2 + 1.25 * r.z * r.z);
+      gF0 = vF0.rgb; vec3 thru = vThru.rgb; vec3 room = vec3(0.3, 0.27, 0.22); float zz = 0.5, blind = 0.0; vec3 cloth = vec3(0.8, 0.77, 0.7); 
       if (pane > 0.004) {
         if (far < 0.98) { int k = int(r.y * 5.999), ri = mRooms == 0 ? homeR[k] : mRooms == 1 ? offR[k] : hotR[k]; float RW = max(P, 2.6); room = roomTex(vec2(p.x - P * 0.5, p.y - (H - 0.3) * 0.5), rd * vec3(1.0, 1.0, RW / 3.4), vec3(P, H - 0.3, 4.5 * RW / 3.4), roomRect(ri), 5.0 * RW / 3.4, r.z > 0.5 ? 1.0 : -1.0, gx, gy, zz).rgb; zz /= 4.5 * RW / 3.4; }
         room = mix(room, vec3(0.3, 0.27, 0.22), far);
@@ -169,7 +177,7 @@ const SURFACE = `
       if (cu.y > 0.0 && cu.y < 1.0 && td > zc) { vec4 R4 = cardRect(ci); vec4 k = textureGrad(uRooms, R4.xy + vec2(fl > 0.0 ? cu.x : 1.0 - cu.x, cu.y) * R4.zw, gx / vec2(UW, 1.75) * R4.zw, gy / vec2(UW, 1.75) * R4.zw); fa = clamp((k.a - 0.35) * 2.6, 0.0, 1.0); front = k.rgb * (bright * 1.15 + uDay * 0.32); }
       else if (cu.y < 0.0 && cu.y > -0.2) inside *= 0.7;
     }
-    vec3 col = mix(inside, front, fa); gF0 = vec3(0.07, 0.074, 0.075); gGl = pane; gEmit = col * pane * 0.86; gSun = 1.0;
+    vec3 col = mix(inside, front, fa); gF0 = vec3(0.1, 0.105, 0.107); gGl = pane; gEmit = col * pane * 0.86; gSun = 1.0;
     // sun on the goods and on a pulled blind
     float sunIn = L3.z > 0.0 ? boxc(p.y + sunp.y * 0.5, yB, yT, 0.3) : 0.0; gAlb += front * 0.0 + pane * fa * front * 0.0; gEmit += pane * fa * front * directionalLights[0].color * sunIn * 0.05;
     vec2 tilt = (vec2(h2(vec2(floor(p.x / (qW / nM)), seed * 7.0)), h2(vec2(seed * 3.0, floor(p.x / (qW / nM))))) - 0.5) * 0.02 + 0.003 * vec2(sin(p.y * 2.1 + seed * 40.0), sin(p.x * 1.7 + seed * 20.0)); gNrm = mix(gNrm, vec3(tilt, 1.0), pane); gRough = mix(gRough, 0.05 + 0.1 * g3.r * g3.r * smoothstep(0.7, 0.0, p.y - yB), pane);
@@ -196,10 +204,13 @@ const LIGHT = `#include <lights_physical_fragment>
 // the mirrored street replaces the part of the sky it hides
 const MIRROR = `#include <lights_fragment_maps>
 #ifndef FAC_LOW
-  if (gGl > 0.02) { vec3 Nw = transformDirectionByInverseViewMatrix(normal, viewMatrix), Rw = reflect(V3, Nw); vec4 s = street(vWP, Rw, N3, T3, skyl, iblIrradiance * 0.27 + 0.004, directionalLights[0].color * 0.32, Lw); radiance = mix(radiance, s.rgb, s.a * gGl * 0.92); }
+  #ifndef HW_IRR
+  #define HW_IRR 1.0
+  #endif
+  if (gGl > 0.02) { vec3 Nw = transformDirectionByInverseViewMatrix(normal, viewMatrix), Rw = reflect(V3, Nw); vec4 s = street(vWP, Rw, N3, T3, skyl, iblIrradiance * HW_IRR * 0.27 + 0.004, directionalLights[0].color * 0.32, Lw); radiance = mix(radiance, s.rgb, s.a * gGl * 0.92); }
 #endif`;
 
-const tag = (low) => 'facade-v2' + (low ? '-low' : '');
+const tag = (low) => 'facade-v3' + (low ? '-low' : '');
 
 export function makeFacadeMaterial(tex, world) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }); m.name = 'facade';
@@ -220,7 +231,7 @@ export function makeFacadeMaterial(tex, world) {
 }
 
 // Trim, balconies, roofs and other plain coloured pieces get the same dirt, from their place in the world
-export function weather(m, grime, { key, amount = 1 } = {}) {
+export function weather(m, grime, { key, amount = 1, rust = 0 } = {}) {
   (m.userData.hooks ||= []).push((sh) => {
     sh.uniforms.uGrime = { value: grime };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDP; varying vec3 vDN;').replace('#include <fog_vertex>', `#include <fog_vertex>
@@ -231,7 +242,8 @@ q = instanceMatrix * q; n = mat3(instanceMatrix) * (n / max(vec3(dot(instanceMat
 vDP = (modelMatrix * q).xyz; vDN = normalize(mat3(modelMatrix) * n); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGrime; varying vec3 vDP; varying vec3 vDN; float gDirt = 0.0;').replace('#include <color_fragment>', `#include <color_fragment>
 { vec3 a = abs(vDN); bool up = a.y > 0.6; vec2 q = up ? vDP.xz : vec2(a.x > a.z ? vDP.z : vDP.x, vDP.y); vec3 b = texture2D(uGrime, q * 0.071).rgb, d = texture2D(uGrime, up ? q * 0.31 : vec2(q.x * 0.29, q.y * 0.06)).rgb;
-  gDirt = clamp((0.42 * max(0.0, b.r - 0.42) + (up ? 0.34 * d.r : 0.42 * max(0.0, d.g - 0.4)) + 0.3 * smoothstep(0.8, 0.0, vDP.y - 0.15) * d.r) * ${amount.toFixed(2)}, 0.0, 0.8); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.4, 0.38, 0.34), gDirt) * (0.96 + 0.08 * d.b + 0.06 * (b.r - 0.5)); }`)
+  gDirt = clamp((0.42 * max(0.0, b.r - 0.42) + (up ? 0.34 * d.r : 0.42 * max(0.0, d.g - 0.4)) + 0.3 * smoothstep(0.8, 0.0, vDP.y - 0.15) * d.r) * ${amount.toFixed(2)}, 0.0, 0.8); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.4, 0.38, 0.34), gDirt) * (0.96 + 0.08 * d.b + 0.06 * (b.r - 0.5));${rust ? `
+  if (!up) { float ru = smoothstep(0.6, 0.88, d.g * 0.6 + b.g * 0.35 + 0.22 * smoothstep(1.4, 0.0, vDP.y - 0.15)) * ${rust.toFixed(2)}; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.062, 0.026) * (0.6 + 0.8 * b.r), ru); gDirt = max(gDirt, ru); }` : ''} }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = min(1.0, roughnessFactor + gDirt * 0.4);');
   });
   m.customProgramCacheKey = () => 'weather-' + key;

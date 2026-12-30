@@ -1250,6 +1250,36 @@ import { touches } from '../entities/carhull.js';
     return hit;
   };
   P.knock = knock;
+  // round what stands in the way, for the cheap people of the crowd (features/crowd-swap.js): the sideways speed (out.x, out.z) that takes somebody who walks in direction (hx, hz) past it
+  P.around = (x, z, y, hx, hz, v, out) => {
+    out.x = out.z = 0;
+    near(x, z, 1.7, i => {
+      const o = i * 10;
+      if (!(OB[o + 9] & 4) || OB[o + 6] > y + 1.9 || OB[o + 7] < y + 0.1) return;
+      const d = sdist(i, x, z), nx = SD.nx, nz = SD.nz;
+      if (d > PR + 1.2) return;
+      if (d < PR) { out.x += nx * (PR - d) * 5; out.z += nz * (PR - d) * 5; }
+      const ap = -(hx * nx + hz * nz);
+      if (ap <= 0.1 || v < 0.1) return;
+      let tx = -nz, tz = nx;
+      if (tx * hx + tz * hz < 0 || (Math.abs(tx * hx + tz * hz) < 0.02 && i & 1)) { tx = -tx; tz = -tz; }
+      const w = Math.min(1, (1 - Math.max(0, d - PR) / 1.2) * ap * 1.4);
+      out.x += (tx - hx * 0.6) * v * w;
+      out.z += (tz - hz * 0.6) * v * w;
+    });
+    return out;
+  };
+  // the nearest thing one can tip over: bins, newspaper boxes, chairs … (somebody who is chased throws it behind him)
+  P.loose = (x, z, r = 1.4) => {
+    let best = null, bd = r;
+    near(x, z, r + 1, i => {
+      const p = REF[i];
+      if (!p || p.st !== 1 || !p.mass || p.mass > 80) return;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd) { bd = d; best = p; }
+    });
+    return best;
+  };
   HWX.boot.push(g => {
     try {
       boot(g);

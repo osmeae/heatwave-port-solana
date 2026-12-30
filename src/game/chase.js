@@ -89,7 +89,6 @@ function hwChase(P) {
     S,
     CC,
     H,
-    placeRB,
     clearRB,
     zoneR,
     pitHit,
@@ -100,6 +99,8 @@ function hwChase(P) {
     dent,
     crash,
   });
+  /* what the modules in chase/ and others use */
+  Object.assign(C, { score, beamMats: () => (HM || (HL && HL.m) || null), pcar, say: radio, voice, popup, award, steerTo, roadAt, where, dirOf, desc, spikeMesh, layStrip, flat, addBlock, burst, pop: (at) => { sfx('pop', at, 1); sparksDir(at, T0.set(0, 0, 0), 8); } });
   /* ---------------- roads + surfaces ---------------- */
   function roadAt(x, z, pad = 0) {
     let R = g.city && g.city.roads;
@@ -221,6 +222,8 @@ function hwChase(P) {
       q: [],
       scT: 0,
       scGap: 0,
+      clock: 0, // seconds of play, for the radio
+      said: new Map(), // sentence -> when it was last on the air
       mk: ``,
       fk: ``,
     };
@@ -261,19 +264,20 @@ function hwChase(P) {
     }
   }
   /* scanner chatter */
-  const CALL = ['Coastline 3', 'Coastline 7', 'Palm 12', 'Marina 4', 'Sol 21', 'Harbor 9', 'Sol 5'];
+  // somebody with a name speaks. pri: 0 only when there is room, 1 normal, 2 important, 3 at once (what the commander is about to do)
+  function voice(name, msg, hot = 0, pri = 1) { radio(`${name.toUpperCase()}: ${msg}`, hot, pri); }
   function radio(msg, hot = 0, pri = 1) {
     let h = hud();
+    if (pri > 2) { h.q.length = 0; h.scGap = 0; } else if (pri < 2 && P.chief && P.chief.plan && P.chief.plan.t < 4) return; // an order is on the air: chatter waits
     if (h.q.length > 2) {
       if (pri < 1) {
         return;
       }
       h.q.shift();
     }
-    h.q.push({
-      msg,
-      hot,
-    });
+    const last = h.said?.get(msg);
+    if (pri < 3 && last !== undefined && h.clock - last < 50) return; // not the same sentence twice in a minute
+    h.q.push({ msg, hot, pri, at: h.clock });
     C.st.radio++;
   }
   function radioTick(dt) {
@@ -283,11 +287,15 @@ function hwChase(P) {
     }
     h.scT -= dt;
     h.scGap -= dt;
+    h.clock += dt;
     if (h.scT <= 0 && h.sc.style.opacity != 0) {
       h.sc.style.opacity = 0;
     }
-    if (h.q.length && h.scGap <= 0) {
+    while (h.q.length && h.q[0].pri < 2 && h.clock - h.q[0].at > 7) h.q.shift(); // chatter that nobody needs any more
+    if (h.q.length && h.scGap <= (h.q[0].pri < 2 ? -2.5 : 0)) { // (chatter leaves a pause, orders and news about you do not wait)
       let m = h.q.shift();
+      if (h.said.size > 150) h.said.clear();
+      h.said.set(m.msg, h.clock);
       h.scS.textContent = m.msg;
       h.sc.classList.toggle('hot', !!m.hot);
       h.sc.style.opacity = 1;
@@ -538,6 +546,8 @@ function hwChase(P) {
       );
     }
   }
+  // a police car is out: glass, pieces, a bang, steam out of the bonnet
+  function burst(v) { let at = v.group.localToWorld(new V3(0, 0.8, v.T.L * 0.42)), d = v.forward().negate(); glass(at, lean() ? 8 : 18); spawnDebris(v, at, d, lean() ? 4 : 9); sfx('crunch', at, 0.9); sfx('glass', at, 0.7); dent(v, at, T1.copy(d), 0.27); for (let i = 0; i < (lean() ? 4 : 10); i++) g.fx.smoke.emit(at, T3.set((rnd() - 0.5) * 2.4, 1.6 + rnd() * 1.6, (rnd() - 0.5) * 2.4), 1.6 + rnd(), 0.5, 2.6, [0.86, 0.88, 0.9, 0.5], [0.9, 0.9, 0.92, 0], 0.8, -0.4); }
   /* ---------------- crumple ---------------- */
   const dents = [];
   function dent(v, at, dir, depth) {
@@ -548,7 +558,7 @@ function hwChase(P) {
     let gm = m.body.geometry,
       d = v.hwDent;
     if (!d) {
-      let lim = lean() ? 2 : 4;
+      let lim = lean() ? 2 : C.dents || 4; // the derby (features/jobs) may keep more of them at once
       while (dents.length >= lim) {
         let o = dents.find(x => x !== pcar()) || dents[0];
         undent(o);
@@ -641,6 +651,7 @@ function hwChase(P) {
     if (d2 > 14400) {
       return;
     }
+    if (e.isPolice && P.drivers) P.drivers.hit(e, dv, o);
     let me = pcar(),
       mine = e === me || (o && o === me);
     let vv = e.body.linvel(),
@@ -793,6 +804,9 @@ function hwChase(P) {
     sfx('chime', null, 0.8);
     S.fov = Math.min(6, S.fov + 3);
   }
+  // a move of the player that the police module saw: the chain of daring moves shows and pays it (features/rush.js), without that module the old popup
+  function score(label, cash, points) { if (HWX.rush && HWX.rush.style) HWX.rush.style(points, label); else award(label, cash); }
+  C.kick = n => { S.fov = Math.min(9, S.fov + n); };
   function stunts(v, dt) {
     let lv = v.body.linvel(),
       sp = Math.hypot(lv.x, lv.z),
@@ -1081,7 +1095,7 @@ function hwChase(P) {
     let pl = g.player;
     for (let u of P.units) {
       let v = u.v;
-      if (u.rb || u.deployed || u.empty || v.dead || v.driver || v.stowed || v.hwEv || u.revT > 0 || !u.route || !u.route.length) {
+      if (u.rb || u.deployed || u.empty || u.out || u.order || u.slipT > 0 || v.dead || v.driver || v.stowed || v.hwEv || u.revT > 0 || !u.route || !u.route.length) {
         continue;
       }
       let n = u.route[u.ri];
@@ -1170,7 +1184,7 @@ function hwChase(P) {
       el = [];
     for (let u of P.units) {
       let v = u.v;
-      if (u.rb || u.deployed || u.empty || u.leave || v.dead || v.driver || v.stowed || v.hwEv) {
+      if (u.rb || u.deployed || u.empty || u.out || u.order || u.leave || v.dead || v.driver || v.stowed || v.hwEv) {
         continue;
       }
       u.pitCD = (u.pitCD || 0) - e;
@@ -1181,6 +1195,9 @@ function hwChase(P) {
         lat = dx * rt.x + dz * rt.z,
         d = Math.hypot(dx, dz);
       u.d = d;
+      const who = u.who, may = u.push || (P.chief.pits && who && who.pit > 0.5);
+      if (u.backT > 0) u.backT -= e;
+      else if (v.contactT > 0 && v.contactWith === car && lon < -2 && vs > 6 && !u.pit) { u.hitN = (u.hitN || 0) + 1; if (u.hitN > 1 + (who ? who.ram : 1) * 1.5) { u.hitN = 0; u.backT = 4 + rnd() * 3; } }
       /* PIT */
       if (u.pit > 0) {
         u.pit -= e;
@@ -1191,7 +1208,8 @@ function hwChase(P) {
         v.steer = cl(v.steer * 1.4, -1, 1);
         let touch = (v.contactT > 0 && v.contactWith === car) || (car.contactT > 0 && car.contactWith === v);
         if (touch && car.grounded) {
-          pitHit(car, s, T);
+          if (rnd() < (who ? 0.25 + 0.75 * who.pit : 0.6)) pitHit(car, s, T);
+          else P.drivers.say(u, 'crash', 2); // missed the back wheel
           u.pit = 0;
           u.pitCD = 12;
         } else if (u.pit <= 0 || d > 9) {
@@ -1211,18 +1229,18 @@ function hwChase(P) {
         u.pitS = lat;
         pitCD = 7;
         C.st.pitTry++;
-        radio(`${u.cs || (u.cs = CALL[Math.floor(rnd() * CALL.length)])}: lining up a PIT on the ${desc(car)}.`, 1);
+        voice(who ? who.n : 'Unit', 'Now! Back wheel!', 1, 2);
         continue;
-      } else if (w >= 2 && P.seen && vs > 10 && pitCD <= 0 && u.pitCD <= 0 && lon > -18 && lon < -3 && Math.abs(lat) < 3) {
+      } else if (may && P.seen && vs > 10 && pitCD <= 0 && u.pitCD <= 0 && lon > -18 && lon < -3 && Math.abs(lat) < 3) {
         u.pitCD = 2;
-        if (rnd() < (w >= 3 ? 0.75 : 0.5)) {
+        if (u.push || rnd() < 0.6) {
           u.ps = 3.5;
           u.pitS = lat || (rnd() < 0.5 ? -1 : 1);
         }
         continue;
       }
       if (
-        w >= 2 &&
+        may &&
         P.seen &&
         vs > 9 &&
         vs < 42 &&
@@ -1235,17 +1253,17 @@ function hwChase(P) {
         Math.abs(v.speed - vs) < 7
       ) {
         u.pitCD = 1.2;
-        if (rnd() < (w >= 3 ? 0.6 : 0.35)) {
+        if (u.push || rnd() < 0.5) {
           u.pit = 1.7;
           u.pitS = lat;
           pitCD = 7;
           C.st.pitTry++;
-          radio(`${u.cs || (u.cs = CALL[Math.floor(rnd() * CALL.length)])}: lining up a PIT on the ${desc(car)}.`, 1);
+          voice(who ? who.n : 'Unit', 'I am beside them. Here we go!', 1, 2);
         }
         continue;
       }
       /* box-in when the suspect is slow */
-      if (vs < (w >= 4 ? 10 : w >= 2 ? 6 : 1.5) && d < 32 && P.seen) {
+      if (vs < (w >= 4 ? 10 : w >= 2 ? 6 : 1.5) && d < 32 && P.seen && !(P.chief.hang && vs > 3)) {
         el.push(u);
       }
     }
@@ -1321,13 +1339,12 @@ function hwChase(P) {
     );
     C.st.pit++;
     g.cam.shake(0.35);
-    radio('PIT! PIT! Suspect is spinning!', 1, 2);
+    radio('They are spinning! Close in!', 1, 2);
   }
   const zoneR = () => P.searchRadius();
   /* ---------------- roadblocks + spike strips ---------------- */
   const RB = [];
-  let rbCD = 12,
-    SPK = [];
+  let SPK = [];
   function spikeMesh() {
     let s = SPK.find(x => !x.used);
     if (s) {
@@ -1393,140 +1410,8 @@ function hwChase(P) {
     s.used = 1;
     g.engine.scene.add(s.G);
   }
-  function placeRB(car) {
-    C.rbTry = (C.rbTry || 0) + 1;
-    let p = car.group.position,
-      lv = car.body.linvel(),
-      r = roadAt(p.x, p.z, 1);
-    if (!r) {
-      C.rbF = 'road';
-      return false;
-    }
-    let alongV = r.axis === 'z' ? lv.z : lv.x;
-    if (Math.abs(alongV) < 9) {
-      C.rbF = 'slow';
-      return false;
-    }
-    let dir = Math.sign(alongV),
-      a0 = r.axis === 'z' ? p.z : p.x,
-      D = (lean() ? 140 : 150) + rnd() * 40,
-      at = q => (r.axis === 'z' ? [r.pos, q] : [q, r.pos]);
-    if (g.traffic.hwSeen(...at(a0 + dir * D), 1)) {
-      D = 235 + rnd() * 45; // cars must not pop up in front of you
-    }
-    let s = a0 + dir * D;
-    if (s < r.a0 + 20 || s > r.a1 - 20) {
-      C.rbF = 'end';
-      return false;
-    }
-    {
-      let nb = null,
-        nd = 1e9;
-      for (let n of g.traffic.nodes) {
-        let on = r.axis === 'z' ? Math.abs(n.x - r.pos) < 2 : Math.abs(n.z - r.pos) < 2,
-          q = (r.axis === 'z' ? n.z : n.x) - s;
-        if (on && Math.abs(q) < Math.abs(nd)) {
-          nd = q;
-          nb = n;
-        }
-      }
-      if (nb && Math.abs(nd) < 26) {
-        let s2 = s + (nd > 0 ? -1 : 1) * (26 - Math.abs(nd));
-        if ((s2 - a0) * dir < 110) {
-          C.rbF = 'node';
-          return false;
-        }
-        s = s2;
-        for (let n of g.traffic.nodes) {
-          let on = r.axis === 'z' ? Math.abs(n.x - r.pos) < 2 : Math.abs(n.z - r.pos) < 2;
-          if (on && Math.abs((r.axis === 'z' ? n.z : n.x) - s) < 24) {
-            C.rbF = 'node2';
-            return false;
-          }
-        }
-      }
-    }
-    let P2 = (lat, lon) => (r.axis === 'z' ? [r.pos + lat, s + lon] : [s + lon, r.pos + lat]),
-      ry = r.axis === 'z' ? (dir > 0 ? 0 : PI) : dir > 0 ? PI / 2 : -PI / 2,
-      half = r.half,
-      cars = [],
-      w = P.wanted,
-      med = (g.city.medians || []).some(m =>
-        r.axis === 'z'
-          ? Math.abs((m.x0 + m.x1) / 2 - r.pos) < 1 && s > m.z0 - 5 && s < m.z1 + 5
-          : Math.abs((m.z0 + m.z1) / 2 - r.pos) < 1 && s > m.x0 - 5 && s < m.x1 + 5,
-      ),
-      side = Math.sign((r.axis === 'z' ? p.x : p.z) - r.pos) || 1,
-      L0 = med ? side * 1.75 : -(half - 0.3),
-      L1 = side * (half - 0.3),
-      lo = Math.min(L0, L1),
-      hi = Math.max(L0, L1),
-      cl0 = med
-        ? [
-            [side * (half - 2.7), 1.2, 0],
-            [side * 3.3, -1.2, dir * 6.5],
-          ]
-        : [
-            [-(half - 2.5), 1.2, 0],
-            [half - 2.5, -1.2, 0],
-          ];
-    for (let [lat, , lo2] of cl0) {
-      let [x, zz] = P2(lat, lo2);
-      if (g.vehicles.list.some(o => !o.stowed && o !== car && Math.hypot(o.group.position.x - x, o.group.position.z - zz) < 5)) {
-        C.rbF = 'busy';
-        return false;
-      }
-    }
-    cl0.forEach(([lat, yo, lo2], i) => {
-      if (lean() && i && w < 4) {
-        return;
-      }
-      let [x, zz] = P2(lat, lo2),
-        v = g.vehicles.spawn('police', x, (x < -744 ? roadY(x, zz) : 0) + 0.05, zz, ry + yo, {});
-      v.police = true;
-      v.siren = true;
-      v.isPolice = true;
-      let u = P.makeUnit(v, lean() ? 1 : 2);
-      u.rb = 1;
-      try {
-        let q = P.deployCops(u);
-        if (q && q.catch) {
-          q.catch(bad);
-        }
-      } catch (x) {
-        bad(x);
-      }
-      cars.push(u);
-    });
-    let mid = (lo + hi) / 2,
-      b = {
-        r,
-        s,
-        dir,
-        cars,
-        t: 0,
-        spike: null,
-        x: P2(mid, 0)[0],
-        z: P2(mid, 0)[1],
-      };
-    if (w >= 4 || rnd() < 0.6) {
-      let k = spikeMesh(),
-        [x, zz] = P2(mid, -dir * 8.5);
-      layStrip(k, x, zz, r.axis, hi - lo);
-      b.spike = {
-        k,
-        x,
-        z: zz,
-        axis: r.axis,
-        half: (hi - lo) / 2,
-        hit: new WeakSet(),
-      };
-    }
-    RB.push(b);
-    C.st.rb++;
-    radio(`All units: roadblock up on ${r.name}${b.spike ? ', spike strip down' : ``}. Suspect ${dirOf(lv.x, lv.z)}bound.`, 1, 2);
-    return true;
-  }
+  // a wall that a plan has put up (chase/blocks.js): from here on it is looked after, and cleared away when nobody looks
+  function addBlock(b) { b.t = 0; RB.push(b); C.st.rb++; return b; }
   const watched = (x, z) => { let d = Math.hypot(x - g.player.renderPos.x, z - g.player.renderPos.z); return d < 16 || (d < 170 && g.traffic.hwSeen(x, z, 0.8)); };
   // the block is over. Nothing vanishes before the player's eyes: cars he can see go on as ordinary patrol cars, a strip he can see stays until he looks away
   function clearRB(b) {
@@ -1537,6 +1422,7 @@ function hwChase(P) {
       let o = u.v.group.position;
       if (!u.v.dead && watched(o.x, o.z)) {
         u.rb = 0;
+        u.order = null;
         continue;
       }
       let crew = (u.v.crew || []).slice();
@@ -1548,59 +1434,24 @@ function hwChase(P) {
       }
     }
     b.cars = [];
-    if (b.spike && watched(b.spike.x, b.spike.z)) {
+    if (b.tow && b.tow.body && watched(b.tow.x, b.tow.z)) { // the trailer stays as long as he can see it
       b.old = 1;
       return;
     }
+    if (b.tow) b.tow.off();
     let i = RB.indexOf(b);
     if (i >= 0) {
       RB.splice(i, 1);
     }
-    if (b.spike) {
-      let k = b.spike.k;
-      k.G.removeFromParent();
-      k.G.visible = false;
-      k.used = 0;
-    }
   }
   function rbTick(dt) {
-    rbCD -= dt;
-    let car = pcar(),
-      p = g.player.renderPos;
+    let p = g.player.renderPos;
     for (let b of [...RB]) {
       b.t += dt;
       let along = (b.r.axis === 'z' ? p.z : p.x) - b.s,
         d = Math.hypot(p.x - b.x, p.z - b.z);
       if (b.old || !P.wanted || b.t > 80 || d > 340 || along * b.dir > 95) {
         clearRB(b);
-      }
-    }
-    if (car && P.seen && rbCD <= 0 && RB.filter(b => !b.old).length < (lean() ? 1 : P.response.block || 0) && P.wanted >= 3) {
-      rbCD = placeRB(car) ? (lean() ? 40 : 28) + rnd() * 8 : 2;
-    }
-  }
-  function spikeSub() {
-    let car = pcar();
-    if (!car || car.hwFlat || car.T.solid) { // (a tank has no tyres)
-      return;
-    }
-    for (let b of RB) {
-      let k = b.spike;
-      if (!k) {
-        continue;
-      }
-      let p = car.group.position;
-      if (Math.abs(p.x - k.x) + Math.abs(p.z - k.z) > k.half + 8) {
-        continue;
-      }
-      for (let w of car.wheelDefs || []) {
-        let q = car.group.localToWorld(T2.set(w.x, 0, w.z)),
-          al = k.axis === 'z' ? q.z - k.z : q.x - k.x,
-          la = k.axis === 'z' ? q.x - k.x : q.z - k.z;
-        if (Math.abs(al) < 0.32 && Math.abs(la) < k.half) {
-          flat(car);
-          return;
-        }
       }
     }
   }
@@ -1610,7 +1461,7 @@ function hwChase(P) {
     sfx('pop', car.group.position, 1);
     sparksDir(car.group.position, T0.set(0, 0, 0), 10);
     g.hud.notify('Tyres shredded! The car will be hard to handle: lose the cops, then get a respray or swap cars.');
-    radio('Spikes got him! Suspect is on the rims.', 1, 2);
+    radio('Spikes worked! They are driving on the rims.', 1, 2);
   }
   function hbAssist() {
     let c = pcar();
@@ -2053,11 +1904,13 @@ function hwChase(P) {
     const M = g.audio && g.audio.mix; if (!M) return; const L = (C.rotor ||= M.loop('rotor', { filter: true, place: true, send: 0.3 })); if (!HL.on) return L.set(0, 1, 0, 0.3);
     const p = M.place(HL.pos.x, HL.pos.y, HL.pos.z, 42, 900, (C.rp ||= {})), v = HL.vel; L.set(p.g * 0.8, M.doppler(p, v.x, v.y, v.z), p.lp, 0.12); L.at(p, 0.1);
   }
+  // the last chance: it has to fly back (chase/commander.js)
+  C.heliHome = () => { if (HL && HL.on && !HL.left && P.wanted < 5) HL.fuel = 0; };
   function heliTick(dt) {
     let w = P.wanted,
       st = g.player.state,
       air = st === 'craft' && !g.player.craft.isBoat && g.player.renderPos.y > 12,
-      need = w >= 3 || (w === 2 && !C.refuel && (st === 'craft' || st === 'swim' || g.player.renderPos.x > 600));
+      need = (w >= 3 && (P.chief.sky || (HL && HL.on))) || (w === 2 && !C.refuel && (st === 'craft' || st === 'swim' || g.player.renderPos.x > 600));
     if (need && HL && HL.on && HL.left && HL.fuel > 0) {
       HL.left = 0;
     }
@@ -2340,7 +2193,7 @@ function hwChase(P) {
         let t0 = performance.now();
         try {
           hbAssist();
-          spikeSub();
+          C.strips && C.strips.sub();
           flatSub(e);
         } catch (x) {
           bad(x);
@@ -2396,6 +2249,7 @@ function hwChase(P) {
       let real = g.slowmo > 0 ? dt / g.slowmo : dt;
       C.t += dt;
       ccTick(Math.min(real, 0.1));
+      P.drivers.slowTick(Math.min(real, 0.1));
       let car = pcar(),
         pl = g.player,
         cam = g.cam,
@@ -2409,7 +2263,7 @@ function hwChase(P) {
       scrapeI = Math.max(0, scrapeI - dt * 3);
       if (car) {
         carFx(car, dt, true);
-        stunts(car, dt);
+        if (!HWX.rush) stunts(car, dt); // (features/rush.js counts daring moves now)
       }
       if (!car) {
         if (S.dr.on) {
@@ -2422,7 +2276,7 @@ function hwChase(P) {
       /* speed feel: subtle shake, streaks, fov punch */
       S.fov = Math.max(0, S.fov - dt * 5);
       let sp = car ? Math.hypot(car.body.linvel().x, car.body.linvel().z) : 0;
-      cam.hwFx = S.fov * (hwCS() > 1 ? 0.3 : 0);
+      cam.hwFx = (S.fov * 0.3 + (C.push || 0)) * (hwCS() > 1 ? 1 : hwCS() ? 0.4 : 0); // push: the nitro (features/toys.js)
       if (car && CC.t <= 0) {
         let sf = surface(car.group.position.x, car.group.position.z),
           off = (sf === 'sand' || sf === 'grass') && car.grounded ? 0.018 : 0,
@@ -2474,7 +2328,7 @@ function hwChase(P) {
             ``,
             `Dispatch: ${L && !lastW ? L.def.label.toLowerCase() : 'trouble'}, ${r}. ${who ? 'Look for: ' + d : 'No description yet'}.`,
             `Suspect is dangerous. ${d[0].toUpperCase() + d.slice(1)}, ${r}${dr}.`,
-            `All units: ${d}, ${r}${dr}. Sending air support and roadblocks.`,
+            `All units: ${d}, ${r}${dr}. The helicopter is on its way.`,
             `Tactical units to ${r}. Suspect is armed and dangerous.`,
             `Every unit in Port Solana to ${r}. Stop that suspect: ${d}!`,
           ][w] || ``,
@@ -2494,12 +2348,12 @@ function hwChase(P) {
         radio(P.ended === 'ticket' ? 'Driver has a ticket. All units resume patrol.' : 'We lost the suspect. All units resume patrol.', 0, 2);
       }
       let un = P.units.filter(u => !u.rb && !u.v.dead).length;
-      if (un > lastUnits && w && lastW && rnd() < 0.5) {
-        radio(`${CALL[Math.floor(rnd() * CALL.length)]} joining the pursuit.`, 0, 0);
+      if (un > lastUnits && w && lastW && P.units.length) {
+        P.drivers.say(P.units[P.units.length - 1], 'join');
       }
       lastUnits = un;
       if (w && P.seen && car && (flav -= dt) <= 0) {
-        flav = 13 + rnd() * 8;
+        flav = 30 + rnd() * 20;
         if (sp > 20) {
           radio(`Suspect doing ${Math.round(sp * 3.6)} on ${where()}!`, 0, 0);
         }
