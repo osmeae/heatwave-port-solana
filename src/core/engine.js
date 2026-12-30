@@ -130,9 +130,14 @@ export class Engine {
       radius: 0.72,
       levels: 7,
     });
-    { // one broken pixel (not a number, or brighter than the format holds) would spread through the bloom and turn the whole frame black
-      const L = this.bloom.luminanceMaterial, f = L.fragmentShader, t = f.replace(/vec4 texel\s*=\s*texture2D\(inputBuffer,\s*vUv\);/, (m) => m + 'if(!(texel.r+texel.g+texel.b<9000.0))texel=vec4(0.0);');
-      if (t === f) console.warn('[game] bloom guard not in place'); L.fragmentShader = t;
+    { // One broken pixel (not a number) would spread through the glow, and a single far too bright one becomes a white block. So: broken ones count as black (asked of the
+      // bits: graphics chips may leave out comparisons with them), a pixel and its four neighbours are taken together, and there is a limit
+      const L = this.bloom.luminanceMaterial, f = L.fragmentShader; let t = f.replace(/varying vec2 vUv;/, (m) => m + `
+float hwL = 0.0;
+vec4 hwPx( ivec2 p, ivec2 m ) { vec3 c = texelFetch( inputBuffer, clamp( p, ivec2( 0 ), m ), 0 ).rgb; uvec3 q = floatBitsToUint( c ) & 0x7fffffffu; if ( max( q.r, max( q.g, q.b ) ) >= 0x7f800000u ) c = vec3( 0.0 ); c = clamp( c, 0.0, 14.0 * threshold ); hwL = max( hwL, luminance( c ) ); return vec4( c, 1.0 ); }
+`).replace(/vec4 texel\s*=\s*texture2D\(inputBuffer,\s*vUv\);/, 'ivec2 hwS = textureSize( inputBuffer, 0 ), hwP = ivec2( vUv * vec2( hwS ) ), hwM = hwS - 1; vec4 hwA = hwPx( hwP, hwM ) * 2.0 + hwPx( hwP + ivec2( 1, 0 ), hwM ) + hwPx( hwP - ivec2( 1, 0 ), hwM ) + hwPx( hwP + ivec2( 0, 1 ), hwM ) + hwPx( hwP - ivec2( 0, 1 ), hwM ); vec4 texel = vec4( hwA.rgb / hwA.a, 1.0 );');
+      t = t.replace(/float l\s*=\s*luminance\(texel\.rgb\);/, 'float l = hwL;'); // (what glows is decided by the brightest of them: thin neon keeps its glow)
+      if (!t.includes('float l = hwL') || !t.includes('vec4 hwPx(')) console.warn('[game] bloom guard not in place'); L.fragmentShader = t;
     }
     this.tone = new ToneMappingEffect({
       mode: ToneMappingMode.AGX,

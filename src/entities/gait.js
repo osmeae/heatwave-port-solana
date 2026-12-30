@@ -67,6 +67,8 @@ export function placeFeet(c, rig, dt) {
     // (measured at the ankle: heel and ball take turns in carrying the weight)
     const ux = w[9] - w[ref * 3], uz = w[10] - w[ref * 3 + 2], co = Math.cos(f.oy), so = Math.sin(f.oy), ax = f.mx + ux * co + uz * so, az = f.mz + uz * co - ux * so, qx = wx(ax, az), qz = wz(ax, az), W2 = f.way;
     if (f.on) W2.track(qx, 0, qz, dt); else { W2.to(qx, 0, qz, air ? 900 : 70 + 26 * sp, f.st ? Math.max(21, 5 / f.sd) : 21, dt); const ex = W2.p[0] - qx, ez = W2.p[2] - qz; if (ex || ez) { f.px += ex; f.pz += ez; f.mx += (ex * ch - ez * sh) / sz; f.mz += (ex * sh + ez * ch) / sz; } }
+    // somebody who runs keeps each foot under its own hip, whatever turn he takes: better a foot that slides a little than legs that cross or stand a metre apart
+    if (c.straight > 0.01 && !air) { const lim = 0.09 + 0.6 * (1 - c.straight), x = f.mx - w[ref * 3] - w[7], d = clamp(x, -lim, lim) - x; if (d) { const ex = sz * d * ch, ez = -sz * d * sh; f.mx += d; f.px += ex; f.pz += ez; if (f.on) { f.x += ex; f.z += ez; f.ox += ex; f.oz += ez; } } }
   }
   F.live = true;
 

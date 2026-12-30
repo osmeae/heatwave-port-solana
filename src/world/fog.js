@@ -11,10 +11,11 @@ uniform float uNear; uniform float uFar; uniform vec2 uP; uniform mat4 uCamWorld
 uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uDensity; uniform float uFalloff; uniform float uSun; uniform float uMist; uniform float uWater; uniform float uWaterY; uniform vec3 uWaterCol; uniform float uWaterT;
 float net(vec2 p){ float v = 0.0; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); for (int i = 0; i < 3; i++) { p = m * p * 1.35 + vec2(uWaterT * 0.35, uWaterT * -0.27); v += abs(sin(p.x + 1.4 * sin(p.y * 1.2 + uWaterT * 0.8))); } v = 1.0 - v / 3.0; return v * v * v; } // light that waves focus: on the sea bed and on the surface seen from below
 float layer(float y0, float dy, float L, float d, float k){ float a = dy * k; return d * exp(-k * y0) * (abs(a) > 1e-5 ? (1.0 - exp(-a * L)) / a : L); }
+bool broken(vec3 c){ uvec3 q = floatBitsToUint(c) & 0x7fffffffu; uint a = max(q.r, max(q.g, q.b)); return a >= 0x7f800000u || a == 0u; }
 void mainImage(const in vec4 inputColor0, const in vec2 uv, const in float depth, out vec4 outputColor){
   vec4 inputColor = inputColor0;
-  // guard the HDR buffer: overflowed or NaN pixels (tiny mirror-like highlights) would otherwise turn black
-  if (any(isnan(inputColor.rgb)) || any(isinf(inputColor.rgb))) inputColor.rgb = vec3(0.0);
+  // A broken or empty pixel takes the colour of its neighbours. Asked of the bits: isnan() may be left out by graphics chips
+  if (broken(inputColor.rgb)) { vec3 s = vec3(0.0); float n = 0.0; ivec2 q = ivec2(uv * vec2(textureSize(inputBuffer, 0))), m = textureSize(inputBuffer, 0) - 1; for (int i = 0; i < 4; i++) { ivec2 d = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : ivec2(0, -1); vec3 c = texelFetch(inputBuffer, clamp(q + d, ivec2(0), m), 0).rgb; if (!broken(c)) { s += min(c, vec3(4.0)); n += 1.0; } } inputColor.rgb = s / max(n, 1.0); }
   inputColor.rgb = min(inputColor.rgb, vec3(48.0));
   if (depth >= 1.0 && uWater < 0.5) { outputColor = inputColor; return; }
   float viewZ = (uNear * uFar) / ((uFar - uNear) * depth - uFar);

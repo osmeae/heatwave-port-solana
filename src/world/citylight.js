@@ -157,8 +157,9 @@ export class CityLight {
     if (lean) f = f.replace('#include <lights_fragment_begin>', () => leanBegin(LOOKUP, LAMPS)).replace('#include <lights_fragment_end>', () => LEAN_END).replace('#include <lights_fragment_maps>', () => LEAN_MAPS);
     else f = f.replace('#include <lights_fragment_begin>', litChunk).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + SHAPE);
     if (m.defines && 'HW_ARM' in m.defines) f = armOnce(f);
-    // a mirror-like highlight can be brighter than the picture format holds; one such pixel would turn the whole frame black in the bloom pass
-    f = f.replace('#include <opaque_fragment>', 'if ( ! ( max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ) < 60.0 ) ) outgoingLight = vec3( 60.0 );\n#include <opaque_fragment>');
+    // A broken pixel (not a number) becomes black, never bright: as the brightest white the glow made a white block of it. Asked of the bits, because graphics chips
+    // may leave out comparisons that only matter for broken numbers. And a mirror-like highlight must not be brighter than the picture format holds.
+    f = f.replace('#include <opaque_fragment>', '{ uvec3 q = floatBitsToUint( outgoingLight ) & 0x7fffffffu; if ( max( q.r, max( q.g, q.b ) ) >= 0x7f800000u ) outgoingLight = vec3( 0.0 ); outgoingLight = clamp( outgoingLight, 0.0, 60.0 ); }\n#include <opaque_fragment>');
     if (m.userData.clLens) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= max( 0.02, clLamp( ( cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz ).xz ) );');
     sh.fragmentShader = f;
   }

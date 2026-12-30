@@ -84,7 +84,7 @@ vec3 iblIrradiance = vec3( 0.0 ), irradiance = ambientLightColor + clGlow + clIn
 export const LEAN_MAPS = `
 #if defined( USE_ENVMAP ) && defined( STANDARD )
 {
-  float up = clAbove( clP.y, clV.a ), dn = 0.5 - 0.5 * clN.y, c = clamp( clV.r + 0.785 * dot( clV.gb * 2.0 - 1.0, clN.xz ), 0.015, 1.0 ); c = c / ( c + ( 1.0 - c ) * up * up ); c *= mix( 1.0, 1.0 / ( 1.0 + sqrt( 1.0 - c ) ), 1.0 - abs( clN.y ) );
+  float up = clAbove( clP.y, clV.a ), dn = 0.5 - 0.5 * clN.y, c = clamp( clV.r + 0.785 * dot( clV.gb * 2.0 - 1.0, clN.xz ), 0.015, 1.0 ); c = min( 1.0, c / ( c + ( 1.0 - c ) * up * up ) ); c *= mix( 1.0, 1.0 / ( 1.0 + sqrt( max( 0.0, 1.0 - c ) ) ), 1.0 - abs( clN.y ) );
   vec3 back = clBou * clS.g, ground = clGrd * ( 0.35 + 0.65 * clV.r ) + back, walls = clWal + back * 0.75, sky = textureLod( envMap, clN, 5.0 ).rgb;
   iblIrradiance = envMapIntensity * ( max( sky - dn * clEnv, vec3( 0.0 ) ) * c + dn * ground + ( ( 1.0 - dn ) * ( 1.0 - c ) ) * walls );
   vec3 lamps = clGlow * 0.35, R = ( vec4( reflect( - geometryViewDir, geometryNormal ), 0.0 ) * viewMatrix ).xyz; ground = ground * envMapIntensity + lamps; walls = walls * envMapIntensity + lamps;
